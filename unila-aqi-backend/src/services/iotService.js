@@ -46,8 +46,6 @@ function formatLogDateTime(date = new Date()) {
 const STALE_THRESHOLD_MS = 90 * 1000;
 // Seberapa sering watchdog memeriksa device yang diam
 const WATCHDOG_INTERVAL_MS = 15 * 1000;
-// Jeda pengumpulan hasil push, agar semua device dalam satu blok tercetak sekali
-const BATCH_WINDOW_MS = 1200;
 
 // Parameter untuk pull on-demand (tombol refresh admin)
 const PULL_TIMEOUT_MS = 15000;
@@ -94,8 +92,6 @@ class IoTService {
     this.isRunning = false;
     this.io = null;
     this._watchdog = null;
-    this._batch = [];
-    this._batchTimer = null;
     this.stats = {
       pushAccepted: 0,
       pushRejected: 0,
@@ -195,7 +191,7 @@ class IoTService {
 
     if (!isValidIoTData(data)) {
       this.stats.pushRejected++;
-      this._enqueue({
+      this._printPushLog({
         deviceName: device.name,
         endpoint: device.apiEndpoint,
         success: false,
@@ -210,7 +206,7 @@ class IoTService {
       this.stats.pushAccepted++;
       this.stats.lastPushAt = new Date();
 
-      this._enqueue({
+      this._printPushLog({
         deviceName: device.name,
         endpoint: device.apiEndpoint,
         success: true,
@@ -220,7 +216,7 @@ class IoTService {
       return { success: true, status: 200, roomCount };
     } catch (error) {
       this.stats.pushRejected++;
-      this._enqueue({
+      this._printPushLog({
         deviceName: device.name,
         endpoint: device.apiEndpoint,
         success: false,
@@ -557,22 +553,29 @@ class IoTService {
   }
 
   // ============================================================
-  // LOGGING — format terminal dipertahankan
+  // LOGGING — cetak langsung per push (tanpa batching 1.2 detik)
   // ============================================================
-  _enqueue(result) {
-    this._batch.push(result);
-    if (!this._batchTimer) {
-      this._batchTimer = setTimeout(() => this._flushBatch(), BATCH_WINDOW_MS);
+  _printPushLog(r) {
+    console.log(`📥 Push received: ${r.deviceName} (${r.endpoint})`);
+    console.log(BORDER_TOP);
+    if (r.success) {
+      const lines = r.roomLogs || [];
+      if (lines.length === 0) {
+        console.log(
+          `ℹ️  Device ${r.deviceName}: no rooms updated (no rooms mapped or all demoMode)`
+        );
+      } else {
+        lines.forEach((line) => console.log(line));
+      }
+    } else {
+      console.log(`❌ Push error (${r.deviceName}): ${r.error || 'unknown error'}`);
     }
+    console.log(BORDER_BOTTOM);
+    console.log(`🕒 ${formatLogDateTime()}`);
+    console.log(`${SEPARATOR}\n`);
   }
 
-  _flushBatch() {
-    const batch = this._batch;
-    this._batch = [];
-    this._batchTimer = null;
-    if (batch.length > 0) this._printBatch(batch);
-  }
-
+  // Dipakai khusus untuk pull on-demand (forcePollAll / forceUpdateRoom)
   _printBatch(results) {
     const total = results.length;
     const successful = results.filter((r) => r.success).length;
@@ -600,7 +603,7 @@ class IoTService {
     });
 
     console.log(`\n✅ IoT polling completed: ${successful}/${total} successful`);
-    console.log(`🕒 Updated at ${formatLogDateTime()} WIB`);
+    console.log(`🕒 Updated at ${formatLogDateTime()}`);
     console.log(`\n${SEPARATOR}\n`);
   }
 
@@ -611,7 +614,7 @@ class IoTService {
       lastUpdate: new Date(),
       socketConnected: this.io !== null,
       staleThresholdMs: STALE_THRESHOLD_MS,
-      isPolling: this._batchTimer !== null,
+      isPolling: false,
       stats: { ...this.stats },
     };
   }

@@ -233,6 +233,17 @@ class Helpers {
     return dominant.key;
   }
 
+  /// Format nilai sensor persis seperti yang diterima tanpa pembulatan.
+  /// Angka bulat (mis. 45.0) ditampilkan tanpa ".0" ("45"),
+  /// sedangkan angka desimal (mis. 18.34) ditampilkan utuh ("18.34").
+  static String formatSensorValue(double? value) {
+    if (value == null) return '—';
+    if (value == value.truncateToDouble()) {
+      return value.toInt().toString();
+    }
+    return value.toString();
+  }
+
   // PM2.5 (Permen LHK P.14/2020)
   static String getPM25Status(double? v) {
     if (v == null) return 'DATA TIDAK DITERIMA';

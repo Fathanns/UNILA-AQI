@@ -391,12 +391,16 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                Text(
-                  value,
-                  style: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    value,
+                    style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -469,7 +473,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     if (data.hasPM25) {
       cells.add(_buildParameterCard(
         'PM2.5',
-        '${data.pm25!.toStringAsFixed(1)}\nμg/m³',
+        '${Helpers.formatSensorValue(data.pm25)}\nμg/m³',
         Helpers.getPM25Status(data.pm25),
         Helpers.getPM25Color(data.pm25),
         isDominant: dominantPollutant == 'pm25',
@@ -478,7 +482,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     if (data.hasPM10) {
       cells.add(_buildParameterCard(
         'PM10',
-        '${data.pm10!.toStringAsFixed(1)}\nμg/m³',
+        '${Helpers.formatSensorValue(data.pm10)}\nμg/m³',
         Helpers.getPM10Status(data.pm10),
         Helpers.getPM10Color(data.pm10),
         isDominant: dominantPollutant == 'pm10',
@@ -487,7 +491,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     if (data.hasCO) {
       cells.add(_buildParameterCard(
         'CO',
-        '${data.co!.round()}\nµg/m³',
+        '${Helpers.formatSensorValue(data.co)}\nµg/m³',
         Helpers.getCOStatus(data.co),
         Helpers.getCOColor(data.co),
         isDominant: dominantPollutant == 'co',
@@ -496,7 +500,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     if (data.hasSO2) {
       cells.add(_buildParameterCard(
         'SO2',
-        '${data.so2!.toStringAsFixed(1)}\nµg/m³',
+        '${Helpers.formatSensorValue(data.so2)}\nµg/m³',
         Helpers.getSO2Status(data.so2),
         Helpers.getSO2Color(data.so2),
         isDominant: dominantPollutant == 'so2',
@@ -505,7 +509,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     if (data.hasO3) {
       cells.add(_buildParameterCard(
         'O3',
-        '${data.o3!.toStringAsFixed(1)}\nµg/m³',
+        '${Helpers.formatSensorValue(data.o3)}\nµg/m³',
         Helpers.getO3Status(data.o3),
         Helpers.getO3Color(data.o3),
         isDominant: dominantPollutant == 'o3',
@@ -514,7 +518,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     if (data.hasNO2) {
       cells.add(_buildParameterCard(
         'NO2',
-        '${data.no2!.toStringAsFixed(1)}\nµg/m³',
+        '${Helpers.formatSensorValue(data.no2)}\nµg/m³',
         Helpers.getNO2Status(data.no2),
         Helpers.getNO2Color(data.no2),
         isDominant: dominantPollutant == 'no2',
@@ -523,7 +527,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     if (data.hasTemperature) {
       cells.add(_buildParameterCard(
         'SUHU',
-        '${data.temperature!.toStringAsFixed(1)}°C',
+        '${Helpers.formatSensorValue(data.temperature)}°C',
         Helpers.getTemperatureStatus(data.temperature),
         Helpers.getTemperatureColor(data.temperature),
       ));
@@ -531,7 +535,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     if (data.hasHumidity) {
       cells.add(_buildParameterCard(
         'KELEMBABAN',
-        '${data.humidity!.round()}%',
+        '${Helpers.formatSensorValue(data.humidity)}%',
         Helpers.getHumidityStatus(data.humidity),
         Helpers.getHumidityColor(data.humidity),
       ));

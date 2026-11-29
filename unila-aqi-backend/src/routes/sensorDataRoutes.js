@@ -413,9 +413,12 @@ router.get('/:roomId/monthly', async (req, res) => {
       'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu',
     ];
 
-    const round1 = (v) =>
-      typeof v === 'number' && !Number.isNaN(v)
-        ? Math.round(v * 10) / 10
+    const rawNum = (v) =>
+      typeof v === 'number' && Number.isFinite(v) ? v : null;
+
+    const round2 = (v) =>
+      typeof v === 'number' && Number.isFinite(v)
+        ? Math.round(v * 100) / 100
         : null;
 
     const days = [];
@@ -425,9 +428,9 @@ router.get('/:roomId/monthly', async (req, res) => {
       const values = {};
       allParams.forEach((p) => {
         values[p] = {
-          max: found ? round1(found[`max_${p}`]) : null,
-          avg: found ? round1(found[`avg_${p}`]) : null,
-          min: found ? round1(found[`min_${p}`]) : null,
+          max: found ? rawNum(found[`max_${p}`]) : null,
+          avg: found ? round2(found[`avg_${p}`]) : null,
+          min: found ? rawNum(found[`min_${p}`]) : null,
         };
       });
 

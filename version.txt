@@ -1973,6 +1973,17 @@ class Helpers {
     return dominant.key;
   }
 
+  /// Format nilai sensor persis seperti yang diterima tanpa pembulatan.
+  /// Angka bulat (mis. 45.0) ditampilkan tanpa ".0" ("45"),
+  /// sedangkan angka desimal (mis. 18.34) ditampilkan utuh ("18.34").
+  static String formatSensorValue(double? value) {
+    if (value == null) return '—';
+    if (value == value.truncateToDouble()) {
+      return value.toInt().toString();
+    }
+    return value.toString();
+  }
+
   // PM2.5 (Permen LHK P.14/2020)
   static String getPM25Status(double? v) {
     if (v == null) return 'DATA TIDAK DITERIMA';
@@ -12592,12 +12603,16 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                Text(
-                  value,
-                  style: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    value,
+                    style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -12670,7 +12685,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     if (data.hasPM25) {
       cells.add(_buildParameterCard(
         'PM2.5',
-        '${data.pm25!.toStringAsFixed(1)}\nμg/m³',
+        '${Helpers.formatSensorValue(data.pm25)}\nμg/m³',
         Helpers.getPM25Status(data.pm25),
         Helpers.getPM25Color(data.pm25),
         isDominant: dominantPollutant == 'pm25',
@@ -12679,7 +12694,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     if (data.hasPM10) {
       cells.add(_buildParameterCard(
         'PM10',
-        '${data.pm10!.toStringAsFixed(1)}\nμg/m³',
+        '${Helpers.formatSensorValue(data.pm10)}\nμg/m³',
         Helpers.getPM10Status(data.pm10),
         Helpers.getPM10Color(data.pm10),
         isDominant: dominantPollutant == 'pm10',
@@ -12688,7 +12703,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     if (data.hasCO) {
       cells.add(_buildParameterCard(
         'CO',
-        '${data.co!.round()}\nµg/m³',
+        '${Helpers.formatSensorValue(data.co)}\nµg/m³',
         Helpers.getCOStatus(data.co),
         Helpers.getCOColor(data.co),
         isDominant: dominantPollutant == 'co',
@@ -12697,7 +12712,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     if (data.hasSO2) {
       cells.add(_buildParameterCard(
         'SO2',
-        '${data.so2!.toStringAsFixed(1)}\nµg/m³',
+        '${Helpers.formatSensorValue(data.so2)}\nµg/m³',
         Helpers.getSO2Status(data.so2),
         Helpers.getSO2Color(data.so2),
         isDominant: dominantPollutant == 'so2',
@@ -12706,7 +12721,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     if (data.hasO3) {
       cells.add(_buildParameterCard(
         'O3',
-        '${data.o3!.toStringAsFixed(1)}\nµg/m³',
+        '${Helpers.formatSensorValue(data.o3)}\nµg/m³',
         Helpers.getO3Status(data.o3),
         Helpers.getO3Color(data.o3),
         isDominant: dominantPollutant == 'o3',
@@ -12715,7 +12730,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     if (data.hasNO2) {
       cells.add(_buildParameterCard(
         'NO2',
-        '${data.no2!.toStringAsFixed(1)}\nµg/m³',
+        '${Helpers.formatSensorValue(data.no2)}\nµg/m³',
         Helpers.getNO2Status(data.no2),
         Helpers.getNO2Color(data.no2),
         isDominant: dominantPollutant == 'no2',
@@ -12724,7 +12739,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     if (data.hasTemperature) {
       cells.add(_buildParameterCard(
         'SUHU',
-        '${data.temperature!.toStringAsFixed(1)}°C',
+        '${Helpers.formatSensorValue(data.temperature)}°C',
         Helpers.getTemperatureStatus(data.temperature),
         Helpers.getTemperatureColor(data.temperature),
       ));
@@ -12732,7 +12747,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     if (data.hasHumidity) {
       cells.add(_buildParameterCard(
         'KELEMBABAN',
-        '${data.humidity!.round()}%',
+        '${Helpers.formatSensorValue(data.humidity)}%',
         Helpers.getHumidityStatus(data.humidity),
         Helpers.getHumidityColor(data.humidity),
       ));
@@ -13950,6 +13965,13 @@ class HistoryChartState extends State<HistoryChart> {
     }
   }
 
+  String _formatDotLabel(SensorData data, String parameter) {
+    final val = _valueFor(data, parameter);
+    if (val == null || val < 0) return '—';
+    if (parameter == 'aqi') return val.round().toString();
+    return Helpers.formatSensorValue(val);
+  }
+
   List<String> get _availableParameters {
     return _allParameters.where((p) {
       return _historyData.any((d) => _valueFor(d, p) != null);
@@ -14203,8 +14225,10 @@ class HistoryChartState extends State<HistoryChart> {
               scrollDirection: Axis.horizontal,
               child: Container(
                 width: actualChartWidth,
+                padding: const EdgeInsets.only(top: 22, left: 18, right: 18),
                 child: LineChart(
                   LineChartData(
+                    clipData: const FlClipData.none(),
                     gridData: FlGridData(
                       show: true,
                       drawVerticalLine: true,
@@ -14257,11 +14281,18 @@ class HistoryChartState extends State<HistoryChart> {
                         dotData: FlDotData(
                           show: true,
                           getDotPainter: (spot, percent, barData, index) {
-                            return FlDotCirclePainter(
+                            final label = (index >= 0 &&
+                                    index < _historyData.length)
+                                ? _formatDotLabel(
+                                    _historyData[index], _selectedParameter)
+                                : '';
+                            return _LabeledDotPainter(
                               radius: 3.5,
                               color: color,
                               strokeWidth: 2,
                               strokeColor: Colors.white,
+                              label: label,
+                              labelColor: AppColors.textPrimary,
                             );
                           },
                         ),
@@ -14327,27 +14358,27 @@ class HistoryChartState extends State<HistoryChart> {
                                 'AQI': '${data.aqi}',
                               if (data.pm25 != null && data.pm25! >= 0)
                                 'PM2.5':
-                                    '${data.pm25!.toStringAsFixed(1)} μg/m³',
+                                    '${Helpers.formatSensorValue(data.pm25)} μg/m³',
                               if (data.pm10 != null && data.pm10! >= 0)
                                 'PM10':
-                                    '${data.pm10!.toStringAsFixed(1)} μg/m³',
+                                    '${Helpers.formatSensorValue(data.pm10)} μg/m³',
                               if (data.co != null && data.co! >= 0)
-                                'CO': '${data.co!.round()} μg/m³',
+                                'CO': '${Helpers.formatSensorValue(data.co)} μg/m³',
                               if (data.so2 != null && data.so2! >= 0)
                                 'SO2':
-                                    '${data.so2!.toStringAsFixed(1)} μg/m³',
+                                    '${Helpers.formatSensorValue(data.so2)} μg/m³',
                               if (data.o3 != null && data.o3! >= 0)
-                                'O3': '${data.o3!.toStringAsFixed(1)} μg/m³',
+                                'O3': '${Helpers.formatSensorValue(data.o3)} μg/m³',
                               if (data.no2 != null && data.no2! >= 0)
                                 'NO2':
-                                    '${data.no2!.toStringAsFixed(1)} μg/m³',
+                                    '${Helpers.formatSensorValue(data.no2)} μg/m³',
                               if (data.temperature != null &&
                                   data.temperature! >= 0)
                                 'Suhu':
-                                    '${data.temperature!.toStringAsFixed(1)}°C',
+                                    '${Helpers.formatSensorValue(data.temperature)}°C',
                               if (data.humidity != null &&
                                   data.humidity! >= 0)
-                                'Kelembaban': '${data.humidity!.round()}%',
+                                'Kelembaban': '${Helpers.formatSensorValue(data.humidity)}%',
                             };
 
                             return LineTooltipItem(
@@ -14571,6 +14602,48 @@ class HistoryChartState extends State<HistoryChart> {
       ],
     );
   }
+}
+
+// ignore: must_be_immutable
+class _LabeledDotPainter extends FlDotCirclePainter {
+  final String label;
+  final Color labelColor;
+
+  _LabeledDotPainter({
+    required this.label,
+    required this.labelColor,
+    super.color,
+    super.radius,
+    super.strokeColor,
+    super.strokeWidth,
+  });
+
+  @override
+  void draw(Canvas canvas, FlSpot spot, Offset offsetInCanvas) {
+    super.draw(canvas, spot, offsetInCanvas);
+
+    if (label.isEmpty) return;
+
+    final textPainter = TextPainter(
+      text: TextSpan(
+        text: label,
+        style: TextStyle(
+          fontSize: 9.5,
+          fontWeight: FontWeight.w700,
+          color: labelColor,
+          fontFamily: 'Inter',
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+
+    final dx = offsetInCanvas.dx - (textPainter.width / 2);
+    final dy = offsetInCanvas.dy - radius - textPainter.height - 4;
+    textPainter.paint(canvas, Offset(dx, dy));
+  }
+
+  @override
+  List<Object?> get props => [...super.props, label, labelColor];
 }
 
 ================================================================================================================================================================================================
@@ -15163,9 +15236,7 @@ class _MonthlyBarChart extends StatelessWidget {
 
   static String _formatValue(double v, String parameter) {
     if (parameter == 'aqi') return v.round().toString();
-    if (parameter == 'humidity') return v.round().toString();
-    if (parameter == 'co') return v.round().toString();
-    return v.toStringAsFixed(1);
+    return Helpers.formatSensorValue(v);
   }
 
   static String _dayShort(String dayName) {
@@ -15675,7 +15746,7 @@ class RoomCard extends StatelessWidget {
                   if (room.currentData.hasPM25)
                     _buildParameterCell(
                       label: 'PM2.5',
-                      value: room.currentData.pm25!.toStringAsFixed(1),
+                      value: Helpers.formatSensorValue(room.currentData.pm25),
                       unit: 'µg/m³',
                       status: Helpers.getPM25Status(room.currentData.pm25),
                       color: Helpers.getPM25Color(room.currentData.pm25),
@@ -15684,7 +15755,7 @@ class RoomCard extends StatelessWidget {
                   if (room.currentData.hasPM10)
                     _buildParameterCell(
                       label: 'PM10',
-                      value: room.currentData.pm10!.toStringAsFixed(1),
+                      value: Helpers.formatSensorValue(room.currentData.pm10),
                       unit: 'µg/m³',
                       status: Helpers.getPM10Status(room.currentData.pm10),
                       color: Helpers.getPM10Color(room.currentData.pm10),
@@ -15693,7 +15764,7 @@ class RoomCard extends StatelessWidget {
                   if (room.currentData.hasCO)
                     _buildParameterCell(
                       label: 'CO',
-                      value: room.currentData.co!.round().toString(),
+                      value: Helpers.formatSensorValue(room.currentData.co),
                       unit: 'µg/m³',
                       status: Helpers.getCOStatus(room.currentData.co),
                       color: Helpers.getCOColor(room.currentData.co),
@@ -15702,7 +15773,7 @@ class RoomCard extends StatelessWidget {
                   if (room.currentData.hasSO2)
                     _buildParameterCell(
                       label: 'SO2',
-                      value: room.currentData.so2!.toStringAsFixed(1),
+                      value: Helpers.formatSensorValue(room.currentData.so2),
                       unit: 'µg/m³',
                       status: Helpers.getSO2Status(room.currentData.so2),
                       color: Helpers.getSO2Color(room.currentData.so2),
@@ -15711,7 +15782,7 @@ class RoomCard extends StatelessWidget {
                   if (room.currentData.hasO3)
                     _buildParameterCell(
                       label: 'O3',
-                      value: room.currentData.o3!.toStringAsFixed(1),
+                      value: Helpers.formatSensorValue(room.currentData.o3),
                       unit: 'µg/m³',
                       status: Helpers.getO3Status(room.currentData.o3),
                       color: Helpers.getO3Color(room.currentData.o3),
@@ -15720,7 +15791,7 @@ class RoomCard extends StatelessWidget {
                   if (room.currentData.hasNO2)
                     _buildParameterCell(
                       label: 'NO2',
-                      value: room.currentData.no2!.toStringAsFixed(1),
+                      value: Helpers.formatSensorValue(room.currentData.no2),
                       unit: 'µg/m³',
                       status: Helpers.getNO2Status(room.currentData.no2),
                       color: Helpers.getNO2Color(room.currentData.no2),
@@ -15729,7 +15800,7 @@ class RoomCard extends StatelessWidget {
                   if (room.currentData.hasTemperature)
                     _buildParameterCell(
                       label: 'SUHU',
-                      value: room.currentData.temperature!.toStringAsFixed(1),
+                      value: Helpers.formatSensorValue(room.currentData.temperature),
                       unit: '°C',
                       status: Helpers.getTemperatureStatus(
                           room.currentData.temperature),
@@ -15739,7 +15810,7 @@ class RoomCard extends StatelessWidget {
                   if (room.currentData.hasHumidity)
                     _buildParameterCell(
                       label: 'LEMBAB',
-                      value: room.currentData.humidity!.round().toString(),
+                      value: Helpers.formatSensorValue(room.currentData.humidity),
                       unit: '%',
                       status: Helpers.getHumidityStatus(
                           room.currentData.humidity),
@@ -15814,28 +15885,31 @@ class RoomCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
-                    children: [
-                      Text(
-                        value,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        Text(
+                          value,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 2),
-                      Text(
-                        unit,
-                        style: TextStyle(
-                          fontSize: 9,
-                          color: Colors.white.withOpacity(0.8),
+                        const SizedBox(width: 2),
+                        Text(
+                          unit,
+                          style: TextStyle(
+                            fontSize: 9,
+                            color: Colors.white.withOpacity(0.8),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 6),
                   Container(
@@ -19038,9 +19112,12 @@ router.get('/:roomId/monthly', async (req, res) => {
       'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu',
     ];
 
-    const round1 = (v) =>
-      typeof v === 'number' && !Number.isNaN(v)
-        ? Math.round(v * 10) / 10
+    const rawNum = (v) =>
+      typeof v === 'number' && Number.isFinite(v) ? v : null;
+
+    const round2 = (v) =>
+      typeof v === 'number' && Number.isFinite(v)
+        ? Math.round(v * 100) / 100
         : null;
 
     const days = [];
@@ -19050,9 +19127,9 @@ router.get('/:roomId/monthly', async (req, res) => {
       const values = {};
       allParams.forEach((p) => {
         values[p] = {
-          max: found ? round1(found[`max_${p}`]) : null,
-          avg: found ? round1(found[`avg_${p}`]) : null,
-          min: found ? round1(found[`min_${p}`]) : null,
+          max: found ? rawNum(found[`max_${p}`]) : null,
+          avg: found ? round2(found[`avg_${p}`]) : null,
+          min: found ? rawNum(found[`min_${p}`]) : null,
         };
       });
 
@@ -19216,8 +19293,6 @@ function formatLogDateTime(date = new Date()) {
 const STALE_THRESHOLD_MS = 90 * 1000;
 // Seberapa sering watchdog memeriksa device yang diam
 const WATCHDOG_INTERVAL_MS = 15 * 1000;
-// Jeda pengumpulan hasil push, agar semua device dalam satu blok tercetak sekali
-const BATCH_WINDOW_MS = 1200;
 
 // Parameter untuk pull on-demand (tombol refresh admin)
 const PULL_TIMEOUT_MS = 15000;
@@ -19264,8 +19339,6 @@ class IoTService {
     this.isRunning = false;
     this.io = null;
     this._watchdog = null;
-    this._batch = [];
-    this._batchTimer = null;
     this.stats = {
       pushAccepted: 0,
       pushRejected: 0,
@@ -19365,7 +19438,7 @@ class IoTService {
 
     if (!isValidIoTData(data)) {
       this.stats.pushRejected++;
-      this._enqueue({
+      this._printPushLog({
         deviceName: device.name,
         endpoint: device.apiEndpoint,
         success: false,
@@ -19380,7 +19453,7 @@ class IoTService {
       this.stats.pushAccepted++;
       this.stats.lastPushAt = new Date();
 
-      this._enqueue({
+      this._printPushLog({
         deviceName: device.name,
         endpoint: device.apiEndpoint,
         success: true,
@@ -19390,7 +19463,7 @@ class IoTService {
       return { success: true, status: 200, roomCount };
     } catch (error) {
       this.stats.pushRejected++;
-      this._enqueue({
+      this._printPushLog({
         deviceName: device.name,
         endpoint: device.apiEndpoint,
         success: false,
@@ -19727,22 +19800,29 @@ class IoTService {
   }
 
   // ============================================================
-  // LOGGING — format terminal dipertahankan
+  // LOGGING — cetak langsung per push (tanpa batching 1.2 detik)
   // ============================================================
-  _enqueue(result) {
-    this._batch.push(result);
-    if (!this._batchTimer) {
-      this._batchTimer = setTimeout(() => this._flushBatch(), BATCH_WINDOW_MS);
+  _printPushLog(r) {
+    console.log(`📥 Push received: ${r.deviceName} (${r.endpoint})`);
+    console.log(BORDER_TOP);
+    if (r.success) {
+      const lines = r.roomLogs || [];
+      if (lines.length === 0) {
+        console.log(
+          `ℹ️  Device ${r.deviceName}: no rooms updated (no rooms mapped or all demoMode)`
+        );
+      } else {
+        lines.forEach((line) => console.log(line));
+      }
+    } else {
+      console.log(`❌ Push error (${r.deviceName}): ${r.error || 'unknown error'}`);
     }
+    console.log(BORDER_BOTTOM);
+    console.log(`🕒 ${formatLogDateTime()}`);
+    console.log(`${SEPARATOR}\n`);
   }
 
-  _flushBatch() {
-    const batch = this._batch;
-    this._batch = [];
-    this._batchTimer = null;
-    if (batch.length > 0) this._printBatch(batch);
-  }
-
+  // Dipakai khusus untuk pull on-demand (forcePollAll / forceUpdateRoom)
   _printBatch(results) {
     const total = results.length;
     const successful = results.filter((r) => r.success).length;
@@ -19770,7 +19850,7 @@ class IoTService {
     });
 
     console.log(`\n✅ IoT polling completed: ${successful}/${total} successful`);
-    console.log(`🕒 Updated at ${formatLogDateTime()} WIB`);
+    console.log(`🕒 Updated at ${formatLogDateTime()}`);
     console.log(`\n${SEPARATOR}\n`);
   }
 
@@ -19781,7 +19861,7 @@ class IoTService {
       lastUpdate: new Date(),
       socketConnected: this.io !== null,
       staleThresholdMs: STALE_THRESHOLD_MS,
-      isPolling: this._batchTimer !== null,
+      isPolling: false,
       stats: { ...this.stats },
     };
   }

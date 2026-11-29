@@ -105,6 +105,13 @@ class HistoryChartState extends State<HistoryChart> {
     }
   }
 
+  String _formatDotLabel(SensorData data, String parameter) {
+    final val = _valueFor(data, parameter);
+    if (val == null || val < 0) return '—';
+    if (parameter == 'aqi') return val.round().toString();
+    return Helpers.formatSensorValue(val);
+  }
+
   List<String> get _availableParameters {
     return _allParameters.where((p) {
       return _historyData.any((d) => _valueFor(d, p) != null);
@@ -358,8 +365,10 @@ class HistoryChartState extends State<HistoryChart> {
               scrollDirection: Axis.horizontal,
               child: Container(
                 width: actualChartWidth,
+                padding: const EdgeInsets.only(top: 22, left: 18, right: 18),
                 child: LineChart(
                   LineChartData(
+                    clipData: const FlClipData.none(),
                     gridData: FlGridData(
                       show: true,
                       drawVerticalLine: true,
@@ -412,11 +421,18 @@ class HistoryChartState extends State<HistoryChart> {
                         dotData: FlDotData(
                           show: true,
                           getDotPainter: (spot, percent, barData, index) {
-                            return FlDotCirclePainter(
+                            final label = (index >= 0 &&
+                                    index < _historyData.length)
+                                ? _formatDotLabel(
+                                    _historyData[index], _selectedParameter)
+                                : '';
+                            return _LabeledDotPainter(
                               radius: 3.5,
                               color: color,
                               strokeWidth: 2,
                               strokeColor: Colors.white,
+                              label: label,
+                              labelColor: AppColors.textPrimary,
                             );
                           },
                         ),
@@ -482,27 +498,27 @@ class HistoryChartState extends State<HistoryChart> {
                                 'AQI': '${data.aqi}',
                               if (data.pm25 != null && data.pm25! >= 0)
                                 'PM2.5':
-                                    '${data.pm25!.toStringAsFixed(1)} μg/m³',
+                                    '${Helpers.formatSensorValue(data.pm25)} μg/m³',
                               if (data.pm10 != null && data.pm10! >= 0)
                                 'PM10':
-                                    '${data.pm10!.toStringAsFixed(1)} μg/m³',
+                                    '${Helpers.formatSensorValue(data.pm10)} μg/m³',
                               if (data.co != null && data.co! >= 0)
-                                'CO': '${data.co!.round()} μg/m³',
+                                'CO': '${Helpers.formatSensorValue(data.co)} μg/m³',
                               if (data.so2 != null && data.so2! >= 0)
                                 'SO2':
-                                    '${data.so2!.toStringAsFixed(1)} μg/m³',
+                                    '${Helpers.formatSensorValue(data.so2)} μg/m³',
                               if (data.o3 != null && data.o3! >= 0)
-                                'O3': '${data.o3!.toStringAsFixed(1)} μg/m³',
+                                'O3': '${Helpers.formatSensorValue(data.o3)} μg/m³',
                               if (data.no2 != null && data.no2! >= 0)
                                 'NO2':
-                                    '${data.no2!.toStringAsFixed(1)} μg/m³',
+                                    '${Helpers.formatSensorValue(data.no2)} μg/m³',
                               if (data.temperature != null &&
                                   data.temperature! >= 0)
                                 'Suhu':
-                                    '${data.temperature!.toStringAsFixed(1)}°C',
+                                    '${Helpers.formatSensorValue(data.temperature)}°C',
                               if (data.humidity != null &&
                                   data.humidity! >= 0)
-                                'Kelembaban': '${data.humidity!.round()}%',
+                                'Kelembaban': '${Helpers.formatSensorValue(data.humidity)}%',
                             };
 
                             return LineTooltipItem(
@@ -726,4 +742,46 @@ class HistoryChartState extends State<HistoryChart> {
       ],
     );
   }
+}
+
+// ignore: must_be_immutable
+class _LabeledDotPainter extends FlDotCirclePainter {
+  final String label;
+  final Color labelColor;
+
+  _LabeledDotPainter({
+    required this.label,
+    required this.labelColor,
+    super.color,
+    super.radius,
+    super.strokeColor,
+    super.strokeWidth,
+  });
+
+  @override
+  void draw(Canvas canvas, FlSpot spot, Offset offsetInCanvas) {
+    super.draw(canvas, spot, offsetInCanvas);
+
+    if (label.isEmpty) return;
+
+    final textPainter = TextPainter(
+      text: TextSpan(
+        text: label,
+        style: TextStyle(
+          fontSize: 9.5,
+          fontWeight: FontWeight.w700,
+          color: labelColor,
+          fontFamily: 'Inter',
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+
+    final dx = offsetInCanvas.dx - (textPainter.width / 2);
+    final dy = offsetInCanvas.dy - radius - textPainter.height - 4;
+    textPainter.paint(canvas, Offset(dx, dy));
+  }
+
+  @override
+  List<Object?> get props => [...super.props, label, labelColor];
 }

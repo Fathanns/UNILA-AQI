@@ -138,7 +138,7 @@ class RoomCard extends StatelessWidget {
                   if (room.currentData.hasPM25)
                     _buildParameterCell(
                       label: 'PM2.5',
-                      value: room.currentData.pm25!.toStringAsFixed(1),
+                      value: Helpers.formatSensorValue(room.currentData.pm25),
                       unit: 'µg/m³',
                       status: Helpers.getPM25Status(room.currentData.pm25),
                       color: Helpers.getPM25Color(room.currentData.pm25),
@@ -147,7 +147,7 @@ class RoomCard extends StatelessWidget {
                   if (room.currentData.hasPM10)
                     _buildParameterCell(
                       label: 'PM10',
-                      value: room.currentData.pm10!.toStringAsFixed(1),
+                      value: Helpers.formatSensorValue(room.currentData.pm10),
                       unit: 'µg/m³',
                       status: Helpers.getPM10Status(room.currentData.pm10),
                       color: Helpers.getPM10Color(room.currentData.pm10),
@@ -156,7 +156,7 @@ class RoomCard extends StatelessWidget {
                   if (room.currentData.hasCO)
                     _buildParameterCell(
                       label: 'CO',
-                      value: room.currentData.co!.round().toString(),
+                      value: Helpers.formatSensorValue(room.currentData.co),
                       unit: 'µg/m³',
                       status: Helpers.getCOStatus(room.currentData.co),
                       color: Helpers.getCOColor(room.currentData.co),
@@ -165,7 +165,7 @@ class RoomCard extends StatelessWidget {
                   if (room.currentData.hasSO2)
                     _buildParameterCell(
                       label: 'SO2',
-                      value: room.currentData.so2!.toStringAsFixed(1),
+                      value: Helpers.formatSensorValue(room.currentData.so2),
                       unit: 'µg/m³',
                       status: Helpers.getSO2Status(room.currentData.so2),
                       color: Helpers.getSO2Color(room.currentData.so2),
@@ -174,7 +174,7 @@ class RoomCard extends StatelessWidget {
                   if (room.currentData.hasO3)
                     _buildParameterCell(
                       label: 'O3',
-                      value: room.currentData.o3!.toStringAsFixed(1),
+                      value: Helpers.formatSensorValue(room.currentData.o3),
                       unit: 'µg/m³',
                       status: Helpers.getO3Status(room.currentData.o3),
                       color: Helpers.getO3Color(room.currentData.o3),
@@ -183,7 +183,7 @@ class RoomCard extends StatelessWidget {
                   if (room.currentData.hasNO2)
                     _buildParameterCell(
                       label: 'NO2',
-                      value: room.currentData.no2!.toStringAsFixed(1),
+                      value: Helpers.formatSensorValue(room.currentData.no2),
                       unit: 'µg/m³',
                       status: Helpers.getNO2Status(room.currentData.no2),
                       color: Helpers.getNO2Color(room.currentData.no2),
@@ -192,7 +192,7 @@ class RoomCard extends StatelessWidget {
                   if (room.currentData.hasTemperature)
                     _buildParameterCell(
                       label: 'SUHU',
-                      value: room.currentData.temperature!.toStringAsFixed(1),
+                      value: Helpers.formatSensorValue(room.currentData.temperature),
                       unit: '°C',
                       status: Helpers.getTemperatureStatus(
                           room.currentData.temperature),
@@ -202,7 +202,7 @@ class RoomCard extends StatelessWidget {
                   if (room.currentData.hasHumidity)
                     _buildParameterCell(
                       label: 'LEMBAB',
-                      value: room.currentData.humidity!.round().toString(),
+                      value: Helpers.formatSensorValue(room.currentData.humidity),
                       unit: '%',
                       status: Helpers.getHumidityStatus(
                           room.currentData.humidity),
@@ -277,28 +277,31 @@ class RoomCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
-                    children: [
-                      Text(
-                        value,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        Text(
+                          value,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 2),
-                      Text(
-                        unit,
-                        style: TextStyle(
-                          fontSize: 9,
-                          color: Colors.white.withOpacity(0.8),
+                        const SizedBox(width: 2),
+                        Text(
+                          unit,
+                          style: TextStyle(
+                            fontSize: 9,
+                            color: Colors.white.withOpacity(0.8),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 6),
                   Container(
