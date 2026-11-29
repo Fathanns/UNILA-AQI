@@ -43,7 +43,7 @@ function formatLogDateTime(date = new Date()) {
 }
 
 // Interval pengecekan aktif (probe HTTP) status semua device IoT di background
-const HEALTH_CHECK_INTERVAL_MS = 15 * 1000;
+const HEALTH_CHECK_INTERVAL_MS = 5 * 1000;
 // Timeout probe HTTP per device (cukup singkat agar responsif saat suspended/down)
 const PROBE_TIMEOUT_MS = 3500;
 
