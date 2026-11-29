@@ -961,39 +961,39 @@ class SocketService {
 
     // Room update handler - OPTIMIZED
     // FIXED: guard data agar tidak TypeError saat payload rusak.
-     _socket!.on('room-update', (data) {
-    final map = _asMap(data);
-    if (map == null) return;
+    _socket!.on('room-update', (data) {
+      final map = _asMap(data);
+      if (map == null) return;
 
-    if (kDebugMode) {
-      print('📡 Room update received: ${map['roomId']}');
-    }
-    
-    // Add timestamp if not present
-    if (map['timestamp'] == null) {
-      map['timestamp'] = DateTime.now().toIso8601String();
-    }
-    
-    // Call registered handlers for this event
-    if (_eventHandlers.containsKey('room-update')) {
-      for (final handler in _eventHandlers['room-update']!) {
-        try {
-          handler(map);
-        } catch (e) {
-          if (kDebugMode) {
-            print('❌ Error in room-update handler: $e');
+      if (kDebugMode) {
+        print('📡 Room update received: ${map['roomId']}');
+      }
+      
+      // Add timestamp if not present
+      if (map['timestamp'] == null) {
+        map['timestamp'] = DateTime.now().toIso8601String();
+      }
+      
+      // Call registered handlers for this event
+      if (_eventHandlers.containsKey('room-update')) {
+        for (final handler in _eventHandlers['room-update']!) {
+          try {
+            handler(map);
+          } catch (e) {
+            if (kDebugMode) {
+              print('❌ Error in room-update handler: $e');
+            }
           }
         }
       }
-    }
-    
-    // Broadcast to data stream
-    _dataController.add({
-      'type': 'room-update',
-      'data': map,
-      'timestamp': DateTime.now()
+      
+      // Broadcast to data stream
+      _dataController.add({
+        'type': 'room-update',
+        'data': map,
+        'timestamp': DateTime.now()
+      });
     });
-  });
 
     // Dashboard update handler
     // FIXED: guard data agar tidak TypeError saat payload rusak.
@@ -1027,148 +1027,204 @@ class SocketService {
     });
 
     // 🔥 BARU: Dashboard room updated handler
-  // FIXED: guard data agar tidak TypeError saat payload rusak.
-  _socket!.on('dashboard-room-updated', (data) {
-    final map = _asMap(data);
-    if (map == null) return;
+    // FIXED: guard data agar tidak TypeError saat payload rusak.
+    _socket!.on('dashboard-room-updated', (data) {
+      final map = _asMap(data);
+      if (map == null) return;
 
-    if (kDebugMode) {
-      final room = map['room'];
-      final roomName = (room is Map) ? room['name'] : null;
-      print('📊 Dashboard room updated: ${map['action']} - $roomName');
-    }
-    
-    // Call registered handlers
-    if (_eventHandlers.containsKey('dashboard-room-updated')) {
-      for (final handler in _eventHandlers['dashboard-room-updated']!) {
-        try {
-          handler(map);
-        } catch (e) {
-          if (kDebugMode) {
-            print('❌ Error in dashboard-room-updated handler: $e');
+      if (kDebugMode) {
+        final room = map['room'];
+        final roomName = (room is Map) ? room['name'] : null;
+        print('📊 Dashboard room updated: ${map['action']} - $roomName');
+      }
+      
+      // Call registered handlers
+      if (_eventHandlers.containsKey('dashboard-room-updated')) {
+        for (final handler in _eventHandlers['dashboard-room-updated']!) {
+          try {
+            handler(map);
+          } catch (e) {
+            if (kDebugMode) {
+              print('❌ Error in dashboard-room-updated handler: $e');
+            }
           }
         }
       }
-    }
-    
-    // Broadcast to data stream
-    _dataController.add({
-      'type': 'dashboard-room-updated',
-      'data': map,
-      'timestamp': DateTime.now()
+      
+      // Broadcast to data stream
+      _dataController.add({
+        'type': 'dashboard-room-updated',
+        'data': map,
+        'timestamp': DateTime.now()
+      });
     });
-  });
 
-  // FIXED: guard data agar tidak TypeError saat payload rusak.
-  _socket!.on('room-deleted', (data) {
-  final map = _asMap(data);
-  if (map == null) return;
+    // FIXED: guard data agar tidak TypeError saat payload rusak.
+    _socket!.on('room-deleted', (data) {
+      final map = _asMap(data);
+      if (map == null) return;
 
-  if (kDebugMode) {
-    print('🗑️ Room deleted event received: ${map['roomName']} (${map['roomId']})');
-  }
-  
-  // Call registered handlers
-  if (_eventHandlers.containsKey('room-deleted')) {
-    for (final handler in _eventHandlers['room-deleted']!) {
-      try {
-        handler(map);
-      } catch (e) {
-        if (kDebugMode) {
-          print('❌ Error in room-deleted handler: $e');
-        }
+      if (kDebugMode) {
+        print('🗑️ Room deleted event received: ${map['roomName']} (${map['roomId']})');
       }
-    }
-  }
-  
-  // Broadcast to data stream
-  _dataController.add({
-    'type': 'room-deleted',
-    'data': map,
-    'timestamp': DateTime.now()
-  });
-});
-
-  // 🔥 BARU: Room name changed handler
-  // FIXED: guard data agar tidak TypeError saat payload rusak.
-  _socket!.on('room-name-changed', (data) {
-    final map = _asMap(data);
-    if (map == null) return;
-
-    final oldName = map['oldName']?.toString() ?? '-';
-    final newName = map['newName']?.toString() ?? '-';
-
-    if (kDebugMode) {
-      print('✏️ Room name changed: $oldName -> $newName');
-    }
-    
-    // Call registered handlers
-    if (_eventHandlers.containsKey('room-name-changed')) {
-      for (final handler in _eventHandlers['room-name-changed']!) {
-        try {
-          handler(map);
-        } catch (e) {
-          if (kDebugMode) {
-            print('❌ Error in room-name-changed handler: $e');
+      
+      // Call registered handlers
+      if (_eventHandlers.containsKey('room-deleted')) {
+        for (final handler in _eventHandlers['room-deleted']!) {
+          try {
+            handler(map);
+          } catch (e) {
+            if (kDebugMode) {
+              print('❌ Error in room-deleted handler: $e');
+            }
           }
         }
       }
-    }
-    
-    // Broadcast to data stream
-    _dataController.add({
-      'type': 'room-name-changed',
-      'data': map,
-      'timestamp': DateTime.now()
+      
+      // Broadcast to data stream
+      _dataController.add({
+        'type': 'room-deleted',
+        'data': map,
+        'timestamp': DateTime.now()
+      });
     });
-  });
 
-  // 🔥 BARU: Room building changed handler
-  // FIXED: guard data agar tidak TypeError saat payload rusak.
-  _socket!.on('room-building-changed', (data) {
-    final map = _asMap(data);
-    if (map == null) return;
+    // 🔥 BARU: Room name changed handler
+    // FIXED: guard data agar tidak TypeError saat payload rusak.
+    _socket!.on('room-name-changed', (data) {
+      final map = _asMap(data);
+      if (map == null) return;
 
-    if (kDebugMode) {
-      print('🏢 Room building changed: ${map['roomId']}');
-    }
-    
-    // Call registered handlers
-    if (_eventHandlers.containsKey('room-building-changed')) {
-      for (final handler in _eventHandlers['room-building-changed']!) {
-        try {
-          handler(map);
-        } catch (e) {
-          if (kDebugMode) {
-            print('❌ Error in room-building-changed handler: $e');
+      final oldName = map['oldName']?.toString() ?? '-';
+      final newName = map['newName']?.toString() ?? '-';
+
+      if (kDebugMode) {
+        print('✏️ Room name changed: $oldName -> $newName');
+      }
+      
+      // Call registered handlers
+      if (_eventHandlers.containsKey('room-name-changed')) {
+        for (final handler in _eventHandlers['room-name-changed']!) {
+          try {
+            handler(map);
+          } catch (e) {
+            if (kDebugMode) {
+              print('❌ Error in room-name-changed handler: $e');
+            }
           }
         }
       }
-    }
-  });
+      
+      // Broadcast to data stream
+      _dataController.add({
+        'type': 'room-name-changed',
+        'data': map,
+        'timestamp': DateTime.now()
+      });
+    });
 
-  // Global notification handler
-  // FIXED: guard data agar tidak TypeError saat payload rusak.
-  _socket!.on('notification', (data) {
-    final map = _asMap(data);
-    if (map == null) return;
+    // 🔥 BARU: Room building changed handler
+    // FIXED: guard data agar tidak TypeError saat payload rusak.
+    _socket!.on('room-building-changed', (data) {
+      final map = _asMap(data);
+      if (map == null) return;
 
-    if (kDebugMode) {
-      print('🔔 Notification received: ${map['message']}');
-    }
-    
-    if (_eventHandlers.containsKey('notification')) {
-      for (final handler in _eventHandlers['notification']!) {
-        try {
-          handler(map);
-        } catch (e) {
-          if (kDebugMode) {
-            print('❌ Error in notification handler: $e');
+      if (kDebugMode) {
+        print('🏢 Room building changed: ${map['roomId']}');
+      }
+      
+      // Call registered handlers
+      if (_eventHandlers.containsKey('room-building-changed')) {
+        for (final handler in _eventHandlers['room-building-changed']!) {
+          try {
+            handler(map);
+          } catch (e) {
+            if (kDebugMode) {
+              print('❌ Error in room-building-changed handler: $e');
+            }
           }
         }
       }
-    }
-  });
+    });
+
+    // 🔥 BARU: IoT device status realtime handler (online/offline)
+    _socket!.on('iot-device-status', (data) {
+      final map = _asMap(data);
+      if (map == null) return;
+
+      if (kDebugMode) {
+        print('📡 IoT device status: ${map['name']} -> ${map['status']}');
+      }
+
+      if (_eventHandlers.containsKey('iot-device-status')) {
+        for (final handler in _eventHandlers['iot-device-status']!) {
+          try {
+            handler(map);
+          } catch (e) {
+            if (kDebugMode) {
+              print('❌ Error in iot-device-status handler: $e');
+            }
+          }
+        }
+      }
+
+      _dataController.add({
+        'type': 'iot-device-status',
+        'data': map,
+        'timestamp': DateTime.now()
+      });
+    });
+
+    // 🔥 BARU: IoT device CRUD realtime handler (created/updated/deleted)
+    _socket!.on('iot-device-updated', (data) {
+      final map = _asMap(data);
+      if (map == null) return;
+
+      if (kDebugMode) {
+        print('📡 IoT device updated: ${map['action']} (${map['deviceId']})');
+      }
+
+      if (_eventHandlers.containsKey('iot-device-updated')) {
+        for (final handler in _eventHandlers['iot-device-updated']!) {
+          try {
+            handler(map);
+          } catch (e) {
+            if (kDebugMode) {
+              print('❌ Error in iot-device-updated handler: $e');
+            }
+          }
+        }
+      }
+
+      _dataController.add({
+        'type': 'iot-device-updated',
+        'data': map,
+        'timestamp': DateTime.now()
+      });
+    });
+
+    // Global notification handler
+    // FIXED: guard data agar tidak TypeError saat payload rusak.
+    _socket!.on('notification', (data) {
+      final map = _asMap(data);
+      if (map == null) return;
+
+      if (kDebugMode) {
+        print('🔔 Notification received: ${map['message']}');
+      }
+      
+      if (_eventHandlers.containsKey('notification')) {
+        for (final handler in _eventHandlers['notification']!) {
+          try {
+            handler(map);
+          } catch (e) {
+            if (kDebugMode) {
+              print('❌ Error in notification handler: $e');
+            }
+          }
+        }
+      }
+    });
   }
 
   // Handle connection error
@@ -2856,17 +2912,40 @@ class IoTDevice {
   });
 
   factory IoTDevice.fromJson(Map<String, dynamic> json) {
+    DateTime? parseDate(dynamic raw) {
+      if (raw == null) return null;
+      return DateTime.tryParse(raw.toString());
+    }
+
     return IoTDevice(
-      id: json['_id'] ?? json['id'],
-      name: json['name'],
-      description: json['description'],
-      apiEndpoint: json['apiEndpoint'],
-      lastUpdate: json['lastUpdate'] != null
-          ? DateTime.parse(json['lastUpdate'])
-          : null,
-      status: json['status'] ?? 'offline',
-      createdAt: DateTime.parse(json['createdAt']),
-      updatedAt: DateTime.parse(json['updatedAt']),
+      id: (json['_id'] ?? json['id']).toString(),
+      name: json['name']?.toString() ?? '',
+      description: json['description']?.toString(),
+      apiEndpoint: json['apiEndpoint']?.toString() ?? '',
+      lastUpdate: parseDate(json['lastUpdate']),
+      status: json['status']?.toString() ?? 'offline',
+      createdAt: parseDate(json['createdAt']) ?? DateTime.now(),
+      updatedAt: parseDate(json['updatedAt']) ?? DateTime.now(),
+    );
+  }
+
+  IoTDevice copyWith({
+    String? name,
+    String? description,
+    String? apiEndpoint,
+    DateTime? lastUpdate,
+    String? status,
+    DateTime? updatedAt,
+  }) {
+    return IoTDevice(
+      id: id,
+      name: name ?? this.name,
+      description: description ?? this.description,
+      apiEndpoint: apiEndpoint ?? this.apiEndpoint,
+      lastUpdate: lastUpdate ?? this.lastUpdate,
+      status: status ?? this.status,
+      createdAt: createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
     );
   }
 
@@ -4477,6 +4556,12 @@ class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
     _loadCacheThenFetch();
   }
 
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
   Future<void> _loadCacheThenFetch() async {
     Map<String, dynamic>? cached;
     try {
@@ -4559,7 +4644,7 @@ class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
     }
   }
 
-      void _filterBuildings(String query) {
+  void _filterBuildings(String query) {
     List<Building> filtered = _buildings;
 
     if (query.isNotEmpty) {
@@ -4752,7 +4837,6 @@ class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
     );
   }
 
-
   Widget _buildSearchCard() {
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
@@ -4896,7 +4980,7 @@ class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
                 const Icon(Icons.calendar_today,
                     size: 12, color: AppColors.textHint),
                 const SizedBox(width: 6),
-                 Text(
+                Text(
                   'Dibuat: ${Helpers.formatDateTime(building.createdAt.toLocal())}',
                   style: const TextStyle(
                     fontSize: 12,
@@ -5076,49 +5160,46 @@ class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
                     size: 22,
                     color: AppColors.textSecondary,
                   ),
-            onPressed: () {
-              ServerStatusIndicator.checkNow();
-              _handleManualRefresh();
-            },
+            onPressed: _isRefreshing
+                ? null
+                : () {
+                    ServerStatusIndicator.checkNow();
+                    _handleManualRefresh();
+                  },
             splashRadius: 20,
             tooltip: 'Refresh',
           ),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: _handleManualRefresh,
-        color: AppColors.primary,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          children: [
-            _buildHeaderCard(),
-            _buildSearchCard(),
-            if (_isLoading && _filteredBuildings.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(48),
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else if (_hasError && _filteredBuildings.isEmpty)
-              SizedBox(
-                height: MediaQuery.of(context).size.height * 0.6,
-                child: _buildErrorState(),
-              )
-            else if (_filteredBuildings.isEmpty)
-              SizedBox(
-                height: MediaQuery.of(context).size.height * 0.6,
-                child: _buildEmptyState(),
-              )
-            else
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                child: Column(
-                  children: _filteredBuildings
-                      .map(_buildBuildingCard)
-                      .toList(),
-                ),
+      body: ListView(
+        children: [
+          _buildHeaderCard(),
+          _buildSearchCard(),
+          if (_isLoading && _filteredBuildings.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(48),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (_hasError && _filteredBuildings.isEmpty)
+            SizedBox(
+              height: MediaQuery.of(context).size.height * 0.6,
+              child: _buildErrorState(),
+            )
+          else if (_filteredBuildings.isEmpty)
+            SizedBox(
+              height: MediaQuery.of(context).size.height * 0.6,
+              child: _buildEmptyState(),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              child: Column(
+                children: _filteredBuildings
+                    .map(_buildBuildingCard)
+                    .toList(),
               ),
-            ],
-        ),
+            ),
+        ],
       ),
     );
   }
@@ -5319,12 +5400,14 @@ class _AddEditBuildingScreenState extends State<AddEditBuildingScreen> {
 ================================================================================================================================================================================================
 C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\admin\iot_management.dart
 
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../data/repositories/iot_device_repository.dart';
 import '../../../data/models/iot_device.dart';
 import '../../../core/utils/helpers.dart';
 import '../../../core/constants/colors.dart';
 import '../../../core/services/storage_service.dart';
+import '../../../core/services/socket_service.dart';
 import '../../widgets/common/server_status_indicator.dart';
 
 class IoTManagementScreen extends StatefulWidget {
@@ -5336,6 +5419,7 @@ class IoTManagementScreen extends StatefulWidget {
 
 class _IoTManagementScreenState extends State<IoTManagementScreen> {
   final IoTDeviceRepository _deviceRepository = IoTDeviceRepository();
+  final SocketService _socketService = SocketService();
   final StorageService _storage = StorageService();
   final TextEditingController _searchController = TextEditingController();
 
@@ -5346,12 +5430,133 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
   bool _isLoading = false;
   bool _isRefreshing = false;
   bool _hasError = false;
+  bool _wasDisconnected = false;
   String _errorMessage = '';
+
+  StreamSubscription<Map<String, dynamic>>? _dataSubscription;
+  StreamSubscription<bool>? _connectionSubscription;
 
   @override
   void initState() {
     super.initState();
     _loadCacheThenFetch();
+    _subscribeRealtime();
+  }
+
+  // ============================================================
+  // REALTIME — update status online/offline & CRUD device instan via socket
+  // ============================================================
+  void _subscribeRealtime() {
+    if (!_socketService.isConnected && !_socketService.isConnecting) {
+      _socketService.connect();
+    }
+
+    _dataSubscription = _socketService.dataStream.listen(_onRealtimeEvent);
+
+    _connectionSubscription =
+        _socketService.connectionStream.listen((connected) {
+      if (!mounted) return;
+      if (!connected) {
+        _wasDisconnected = true;
+        return;
+      }
+      if (_wasDisconnected) {
+        _wasDisconnected = false;
+        _loadData();
+      }
+    });
+  }
+
+  void _onRealtimeEvent(Map<String, dynamic> event) {
+    if (!mounted) return;
+
+    final raw = event['data'];
+    if (raw is! Map) return;
+    final data = Map<String, dynamic>.from(raw);
+
+    switch (event['type']) {
+      case 'iot-device-status':
+        _applyDeviceStatusUpdate(data);
+        break;
+      case 'iot-device-updated':
+        _applyDeviceCrudUpdate(data);
+        break;
+    }
+  }
+
+  void _applyDeviceStatusUpdate(Map<String, dynamic> data) {
+    final deviceId = data['deviceId']?.toString();
+    if (deviceId == null || deviceId.isEmpty) return;
+
+    final idx = _devices.indexWhere((d) => d.id == deviceId);
+    if (idx == -1) return;
+
+    final nextStatus = data['status']?.toString();
+    final nextLastUpdate = data['lastUpdate'] != null
+        ? DateTime.tryParse(data['lastUpdate'].toString())
+        : null;
+    final nextUpdatedAt = data['updatedAt'] != null
+        ? DateTime.tryParse(data['updatedAt'].toString())
+        : null;
+
+    _devices[idx] = _devices[idx].copyWith(
+      status: nextStatus ?? _devices[idx].status,
+      lastUpdate: nextLastUpdate ?? _devices[idx].lastUpdate,
+      updatedAt: nextUpdatedAt ?? DateTime.now(),
+    );
+
+    _filterDevices(_searchController.text);
+    _saveCache();
+  }
+
+  void _applyDeviceCrudUpdate(Map<String, dynamic> data) {
+    final action = data['action']?.toString();
+    final deviceId = data['deviceId']?.toString();
+
+    if (action == 'deleted' && deviceId != null) {
+      _devices.removeWhere((d) => d.id == deviceId);
+      _filterDevices(_searchController.text);
+      _saveCache();
+      return;
+    }
+
+    final rawDevice = data['device'];
+    if (rawDevice is Map) {
+      try {
+        final parsed =
+            IoTDevice.fromJson(Map<String, dynamic>.from(rawDevice));
+        final idx = _devices.indexWhere((d) => d.id == parsed.id);
+        if (idx == -1) {
+          _devices.add(parsed);
+        } else {
+          _devices[idx] = parsed;
+        }
+        _devices.sort(
+          (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+        );
+        _filterDevices(_searchController.text);
+        _saveCache();
+        return;
+      } catch (_) {}
+    }
+
+    _loadData();
+  }
+
+  Future<void> _saveCache() async {
+    try {
+      await _storage.setJson(_cacheKey, {
+        'data': _devices.map((d) => d.toJson()).toList(),
+      });
+    } catch (_) {}
+  }
+
+  @override
+  void dispose() {
+    _dataSubscription?.cancel();
+    _connectionSubscription?.cancel();
+    _searchController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadCacheThenFetch() async {
@@ -5365,8 +5570,8 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
         if (mounted) {
           setState(() {
             _devices = list;
-            _filteredDevices = list;
           });
+          _filterDevices(_searchController.text);
         }
       }
     } catch (_) {}
@@ -5386,14 +5591,9 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
 
       setState(() {
         _devices = devices;
-        _filteredDevices = devices;
       });
-
-      try {
-        await _storage.setJson(_cacheKey, {
-          'data': devices.map((d) => d.toJson()).toList(),
-        });
-      } catch (_) {}
+      _filterDevices(_searchController.text);
+      await _saveCache();
     } catch (e) {
       if (!mounted) return;
 
@@ -5429,16 +5629,19 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
   }
 
   void _filterDevices(String query) {
-    if (query.isEmpty) {
-      setState(() => _filteredDevices = _devices);
-    } else {
-      final filtered = _devices.where((device) {
-        final name = device.name.toLowerCase();
-        final description = device.description?.toLowerCase() ?? '';
-        final search = query.toLowerCase();
-        return name.contains(search) || description.contains(search);
-      }).toList();
+    final trimmed = query.trim().toLowerCase();
+    final filtered = trimmed.isEmpty
+        ? List<IoTDevice>.from(_devices)
+        : _devices.where((device) {
+            final name = device.name.toLowerCase();
+            final description = device.description?.toLowerCase() ?? '';
+            return name.contains(trimmed) || description.contains(trimmed);
+          }).toList();
+
+    if (mounted) {
       setState(() => _filteredDevices = filtered);
+    } else {
+      _filteredDevices = filtered;
     }
   }
 
@@ -6039,50 +6242,47 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
                     size: 22,
                     color: AppColors.textSecondary,
                   ),
-            onPressed: () {
-              ServerStatusIndicator.checkNow();
-              _handleManualRefresh();
-            },
+            onPressed: _isRefreshing
+                ? null
+                : () {
+                    ServerStatusIndicator.checkNow();
+                    _handleManualRefresh();
+                  },
             splashRadius: 20,
             tooltip: 'Refresh',
           ),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: _handleManualRefresh,
-        color: AppColors.primary,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          children: [
-            _buildHeaderCard(),
-            _buildSummarySection(),
-            _buildSearchCard(),
-            if (_isLoading && _filteredDevices.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(48),
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else if (_hasError && _filteredDevices.isEmpty)
-              SizedBox(
-                height: MediaQuery.of(context).size.height * 0.6,
-                child: _buildErrorState(),
-              )
-            else if (_filteredDevices.isEmpty)
-              SizedBox(
-                height: MediaQuery.of(context).size.height * 0.6,
-                child: _buildEmptyState(),
-              )
-            else
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                child: Column(
-                  children: _filteredDevices
-                      .map(_buildDeviceCard)
-                      .toList(),
-                ),
+      body: ListView(
+        children: [
+          _buildHeaderCard(),
+          _buildSummarySection(),
+          _buildSearchCard(),
+          if (_isLoading && _filteredDevices.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(48),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (_hasError && _filteredDevices.isEmpty)
+            SizedBox(
+              height: MediaQuery.of(context).size.height * 0.6,
+              child: _buildErrorState(),
+            )
+          else if (_filteredDevices.isEmpty)
+            SizedBox(
+              height: MediaQuery.of(context).size.height * 0.6,
+              child: _buildEmptyState(),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              child: Column(
+                children: _filteredDevices
+                    .map(_buildDeviceCard)
+                    .toList(),
               ),
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }
@@ -6445,14 +6645,14 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
   }
 
   Future<void> _handleManualRefresh() async {
-  if (_isRefreshing) return;
-  setState(() => _isRefreshing = true);
-  try {
-    await _loadData();
-  } finally {
-    if (mounted) setState(() => _isRefreshing = false);
+    if (_isRefreshing) return;
+    setState(() => _isRefreshing = true);
+    try {
+      await _loadData();
+    } finally {
+      if (mounted) setState(() => _isRefreshing = false);
+    }
   }
-}
 
   Future<void> _logout() async {
     final confirmed = await showDialog<bool>(
@@ -6491,7 +6691,7 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
         builder: (context) => EditProfileScreen(
           currentUsername: _username,
           currentEmail: _email,
-         onSaved: _loadData,
+          onSaved: _loadData,
         ),
       ),
     );
@@ -6508,34 +6708,36 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-     appBar: AppBar(
-      title: const Text('Profil Admin'),
-      actions: [
-        const ServerStatusIndicator(),
-        IconButton(
-          icon: _isRefreshing
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: AppColors.primary,
+      appBar: AppBar(
+        title: const Text('Profil Admin'),
+        actions: [
+          const ServerStatusIndicator(),
+          IconButton(
+            icon: _isRefreshing
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: AppColors.primary,
+                    ),
+                  )
+                : const Icon(
+                    Icons.refresh_rounded,
+                    size: 22,
+                    color: AppColors.textSecondary,
                   ),
-                )
-              : const Icon(
-                  Icons.refresh_rounded,
-                  size: 22,
-                  color: AppColors.textSecondary,
-                ),
-          onPressed: () {
-            ServerStatusIndicator.checkNow();
-            _handleManualRefresh();
-          },
-          splashRadius: 20,
-          tooltip: 'Refresh',
-        ),
-      ],
-    ),
+            onPressed: _isRefreshing
+                ? null
+                : () {
+                    ServerStatusIndicator.checkNow();
+                    _handleManualRefresh();
+                  },
+            splashRadius: 20,
+            tooltip: 'Refresh',
+          ),
+        ],
+      ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _hasError
@@ -6590,25 +6792,20 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
   }
 
   Widget _buildContent() {
-    return RefreshIndicator(
-      onRefresh: _loadData,
-      color: AppColors.primary,
-      child: SingleChildScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        child: Column(
-          children: [
-            _buildProfileHeader(),
-            const SizedBox(height: 16),
-            _buildInfoSection(),
-            const SizedBox(height: 16),
-            _buildSummarySection(),
-            const SizedBox(height: 16),
-            _buildActionSection(),
-            const SizedBox(height: 32),
-            _buildFooter(),
-            const SizedBox(height: 48),   
+    return SingleChildScrollView(
+      child: Column(
+        children: [
+          _buildProfileHeader(),
+          const SizedBox(height: 16),
+          _buildInfoSection(),
+          const SizedBox(height: 16),
+          _buildSummarySection(),
+          const SizedBox(height: 16),
+          _buildActionSection(),
+          const SizedBox(height: 32),
+          _buildFooter(),
+          const SizedBox(height: 48),
         ],
-        ),
       ),
     );
   }
@@ -7057,14 +7254,14 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   Future<void> _handleRefresh() async {
-  if (_isRefreshing) return;
-  setState(() => _isRefreshing = true);
-  try {
-    await widget.onSaved();
-  } finally {
-    if (mounted) setState(() => _isRefreshing = false);
+    if (_isRefreshing) return;
+    setState(() => _isRefreshing = true);
+    try {
+      await widget.onSaved();
+    } finally {
+      if (mounted) setState(() => _isRefreshing = false);
+    }
   }
-}
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
@@ -7151,10 +7348,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                     size: 22,
                     color: AppColors.textSecondary,
                   ),
-            onPressed: () {
-              ServerStatusIndicator.checkNow();
-              _handleRefresh();
-            },
+            onPressed: _isRefreshing
+                ? null
+                : () {
+                    ServerStatusIndicator.checkNow();
+                    _handleRefresh();
+                  },
             splashRadius: 20,
             tooltip: 'Refresh',
           ),
@@ -8448,39 +8647,34 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
           ),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: _handleManualRefresh,
-        color: AppColors.primary,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          children: [
-            _buildHeaderCard(),
-            _buildSearchCard(),
-            if (_isLoading && _rooms.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(48),
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else if (_hasError && _rooms.isEmpty)
-              SizedBox(
-                height: MediaQuery.of(context).size.height * 0.6,
-                child: _buildErrorState(),
-              )
-            else if (_filteredRooms.isEmpty)
-              SizedBox(
-                height: MediaQuery.of(context).size.height * 0.6,
-                child: _buildEmptyState(),
-              )
-            else
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                child: Column(
-                  children:
-                      _filteredRooms.map(_buildRoomCard).toList(),
-                ),
+      body: ListView(
+        children: [
+          _buildHeaderCard(),
+          _buildSearchCard(),
+          if (_isLoading && _rooms.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(48),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (_hasError && _rooms.isEmpty)
+            SizedBox(
+              height: MediaQuery.of(context).size.height * 0.6,
+              child: _buildErrorState(),
+            )
+          else if (_filteredRooms.isEmpty)
+            SizedBox(
+              height: MediaQuery.of(context).size.height * 0.6,
+              child: _buildEmptyState(),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              child: Column(
+                children:
+                    _filteredRooms.map(_buildRoomCard).toList(),
               ),
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }
@@ -17589,8 +17783,8 @@ router.get('/', authMiddleware, async (req, res) => {
 
     let devices = await IoTDevice.find().sort({ name: 1 });
 
-    // ✅ Bila ?live=true → lakukan quick-check status online/offline
-    // sebelum mengembalikan data, sehingga status di frontend selalu fresh.
+    // ✅ Bila ?live=true → lakukan probe HTTP cepat ke setiap device
+    // sebelum mengembalikan data, sehingga status di frontend langsung akurat.
     if (live && devices.length > 0) {
       try {
         const iotService = require('../services/iotService');
@@ -17690,6 +17884,15 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
 
     await device.save();
 
+    // Langsung cek status online/offline device yang baru ditambahkan
+    try {
+      const iotService = require('../services/iotService');
+      await iotService.checkDeviceStatus([device]);
+      iotService.broadcastDeviceEvent('created', device);
+    } catch (checkErr) {
+      console.warn('⚠️ Initial status probe failed:', checkErr.message);
+    }
+
     res.status(201).json({
       success: true,
       message: 'Device iot berhasil dibuat',
@@ -17743,12 +17946,26 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       }
     }
 
+    const endpointChanged = Boolean(
+      apiEndpoint && apiEndpoint.trim() !== device.apiEndpoint
+    );
+
     if (name) device.name = name.trim();
     if (description !== undefined) device.description = description?.trim();
     if (apiEndpoint) device.apiEndpoint = apiEndpoint.trim();
     device.updatedAt = new Date();
 
     await device.save();
+
+    try {
+      const iotService = require('../services/iotService');
+      if (endpointChanged) {
+        await iotService.checkDeviceStatus([device]);
+      }
+      iotService.broadcastDeviceEvent('updated', device);
+    } catch (checkErr) {
+      console.warn('⚠️ Updated device status probe failed:', checkErr.message);
+    }
 
     res.json({
       success: true,
@@ -17788,6 +18005,11 @@ router.delete('/:id', authMiddleware, adminMiddleware, async (req, res) => {
     }
 
     await device.deleteOne();
+
+    try {
+      const iotService = require('../services/iotService');
+      iotService.broadcastDeviceEvent('deleted', device);
+    } catch (_) {}
 
     res.json({
       success: true,
@@ -17830,6 +18052,11 @@ router.patch('/:id/status', authMiddleware, adminMiddleware, async (req, res) =>
 
     await device.save();
 
+    try {
+      const iotService = require('../services/iotService');
+      iotService.broadcastDeviceStatus(device);
+    } catch (_) {}
+
     res.json({
       success: true,
       message: 'Status device berhasil diupdate',
@@ -17843,7 +18070,6 @@ router.patch('/:id/status', authMiddleware, adminMiddleware, async (req, res) =>
     });
   }
 });
-
 
 router.post('/force-poll', authMiddleware, adminMiddleware, async (req, res) => {
   try {
@@ -19345,12 +19571,12 @@ function formatLogDateTime(date = new Date()) {
   return `${formatLogTime(date)} WIB (${formatLogDate(date)})`;
 }
 
-// Device dianggap offline bila tidak mengirim data lebih lama dari ini
-const STALE_THRESHOLD_MS = 90 * 1000;
-// Seberapa sering watchdog memeriksa device yang diam
-const WATCHDOG_INTERVAL_MS = 15 * 1000;
+// Interval pengecekan aktif (probe HTTP) status semua device IoT di background
+const HEALTH_CHECK_INTERVAL_MS = 10 * 1000;
+// Timeout probe HTTP per device (cukup singkat agar responsif saat suspended/down)
+const PROBE_TIMEOUT_MS = 4000;
 
-// Parameter untuk pull on-demand (tombol refresh admin)
+// Parameter untuk pull on-demand (tombol refresh)
 const PULL_TIMEOUT_MS = 15000;
 const PULL_MAX_ATTEMPTS = 2;
 const PULL_RETRY_DELAY_MS = 3000;
@@ -19383,6 +19609,17 @@ function normalizeEndpoint(raw) {
   }
 }
 
+/** Bangun URL /health dari apiEndpoint untuk probe status cepat. */
+function buildHealthUrl(apiEndpoint) {
+  if (typeof apiEndpoint !== 'string' || !apiEndpoint.trim()) return null;
+  try {
+    const u = new URL(apiEndpoint.trim());
+    return `${u.protocol}//${u.host}/health`;
+  } catch (_) {
+    return null;
+  }
+}
+
 /** Segmen terakhir path, lowercase. Tetap bekerja pada endpoint yang rusak. */
 function lastPathSegment(raw) {
   if (typeof raw !== 'string') return null;
@@ -19394,7 +19631,8 @@ class IoTService {
   constructor() {
     this.isRunning = false;
     this.io = null;
-    this._watchdog = null;
+    this._healthTimer = null;
+    this._isCheckingStatus = false;
     this.stats = {
       pushAccepted: 0,
       pushRejected: 0,
@@ -19410,16 +19648,21 @@ class IoTService {
 
     this.io = io;
 
-    // Watchdog: tandai device offline bila sudah tidak push
-    this._watchdog = setInterval(() => {
-      this._markStaleDevices().catch((e) =>
-        console.error('❌ Watchdog error:', e.message)
+    // Pengecekan aktif otomatis: probe endpoint semua device tiap 10 detik
+    // sehingga device yang di-suspend/down langsung berubah offline dan
+    // saat hidup kembali langsung berubah online secara otomatis.
+    this._healthTimer = setInterval(() => {
+      this._runAutoHealthCheck().catch((e) =>
+        console.error('❌ Auto health check error:', e.message)
       );
-    }, WATCHDOG_INTERVAL_MS);
+    }, HEALTH_CHECK_INTERVAL_MS);
+
+    // Jalankan sekali saat startup
+    this._runAutoHealthCheck().catch(() => {});
 
     this.isRunning = true;
     console.log(
-      `🚀 IoT Service started (mode: device push, offline setelah ${STALE_THRESHOLD_MS / 1000} detik)`
+      `🚀 IoT Service started (mode: device push, auto health probe setiap ${HEALTH_CHECK_INTERVAL_MS / 1000} detik)`
     );
 
     if (!process.env.INGEST_SECRET) {
@@ -19428,9 +19671,9 @@ class IoTService {
   }
 
   stop() {
-    if (this._watchdog) {
-      clearInterval(this._watchdog);
-      this._watchdog = null;
+    if (this._healthTimer) {
+      clearInterval(this._healthTimer);
+      this._healthTimer = null;
     }
     this.isRunning = false;
     console.log('⏹️ IoT Service stopped');
@@ -19541,6 +19784,10 @@ class IoTService {
     );
     device.status = 'online';
     device.lastUpdate = now;
+    device.updatedAt = now;
+
+    // Broadcast status online + waktu update terbaru secara realtime
+    this.broadcastDeviceStatus(device);
 
     const targets =
       rooms ?? (await Room.find({ iotDeviceId: device._id.toString() }));
@@ -19640,7 +19887,6 @@ class IoTService {
     }
   }
 
-
   _dominantLabel(aqiResult) {
     if (!aqiResult || !aqiResult.dominant) return null;
     return (
@@ -19656,8 +19902,43 @@ class IoTService {
   }
 
   // ============================================================
-  // REALTIME — broadcast ke semua client (dashboard, kelola ruangan, detail)
+  // REALTIME — broadcast ke semua client (dashboard, kelola ruangan, detail, device IoT)
   // ============================================================
+  broadcastDeviceStatus(device) {
+    if (!this.io || !device) return;
+
+    const deviceId = device._id ? device._id.toString() : device.id;
+    this.io.emit('iot-device-status', {
+      deviceId,
+      name: device.name,
+      status: device.status,
+      lastUpdate: device.lastUpdate || null,
+      updatedAt: device.updatedAt || new Date(),
+      timestamp: new Date(),
+    });
+  }
+
+  broadcastDeviceEvent(action, device) {
+    if (!this.io || !device) return;
+
+    const deviceId = device._id ? device._id.toString() : device.id;
+    this.io.emit('iot-device-updated', {
+      action,
+      deviceId,
+      device: {
+        id: deviceId,
+        name: device.name,
+        description: device.description ?? null,
+        apiEndpoint: device.apiEndpoint,
+        status: device.status || 'offline',
+        lastUpdate: device.lastUpdate || null,
+        createdAt: device.createdAt || new Date(),
+        updatedAt: device.updatedAt || new Date(),
+      },
+      timestamp: new Date(),
+    });
+  }
+
   broadcastRoomUpdate(room, source = 'iot', deviceName = null) {
     if (!this.io) return;
 
@@ -19696,58 +19977,113 @@ class IoTService {
   }
 
   // ============================================================
-  // WATCHDOG — device yang diam dianggap offline
+  // AUTO HEALTH PROBE — deteksi otomatis online/offline setiap 10 detik
   // ============================================================
-  async _markStaleDevices() {
-    const cutoff = new Date(Date.now() - STALE_THRESHOLD_MS);
-
-    const stale = await IoTDevice.find(
-      { status: 'online', lastUpdate: { $lt: cutoff } },
-      'name'
-    );
-    if (stale.length === 0) return;
-
-    await IoTDevice.updateMany(
-      { _id: { $in: stale.map((d) => d._id) } },
-      { $set: { status: 'offline', updatedAt: new Date() } }
-    );
-
-    stale.forEach((d) => {
-      console.log(
-        `⚠️  Device ${d.name} tidak mengirim data > ${STALE_THRESHOLD_MS / 1000} detik → offline`
-      );
-    });
+  async _runAutoHealthCheck() {
+    if (this._isCheckingStatus) return;
+    this._isCheckingStatus = true;
+    try {
+      const devices = await IoTDevice.find({});
+      if (devices.length === 0) return;
+      await this.checkDeviceStatus(devices);
+    } finally {
+      this._isCheckingStatus = false;
+    }
   }
 
   /**
-   * Dipakai oleh GET /api/iot-devices?live=true.
-   * Status dihitung dari waktu push terakhir, tanpa menghubungi device.
+   * Probe HTTP cepat ke endpoint device untuk menentukan status online/offline:
+   * - Coba GET /health terlebih dahulu (ringan & cepat).
+   * - Bila /health mengembalikan 404/405 (bukan simulator standar), fallback ke apiEndpoint.
+   * - Hanya dianggap online bila status 2xx dan respons JSON valid (bukan halaman HTML error/suspend).
+   * - Segala error jaringan, timeout, 4xx, atau 5xx (termasuk 503 Render suspended) → offline.
+   */
+  async probeDeviceOnline(device) {
+    if (!device || !device.apiEndpoint) return false;
+    const healthUrl = buildHealthUrl(device.apiEndpoint);
+
+    if (healthUrl) {
+      try {
+        const res = await axios.get(healthUrl, {
+          timeout: PROBE_TIMEOUT_MS,
+          validateStatus: () => true,
+        });
+        if (res.status >= 200 && res.status < 300) {
+          if (res.data && typeof res.data === 'object') {
+            return true;
+          }
+          // Respons HTML (mis. halaman suspend/proxy) bukan server IoT aktif
+          return false;
+        }
+        // 5xx (termasuk 503 Render suspended) atau error lain selain 404/405 → langsung offline
+        if (res.status !== 404 && res.status !== 405) {
+          return false;
+        }
+      } catch (_) {
+        return false;
+      }
+    }
+
+    try {
+      const res = await axios.get(device.apiEndpoint, {
+        timeout: PROBE_TIMEOUT_MS,
+        validateStatus: () => true,
+      });
+      if (res.status >= 200 && res.status < 300) {
+        return Boolean(res.data && typeof res.data === 'object');
+      }
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /**
+   * Dipakai oleh auto health check (tiap 10 detik), GET /api/iot-devices?live=true
+   * (saat halaman dibuka / tombol refresh AppBar), serta saat tambah/edit device.
    */
   async checkDeviceStatus(devices) {
     if (!devices || devices.length === 0) return [];
 
-    const cutoff = Date.now() - STALE_THRESHOLD_MS;
+    const now = new Date();
+    const probeResults = await Promise.all(
+      devices.map(async (d) => ({
+        device: d,
+        isOnline: await this.probeDeviceOnline(d),
+      }))
+    );
+
     const updates = [];
     const ops = [];
+    const changedDevices = [];
 
-    for (const d of devices) {
-      const last = d.lastUpdate ? new Date(d.lastUpdate).getTime() : 0;
-      const next = last >= cutoff ? 'online' : 'offline';
+    for (const { device: d, isOnline } of probeResults) {
+      const next = isOnline ? 'online' : 'offline';
       updates.push({ id: d._id.toString(), status: next });
 
       if (d.status !== next) {
         ops.push({
           updateOne: {
             filter: { _id: d._id },
-            update: { $set: { status: next } },
+            update: { $set: { status: next, updatedAt: now } },
           },
         });
+        d.status = next;
+        d.updatedAt = now;
+        changedDevices.push(d);
       }
     }
 
     if (ops.length > 0) {
       try {
         await IoTDevice.bulkWrite(ops);
+        changedDevices.forEach((d) => {
+          const icon = d.status === 'online' ? '🟢' : '🔴';
+          console.log(
+            `${icon} Device ${d.name} (${d.apiEndpoint}) → ${d.status.toUpperCase()} [${formatLogTime(now)} WIB]`
+          );
+          this.broadcastDeviceStatus(d);
+        });
       } catch (err) {
         console.error('❌ bulkWrite status check failed:', err.message);
       }
@@ -19757,7 +20093,7 @@ class IoTService {
   }
 
   // ============================================================
-  // PULL ON-DEMAND — hanya dipakai tombol refresh admin
+  // PULL ON-DEMAND — dipakai tombol refresh
   // ============================================================
   async _getWithRetry(url, timeoutMs = PULL_TIMEOUT_MS) {
     let lastError;
@@ -19775,8 +20111,8 @@ class IoTService {
   }
 
   /**
-   * Tarik data dari device sekali. Status device tidak diubah bila gagal,
-   * karena device mungkin tetap mengirim push.
+   * Tarik data dari device sekali. Bila gagal dijangkau (suspended/down/timeout/error),
+   * langsung tandai offline dan broadcast status agar UI langsung terbarui.
    */
   async pullDevice(device, rooms = null) {
     const base = { deviceName: device.name, endpoint: device.apiEndpoint };
@@ -19784,19 +20120,37 @@ class IoTService {
       const response = await this._getWithRetry(device.apiEndpoint);
 
       if (response.data?.success !== true) {
+        await this._markDeviceOffline(device);
         return { ...base, success: false, error: 'Device did not return success' };
       }
 
       const iotData = response.data.data;
       if (!isValidIoTData(iotData)) {
+        await this._markDeviceOffline(device);
         return { ...base, success: false, error: 'Invalid IoT data structure' };
       }
 
       const { roomLogs } = await this._applyDeviceReading(device, iotData, rooms);
       return { ...base, success: true, roomLogs, iotData };
     } catch (error) {
+      await this._markDeviceOffline(device);
       return { ...base, success: false, error: error.message };
     }
+  }
+
+  async _markDeviceOffline(device) {
+    if (!device || device.status === 'offline') return;
+    const now = new Date();
+    try {
+      await IoTDevice.updateOne(
+        { _id: device._id },
+        { $set: { status: 'offline', updatedAt: now } }
+      );
+      device.status = 'offline';
+      device.updatedAt = now;
+      console.log(`🔴 Device ${device.name} tidak dapat dihubungi → OFFLINE [${formatLogTime(now)} WIB]`);
+      this.broadcastDeviceStatus(device);
+    } catch (_) {}
   }
 
   async forcePollAll() {
@@ -19916,7 +20270,7 @@ class IoTService {
       mode: 'push',
       lastUpdate: new Date(),
       socketConnected: this.io !== null,
-      staleThresholdMs: STALE_THRESHOLD_MS,
+      healthCheckIntervalMs: HEALTH_CHECK_INTERVAL_MS,
       isPolling: false,
       stats: { ...this.stats },
     };

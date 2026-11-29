@@ -22,17 +22,40 @@ class IoTDevice {
   });
 
   factory IoTDevice.fromJson(Map<String, dynamic> json) {
+    DateTime? parseDate(dynamic raw) {
+      if (raw == null) return null;
+      return DateTime.tryParse(raw.toString());
+    }
+
     return IoTDevice(
-      id: json['_id'] ?? json['id'],
-      name: json['name'],
-      description: json['description'],
-      apiEndpoint: json['apiEndpoint'],
-      lastUpdate: json['lastUpdate'] != null
-          ? DateTime.parse(json['lastUpdate'])
-          : null,
-      status: json['status'] ?? 'offline',
-      createdAt: DateTime.parse(json['createdAt']),
-      updatedAt: DateTime.parse(json['updatedAt']),
+      id: (json['_id'] ?? json['id']).toString(),
+      name: json['name']?.toString() ?? '',
+      description: json['description']?.toString(),
+      apiEndpoint: json['apiEndpoint']?.toString() ?? '',
+      lastUpdate: parseDate(json['lastUpdate']),
+      status: json['status']?.toString() ?? 'offline',
+      createdAt: parseDate(json['createdAt']) ?? DateTime.now(),
+      updatedAt: parseDate(json['updatedAt']) ?? DateTime.now(),
+    );
+  }
+
+  IoTDevice copyWith({
+    String? name,
+    String? description,
+    String? apiEndpoint,
+    DateTime? lastUpdate,
+    String? status,
+    DateTime? updatedAt,
+  }) {
+    return IoTDevice(
+      id: id,
+      name: name ?? this.name,
+      description: description ?? this.description,
+      apiEndpoint: apiEndpoint ?? this.apiEndpoint,
+      lastUpdate: lastUpdate ?? this.lastUpdate,
+      status: status ?? this.status,
+      createdAt: createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
     );
   }
 

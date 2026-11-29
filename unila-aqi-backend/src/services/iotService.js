@@ -42,12 +42,12 @@ function formatLogDateTime(date = new Date()) {
   return `${formatLogTime(date)} WIB (${formatLogDate(date)})`;
 }
 
-// Device dianggap offline bila tidak mengirim data lebih lama dari ini
-const STALE_THRESHOLD_MS = 90 * 1000;
-// Seberapa sering watchdog memeriksa device yang diam
-const WATCHDOG_INTERVAL_MS = 15 * 1000;
+// Interval pengecekan aktif (probe HTTP) status semua device IoT di background
+const HEALTH_CHECK_INTERVAL_MS = 10 * 1000;
+// Timeout probe HTTP per device (cukup singkat agar responsif saat suspended/down)
+const PROBE_TIMEOUT_MS = 4000;
 
-// Parameter untuk pull on-demand (tombol refresh admin)
+// Parameter untuk pull on-demand (tombol refresh)
 const PULL_TIMEOUT_MS = 15000;
 const PULL_MAX_ATTEMPTS = 2;
 const PULL_RETRY_DELAY_MS = 3000;
@@ -80,6 +80,17 @@ function normalizeEndpoint(raw) {
   }
 }
 
+/** Bangun URL /health dari apiEndpoint untuk probe status cepat. */
+function buildHealthUrl(apiEndpoint) {
+  if (typeof apiEndpoint !== 'string' || !apiEndpoint.trim()) return null;
+  try {
+    const u = new URL(apiEndpoint.trim());
+    return `${u.protocol}//${u.host}/health`;
+  } catch (_) {
+    return null;
+  }
+}
+
 /** Segmen terakhir path, lowercase. Tetap bekerja pada endpoint yang rusak. */
 function lastPathSegment(raw) {
   if (typeof raw !== 'string') return null;
@@ -91,7 +102,8 @@ class IoTService {
   constructor() {
     this.isRunning = false;
     this.io = null;
-    this._watchdog = null;
+    this._healthTimer = null;
+    this._isCheckingStatus = false;
     this.stats = {
       pushAccepted: 0,
       pushRejected: 0,
@@ -107,16 +119,21 @@ class IoTService {
 
     this.io = io;
 
-    // Watchdog: tandai device offline bila sudah tidak push
-    this._watchdog = setInterval(() => {
-      this._markStaleDevices().catch((e) =>
-        console.error('❌ Watchdog error:', e.message)
+    // Pengecekan aktif otomatis: probe endpoint semua device tiap 10 detik
+    // sehingga device yang di-suspend/down langsung berubah offline dan
+    // saat hidup kembali langsung berubah online secara otomatis.
+    this._healthTimer = setInterval(() => {
+      this._runAutoHealthCheck().catch((e) =>
+        console.error('❌ Auto health check error:', e.message)
       );
-    }, WATCHDOG_INTERVAL_MS);
+    }, HEALTH_CHECK_INTERVAL_MS);
+
+    // Jalankan sekali saat startup
+    this._runAutoHealthCheck().catch(() => {});
 
     this.isRunning = true;
     console.log(
-      `🚀 IoT Service started (mode: device push, offline setelah ${STALE_THRESHOLD_MS / 1000} detik)`
+      `🚀 IoT Service started (mode: device push, auto health probe setiap ${HEALTH_CHECK_INTERVAL_MS / 1000} detik)`
     );
 
     if (!process.env.INGEST_SECRET) {
@@ -125,9 +142,9 @@ class IoTService {
   }
 
   stop() {
-    if (this._watchdog) {
-      clearInterval(this._watchdog);
-      this._watchdog = null;
+    if (this._healthTimer) {
+      clearInterval(this._healthTimer);
+      this._healthTimer = null;
     }
     this.isRunning = false;
     console.log('⏹️ IoT Service stopped');
@@ -238,6 +255,10 @@ class IoTService {
     );
     device.status = 'online';
     device.lastUpdate = now;
+    device.updatedAt = now;
+
+    // Broadcast status online + waktu update terbaru secara realtime
+    this.broadcastDeviceStatus(device);
 
     const targets =
       rooms ?? (await Room.find({ iotDeviceId: device._id.toString() }));
@@ -337,7 +358,6 @@ class IoTService {
     }
   }
 
-
   _dominantLabel(aqiResult) {
     if (!aqiResult || !aqiResult.dominant) return null;
     return (
@@ -353,8 +373,43 @@ class IoTService {
   }
 
   // ============================================================
-  // REALTIME — broadcast ke semua client (dashboard, kelola ruangan, detail)
+  // REALTIME — broadcast ke semua client (dashboard, kelola ruangan, detail, device IoT)
   // ============================================================
+  broadcastDeviceStatus(device) {
+    if (!this.io || !device) return;
+
+    const deviceId = device._id ? device._id.toString() : device.id;
+    this.io.emit('iot-device-status', {
+      deviceId,
+      name: device.name,
+      status: device.status,
+      lastUpdate: device.lastUpdate || null,
+      updatedAt: device.updatedAt || new Date(),
+      timestamp: new Date(),
+    });
+  }
+
+  broadcastDeviceEvent(action, device) {
+    if (!this.io || !device) return;
+
+    const deviceId = device._id ? device._id.toString() : device.id;
+    this.io.emit('iot-device-updated', {
+      action,
+      deviceId,
+      device: {
+        id: deviceId,
+        name: device.name,
+        description: device.description ?? null,
+        apiEndpoint: device.apiEndpoint,
+        status: device.status || 'offline',
+        lastUpdate: device.lastUpdate || null,
+        createdAt: device.createdAt || new Date(),
+        updatedAt: device.updatedAt || new Date(),
+      },
+      timestamp: new Date(),
+    });
+  }
+
   broadcastRoomUpdate(room, source = 'iot', deviceName = null) {
     if (!this.io) return;
 
@@ -393,58 +448,113 @@ class IoTService {
   }
 
   // ============================================================
-  // WATCHDOG — device yang diam dianggap offline
+  // AUTO HEALTH PROBE — deteksi otomatis online/offline setiap 10 detik
   // ============================================================
-  async _markStaleDevices() {
-    const cutoff = new Date(Date.now() - STALE_THRESHOLD_MS);
-
-    const stale = await IoTDevice.find(
-      { status: 'online', lastUpdate: { $lt: cutoff } },
-      'name'
-    );
-    if (stale.length === 0) return;
-
-    await IoTDevice.updateMany(
-      { _id: { $in: stale.map((d) => d._id) } },
-      { $set: { status: 'offline', updatedAt: new Date() } }
-    );
-
-    stale.forEach((d) => {
-      console.log(
-        `⚠️  Device ${d.name} tidak mengirim data > ${STALE_THRESHOLD_MS / 1000} detik → offline`
-      );
-    });
+  async _runAutoHealthCheck() {
+    if (this._isCheckingStatus) return;
+    this._isCheckingStatus = true;
+    try {
+      const devices = await IoTDevice.find({});
+      if (devices.length === 0) return;
+      await this.checkDeviceStatus(devices);
+    } finally {
+      this._isCheckingStatus = false;
+    }
   }
 
   /**
-   * Dipakai oleh GET /api/iot-devices?live=true.
-   * Status dihitung dari waktu push terakhir, tanpa menghubungi device.
+   * Probe HTTP cepat ke endpoint device untuk menentukan status online/offline:
+   * - Coba GET /health terlebih dahulu (ringan & cepat).
+   * - Bila /health mengembalikan 404/405 (bukan simulator standar), fallback ke apiEndpoint.
+   * - Hanya dianggap online bila status 2xx dan respons JSON valid (bukan halaman HTML error/suspend).
+   * - Segala error jaringan, timeout, 4xx, atau 5xx (termasuk 503 Render suspended) → offline.
+   */
+  async probeDeviceOnline(device) {
+    if (!device || !device.apiEndpoint) return false;
+    const healthUrl = buildHealthUrl(device.apiEndpoint);
+
+    if (healthUrl) {
+      try {
+        const res = await axios.get(healthUrl, {
+          timeout: PROBE_TIMEOUT_MS,
+          validateStatus: () => true,
+        });
+        if (res.status >= 200 && res.status < 300) {
+          if (res.data && typeof res.data === 'object') {
+            return true;
+          }
+          // Respons HTML (mis. halaman suspend/proxy) bukan server IoT aktif
+          return false;
+        }
+        // 5xx (termasuk 503 Render suspended) atau error lain selain 404/405 → langsung offline
+        if (res.status !== 404 && res.status !== 405) {
+          return false;
+        }
+      } catch (_) {
+        return false;
+      }
+    }
+
+    try {
+      const res = await axios.get(device.apiEndpoint, {
+        timeout: PROBE_TIMEOUT_MS,
+        validateStatus: () => true,
+      });
+      if (res.status >= 200 && res.status < 300) {
+        return Boolean(res.data && typeof res.data === 'object');
+      }
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /**
+   * Dipakai oleh auto health check (tiap 10 detik), GET /api/iot-devices?live=true
+   * (saat halaman dibuka / tombol refresh AppBar), serta saat tambah/edit device.
    */
   async checkDeviceStatus(devices) {
     if (!devices || devices.length === 0) return [];
 
-    const cutoff = Date.now() - STALE_THRESHOLD_MS;
+    const now = new Date();
+    const probeResults = await Promise.all(
+      devices.map(async (d) => ({
+        device: d,
+        isOnline: await this.probeDeviceOnline(d),
+      }))
+    );
+
     const updates = [];
     const ops = [];
+    const changedDevices = [];
 
-    for (const d of devices) {
-      const last = d.lastUpdate ? new Date(d.lastUpdate).getTime() : 0;
-      const next = last >= cutoff ? 'online' : 'offline';
+    for (const { device: d, isOnline } of probeResults) {
+      const next = isOnline ? 'online' : 'offline';
       updates.push({ id: d._id.toString(), status: next });
 
       if (d.status !== next) {
         ops.push({
           updateOne: {
             filter: { _id: d._id },
-            update: { $set: { status: next } },
+            update: { $set: { status: next, updatedAt: now } },
           },
         });
+        d.status = next;
+        d.updatedAt = now;
+        changedDevices.push(d);
       }
     }
 
     if (ops.length > 0) {
       try {
         await IoTDevice.bulkWrite(ops);
+        changedDevices.forEach((d) => {
+          const icon = d.status === 'online' ? '🟢' : '🔴';
+          console.log(
+            `${icon} Device ${d.name} (${d.apiEndpoint}) → ${d.status.toUpperCase()} [${formatLogTime(now)} WIB]`
+          );
+          this.broadcastDeviceStatus(d);
+        });
       } catch (err) {
         console.error('❌ bulkWrite status check failed:', err.message);
       }
@@ -454,7 +564,7 @@ class IoTService {
   }
 
   // ============================================================
-  // PULL ON-DEMAND — hanya dipakai tombol refresh admin
+  // PULL ON-DEMAND — dipakai tombol refresh
   // ============================================================
   async _getWithRetry(url, timeoutMs = PULL_TIMEOUT_MS) {
     let lastError;
@@ -472,8 +582,8 @@ class IoTService {
   }
 
   /**
-   * Tarik data dari device sekali. Status device tidak diubah bila gagal,
-   * karena device mungkin tetap mengirim push.
+   * Tarik data dari device sekali. Bila gagal dijangkau (suspended/down/timeout/error),
+   * langsung tandai offline dan broadcast status agar UI langsung terbarui.
    */
   async pullDevice(device, rooms = null) {
     const base = { deviceName: device.name, endpoint: device.apiEndpoint };
@@ -481,19 +591,37 @@ class IoTService {
       const response = await this._getWithRetry(device.apiEndpoint);
 
       if (response.data?.success !== true) {
+        await this._markDeviceOffline(device);
         return { ...base, success: false, error: 'Device did not return success' };
       }
 
       const iotData = response.data.data;
       if (!isValidIoTData(iotData)) {
+        await this._markDeviceOffline(device);
         return { ...base, success: false, error: 'Invalid IoT data structure' };
       }
 
       const { roomLogs } = await this._applyDeviceReading(device, iotData, rooms);
       return { ...base, success: true, roomLogs, iotData };
     } catch (error) {
+      await this._markDeviceOffline(device);
       return { ...base, success: false, error: error.message };
     }
+  }
+
+  async _markDeviceOffline(device) {
+    if (!device || device.status === 'offline') return;
+    const now = new Date();
+    try {
+      await IoTDevice.updateOne(
+        { _id: device._id },
+        { $set: { status: 'offline', updatedAt: now } }
+      );
+      device.status = 'offline';
+      device.updatedAt = now;
+      console.log(`🔴 Device ${device.name} tidak dapat dihubungi → OFFLINE [${formatLogTime(now)} WIB]`);
+      this.broadcastDeviceStatus(device);
+    } catch (_) {}
   }
 
   async forcePollAll() {
@@ -613,7 +741,7 @@ class IoTService {
       mode: 'push',
       lastUpdate: new Date(),
       socketConnected: this.io !== null,
-      staleThresholdMs: STALE_THRESHOLD_MS,
+      healthCheckIntervalMs: HEALTH_CHECK_INTERVAL_MS,
       isPolling: false,
       stats: { ...this.stats },
     };

@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../data/repositories/iot_device_repository.dart';
 import '../../../data/models/iot_device.dart';
 import '../../../core/utils/helpers.dart';
 import '../../../core/constants/colors.dart';
 import '../../../core/services/storage_service.dart';
+import '../../../core/services/socket_service.dart';
 import '../../widgets/common/server_status_indicator.dart';
 
 class IoTManagementScreen extends StatefulWidget {
@@ -15,6 +17,7 @@ class IoTManagementScreen extends StatefulWidget {
 
 class _IoTManagementScreenState extends State<IoTManagementScreen> {
   final IoTDeviceRepository _deviceRepository = IoTDeviceRepository();
+  final SocketService _socketService = SocketService();
   final StorageService _storage = StorageService();
   final TextEditingController _searchController = TextEditingController();
 
@@ -25,12 +28,133 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
   bool _isLoading = false;
   bool _isRefreshing = false;
   bool _hasError = false;
+  bool _wasDisconnected = false;
   String _errorMessage = '';
+
+  StreamSubscription<Map<String, dynamic>>? _dataSubscription;
+  StreamSubscription<bool>? _connectionSubscription;
 
   @override
   void initState() {
     super.initState();
     _loadCacheThenFetch();
+    _subscribeRealtime();
+  }
+
+  // ============================================================
+  // REALTIME — update status online/offline & CRUD device instan via socket
+  // ============================================================
+  void _subscribeRealtime() {
+    if (!_socketService.isConnected && !_socketService.isConnecting) {
+      _socketService.connect();
+    }
+
+    _dataSubscription = _socketService.dataStream.listen(_onRealtimeEvent);
+
+    _connectionSubscription =
+        _socketService.connectionStream.listen((connected) {
+      if (!mounted) return;
+      if (!connected) {
+        _wasDisconnected = true;
+        return;
+      }
+      if (_wasDisconnected) {
+        _wasDisconnected = false;
+        _loadData();
+      }
+    });
+  }
+
+  void _onRealtimeEvent(Map<String, dynamic> event) {
+    if (!mounted) return;
+
+    final raw = event['data'];
+    if (raw is! Map) return;
+    final data = Map<String, dynamic>.from(raw);
+
+    switch (event['type']) {
+      case 'iot-device-status':
+        _applyDeviceStatusUpdate(data);
+        break;
+      case 'iot-device-updated':
+        _applyDeviceCrudUpdate(data);
+        break;
+    }
+  }
+
+  void _applyDeviceStatusUpdate(Map<String, dynamic> data) {
+    final deviceId = data['deviceId']?.toString();
+    if (deviceId == null || deviceId.isEmpty) return;
+
+    final idx = _devices.indexWhere((d) => d.id == deviceId);
+    if (idx == -1) return;
+
+    final nextStatus = data['status']?.toString();
+    final nextLastUpdate = data['lastUpdate'] != null
+        ? DateTime.tryParse(data['lastUpdate'].toString())
+        : null;
+    final nextUpdatedAt = data['updatedAt'] != null
+        ? DateTime.tryParse(data['updatedAt'].toString())
+        : null;
+
+    _devices[idx] = _devices[idx].copyWith(
+      status: nextStatus ?? _devices[idx].status,
+      lastUpdate: nextLastUpdate ?? _devices[idx].lastUpdate,
+      updatedAt: nextUpdatedAt ?? DateTime.now(),
+    );
+
+    _filterDevices(_searchController.text);
+    _saveCache();
+  }
+
+  void _applyDeviceCrudUpdate(Map<String, dynamic> data) {
+    final action = data['action']?.toString();
+    final deviceId = data['deviceId']?.toString();
+
+    if (action == 'deleted' && deviceId != null) {
+      _devices.removeWhere((d) => d.id == deviceId);
+      _filterDevices(_searchController.text);
+      _saveCache();
+      return;
+    }
+
+    final rawDevice = data['device'];
+    if (rawDevice is Map) {
+      try {
+        final parsed =
+            IoTDevice.fromJson(Map<String, dynamic>.from(rawDevice));
+        final idx = _devices.indexWhere((d) => d.id == parsed.id);
+        if (idx == -1) {
+          _devices.add(parsed);
+        } else {
+          _devices[idx] = parsed;
+        }
+        _devices.sort(
+          (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+        );
+        _filterDevices(_searchController.text);
+        _saveCache();
+        return;
+      } catch (_) {}
+    }
+
+    _loadData();
+  }
+
+  Future<void> _saveCache() async {
+    try {
+      await _storage.setJson(_cacheKey, {
+        'data': _devices.map((d) => d.toJson()).toList(),
+      });
+    } catch (_) {}
+  }
+
+  @override
+  void dispose() {
+    _dataSubscription?.cancel();
+    _connectionSubscription?.cancel();
+    _searchController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadCacheThenFetch() async {
@@ -44,8 +168,8 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
         if (mounted) {
           setState(() {
             _devices = list;
-            _filteredDevices = list;
           });
+          _filterDevices(_searchController.text);
         }
       }
     } catch (_) {}
@@ -65,14 +189,9 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
 
       setState(() {
         _devices = devices;
-        _filteredDevices = devices;
       });
-
-      try {
-        await _storage.setJson(_cacheKey, {
-          'data': devices.map((d) => d.toJson()).toList(),
-        });
-      } catch (_) {}
+      _filterDevices(_searchController.text);
+      await _saveCache();
     } catch (e) {
       if (!mounted) return;
 
@@ -108,16 +227,19 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
   }
 
   void _filterDevices(String query) {
-    if (query.isEmpty) {
-      setState(() => _filteredDevices = _devices);
-    } else {
-      final filtered = _devices.where((device) {
-        final name = device.name.toLowerCase();
-        final description = device.description?.toLowerCase() ?? '';
-        final search = query.toLowerCase();
-        return name.contains(search) || description.contains(search);
-      }).toList();
+    final trimmed = query.trim().toLowerCase();
+    final filtered = trimmed.isEmpty
+        ? List<IoTDevice>.from(_devices)
+        : _devices.where((device) {
+            final name = device.name.toLowerCase();
+            final description = device.description?.toLowerCase() ?? '';
+            return name.contains(trimmed) || description.contains(trimmed);
+          }).toList();
+
+    if (mounted) {
       setState(() => _filteredDevices = filtered);
+    } else {
+      _filteredDevices = filtered;
     }
   }
 
@@ -718,50 +840,47 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
                     size: 22,
                     color: AppColors.textSecondary,
                   ),
-            onPressed: () {
-              ServerStatusIndicator.checkNow();
-              _handleManualRefresh();
-            },
+            onPressed: _isRefreshing
+                ? null
+                : () {
+                    ServerStatusIndicator.checkNow();
+                    _handleManualRefresh();
+                  },
             splashRadius: 20,
             tooltip: 'Refresh',
           ),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: _handleManualRefresh,
-        color: AppColors.primary,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          children: [
-            _buildHeaderCard(),
-            _buildSummarySection(),
-            _buildSearchCard(),
-            if (_isLoading && _filteredDevices.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(48),
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else if (_hasError && _filteredDevices.isEmpty)
-              SizedBox(
-                height: MediaQuery.of(context).size.height * 0.6,
-                child: _buildErrorState(),
-              )
-            else if (_filteredDevices.isEmpty)
-              SizedBox(
-                height: MediaQuery.of(context).size.height * 0.6,
-                child: _buildEmptyState(),
-              )
-            else
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                child: Column(
-                  children: _filteredDevices
-                      .map(_buildDeviceCard)
-                      .toList(),
-                ),
+      body: ListView(
+        children: [
+          _buildHeaderCard(),
+          _buildSummarySection(),
+          _buildSearchCard(),
+          if (_isLoading && _filteredDevices.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(48),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (_hasError && _filteredDevices.isEmpty)
+            SizedBox(
+              height: MediaQuery.of(context).size.height * 0.6,
+              child: _buildErrorState(),
+            )
+          else if (_filteredDevices.isEmpty)
+            SizedBox(
+              height: MediaQuery.of(context).size.height * 0.6,
+              child: _buildEmptyState(),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              child: Column(
+                children: _filteredDevices
+                    .map(_buildDeviceCard)
+                    .toList(),
               ),
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }

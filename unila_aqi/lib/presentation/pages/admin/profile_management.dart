@@ -151,14 +151,14 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
   }
 
   Future<void> _handleManualRefresh() async {
-  if (_isRefreshing) return;
-  setState(() => _isRefreshing = true);
-  try {
-    await _loadData();
-  } finally {
-    if (mounted) setState(() => _isRefreshing = false);
+    if (_isRefreshing) return;
+    setState(() => _isRefreshing = true);
+    try {
+      await _loadData();
+    } finally {
+      if (mounted) setState(() => _isRefreshing = false);
+    }
   }
-}
 
   Future<void> _logout() async {
     final confirmed = await showDialog<bool>(
@@ -197,7 +197,7 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
         builder: (context) => EditProfileScreen(
           currentUsername: _username,
           currentEmail: _email,
-         onSaved: _loadData,
+          onSaved: _loadData,
         ),
       ),
     );
@@ -214,34 +214,36 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-     appBar: AppBar(
-      title: const Text('Profil Admin'),
-      actions: [
-        const ServerStatusIndicator(),
-        IconButton(
-          icon: _isRefreshing
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: AppColors.primary,
+      appBar: AppBar(
+        title: const Text('Profil Admin'),
+        actions: [
+          const ServerStatusIndicator(),
+          IconButton(
+            icon: _isRefreshing
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: AppColors.primary,
+                    ),
+                  )
+                : const Icon(
+                    Icons.refresh_rounded,
+                    size: 22,
+                    color: AppColors.textSecondary,
                   ),
-                )
-              : const Icon(
-                  Icons.refresh_rounded,
-                  size: 22,
-                  color: AppColors.textSecondary,
-                ),
-          onPressed: () {
-            ServerStatusIndicator.checkNow();
-            _handleManualRefresh();
-          },
-          splashRadius: 20,
-          tooltip: 'Refresh',
-        ),
-      ],
-    ),
+            onPressed: _isRefreshing
+                ? null
+                : () {
+                    ServerStatusIndicator.checkNow();
+                    _handleManualRefresh();
+                  },
+            splashRadius: 20,
+            tooltip: 'Refresh',
+          ),
+        ],
+      ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _hasError
@@ -296,25 +298,20 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
   }
 
   Widget _buildContent() {
-    return RefreshIndicator(
-      onRefresh: _loadData,
-      color: AppColors.primary,
-      child: SingleChildScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        child: Column(
-          children: [
-            _buildProfileHeader(),
-            const SizedBox(height: 16),
-            _buildInfoSection(),
-            const SizedBox(height: 16),
-            _buildSummarySection(),
-            const SizedBox(height: 16),
-            _buildActionSection(),
-            const SizedBox(height: 32),
-            _buildFooter(),
-            const SizedBox(height: 48),   
+    return SingleChildScrollView(
+      child: Column(
+        children: [
+          _buildProfileHeader(),
+          const SizedBox(height: 16),
+          _buildInfoSection(),
+          const SizedBox(height: 16),
+          _buildSummarySection(),
+          const SizedBox(height: 16),
+          _buildActionSection(),
+          const SizedBox(height: 32),
+          _buildFooter(),
+          const SizedBox(height: 48),
         ],
-        ),
       ),
     );
   }
@@ -763,14 +760,14 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   Future<void> _handleRefresh() async {
-  if (_isRefreshing) return;
-  setState(() => _isRefreshing = true);
-  try {
-    await widget.onSaved();
-  } finally {
-    if (mounted) setState(() => _isRefreshing = false);
+    if (_isRefreshing) return;
+    setState(() => _isRefreshing = true);
+    try {
+      await widget.onSaved();
+    } finally {
+      if (mounted) setState(() => _isRefreshing = false);
+    }
   }
-}
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
@@ -857,10 +854,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                     size: 22,
                     color: AppColors.textSecondary,
                   ),
-            onPressed: () {
-              ServerStatusIndicator.checkNow();
-              _handleRefresh();
-            },
+            onPressed: _isRefreshing
+                ? null
+                : () {
+                    ServerStatusIndicator.checkNow();
+                    _handleRefresh();
+                  },
             splashRadius: 20,
             tooltip: 'Refresh',
           ),

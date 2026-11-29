@@ -34,6 +34,12 @@ class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
     _loadCacheThenFetch();
   }
 
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
   Future<void> _loadCacheThenFetch() async {
     Map<String, dynamic>? cached;
     try {
@@ -116,7 +122,7 @@ class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
     }
   }
 
-      void _filterBuildings(String query) {
+  void _filterBuildings(String query) {
     List<Building> filtered = _buildings;
 
     if (query.isNotEmpty) {
@@ -309,7 +315,6 @@ class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
     );
   }
 
-
   Widget _buildSearchCard() {
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
@@ -453,7 +458,7 @@ class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
                 const Icon(Icons.calendar_today,
                     size: 12, color: AppColors.textHint),
                 const SizedBox(width: 6),
-                 Text(
+                Text(
                   'Dibuat: ${Helpers.formatDateTime(building.createdAt.toLocal())}',
                   style: const TextStyle(
                     fontSize: 12,
@@ -633,49 +638,46 @@ class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
                     size: 22,
                     color: AppColors.textSecondary,
                   ),
-            onPressed: () {
-              ServerStatusIndicator.checkNow();
-              _handleManualRefresh();
-            },
+            onPressed: _isRefreshing
+                ? null
+                : () {
+                    ServerStatusIndicator.checkNow();
+                    _handleManualRefresh();
+                  },
             splashRadius: 20,
             tooltip: 'Refresh',
           ),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: _handleManualRefresh,
-        color: AppColors.primary,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          children: [
-            _buildHeaderCard(),
-            _buildSearchCard(),
-            if (_isLoading && _filteredBuildings.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(48),
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else if (_hasError && _filteredBuildings.isEmpty)
-              SizedBox(
-                height: MediaQuery.of(context).size.height * 0.6,
-                child: _buildErrorState(),
-              )
-            else if (_filteredBuildings.isEmpty)
-              SizedBox(
-                height: MediaQuery.of(context).size.height * 0.6,
-                child: _buildEmptyState(),
-              )
-            else
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                child: Column(
-                  children: _filteredBuildings
-                      .map(_buildBuildingCard)
-                      .toList(),
-                ),
+      body: ListView(
+        children: [
+          _buildHeaderCard(),
+          _buildSearchCard(),
+          if (_isLoading && _filteredBuildings.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(48),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (_hasError && _filteredBuildings.isEmpty)
+            SizedBox(
+              height: MediaQuery.of(context).size.height * 0.6,
+              child: _buildErrorState(),
+            )
+          else if (_filteredBuildings.isEmpty)
+            SizedBox(
+              height: MediaQuery.of(context).size.height * 0.6,
+              child: _buildEmptyState(),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              child: Column(
+                children: _filteredBuildings
+                    .map(_buildBuildingCard)
+                    .toList(),
               ),
-            ],
-        ),
+            ),
+        ],
       ),
     );
   }

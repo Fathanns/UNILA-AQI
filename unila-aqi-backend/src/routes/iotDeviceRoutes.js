@@ -10,8 +10,8 @@ router.get('/', authMiddleware, async (req, res) => {
 
     let devices = await IoTDevice.find().sort({ name: 1 });
 
-    // ✅ Bila ?live=true → lakukan quick-check status online/offline
-    // sebelum mengembalikan data, sehingga status di frontend selalu fresh.
+    // ✅ Bila ?live=true → lakukan probe HTTP cepat ke setiap device
+    // sebelum mengembalikan data, sehingga status di frontend langsung akurat.
     if (live && devices.length > 0) {
       try {
         const iotService = require('../services/iotService');
@@ -111,6 +111,15 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
 
     await device.save();
 
+    // Langsung cek status online/offline device yang baru ditambahkan
+    try {
+      const iotService = require('../services/iotService');
+      await iotService.checkDeviceStatus([device]);
+      iotService.broadcastDeviceEvent('created', device);
+    } catch (checkErr) {
+      console.warn('⚠️ Initial status probe failed:', checkErr.message);
+    }
+
     res.status(201).json({
       success: true,
       message: 'Device iot berhasil dibuat',
@@ -164,12 +173,26 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       }
     }
 
+    const endpointChanged = Boolean(
+      apiEndpoint && apiEndpoint.trim() !== device.apiEndpoint
+    );
+
     if (name) device.name = name.trim();
     if (description !== undefined) device.description = description?.trim();
     if (apiEndpoint) device.apiEndpoint = apiEndpoint.trim();
     device.updatedAt = new Date();
 
     await device.save();
+
+    try {
+      const iotService = require('../services/iotService');
+      if (endpointChanged) {
+        await iotService.checkDeviceStatus([device]);
+      }
+      iotService.broadcastDeviceEvent('updated', device);
+    } catch (checkErr) {
+      console.warn('⚠️ Updated device status probe failed:', checkErr.message);
+    }
 
     res.json({
       success: true,
@@ -209,6 +232,11 @@ router.delete('/:id', authMiddleware, adminMiddleware, async (req, res) => {
     }
 
     await device.deleteOne();
+
+    try {
+      const iotService = require('../services/iotService');
+      iotService.broadcastDeviceEvent('deleted', device);
+    } catch (_) {}
 
     res.json({
       success: true,
@@ -251,6 +279,11 @@ router.patch('/:id/status', authMiddleware, adminMiddleware, async (req, res) =>
 
     await device.save();
 
+    try {
+      const iotService = require('../services/iotService');
+      iotService.broadcastDeviceStatus(device);
+    } catch (_) {}
+
     res.json({
       success: true,
       message: 'Status device berhasil diupdate',
@@ -264,7 +297,6 @@ router.patch('/:id/status', authMiddleware, adminMiddleware, async (req, res) =>
     });
   }
 });
-
 
 router.post('/force-poll', authMiddleware, adminMiddleware, async (req, res) => {
   try {

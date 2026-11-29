@@ -174,39 +174,39 @@ class SocketService {
 
     // Room update handler - OPTIMIZED
     // FIXED: guard data agar tidak TypeError saat payload rusak.
-     _socket!.on('room-update', (data) {
-    final map = _asMap(data);
-    if (map == null) return;
+    _socket!.on('room-update', (data) {
+      final map = _asMap(data);
+      if (map == null) return;
 
-    if (kDebugMode) {
-      print('📡 Room update received: ${map['roomId']}');
-    }
-    
-    // Add timestamp if not present
-    if (map['timestamp'] == null) {
-      map['timestamp'] = DateTime.now().toIso8601String();
-    }
-    
-    // Call registered handlers for this event
-    if (_eventHandlers.containsKey('room-update')) {
-      for (final handler in _eventHandlers['room-update']!) {
-        try {
-          handler(map);
-        } catch (e) {
-          if (kDebugMode) {
-            print('❌ Error in room-update handler: $e');
+      if (kDebugMode) {
+        print('📡 Room update received: ${map['roomId']}');
+      }
+      
+      // Add timestamp if not present
+      if (map['timestamp'] == null) {
+        map['timestamp'] = DateTime.now().toIso8601String();
+      }
+      
+      // Call registered handlers for this event
+      if (_eventHandlers.containsKey('room-update')) {
+        for (final handler in _eventHandlers['room-update']!) {
+          try {
+            handler(map);
+          } catch (e) {
+            if (kDebugMode) {
+              print('❌ Error in room-update handler: $e');
+            }
           }
         }
       }
-    }
-    
-    // Broadcast to data stream
-    _dataController.add({
-      'type': 'room-update',
-      'data': map,
-      'timestamp': DateTime.now()
+      
+      // Broadcast to data stream
+      _dataController.add({
+        'type': 'room-update',
+        'data': map,
+        'timestamp': DateTime.now()
+      });
     });
-  });
 
     // Dashboard update handler
     // FIXED: guard data agar tidak TypeError saat payload rusak.
@@ -240,148 +240,204 @@ class SocketService {
     });
 
     // 🔥 BARU: Dashboard room updated handler
-  // FIXED: guard data agar tidak TypeError saat payload rusak.
-  _socket!.on('dashboard-room-updated', (data) {
-    final map = _asMap(data);
-    if (map == null) return;
+    // FIXED: guard data agar tidak TypeError saat payload rusak.
+    _socket!.on('dashboard-room-updated', (data) {
+      final map = _asMap(data);
+      if (map == null) return;
 
-    if (kDebugMode) {
-      final room = map['room'];
-      final roomName = (room is Map) ? room['name'] : null;
-      print('📊 Dashboard room updated: ${map['action']} - $roomName');
-    }
-    
-    // Call registered handlers
-    if (_eventHandlers.containsKey('dashboard-room-updated')) {
-      for (final handler in _eventHandlers['dashboard-room-updated']!) {
-        try {
-          handler(map);
-        } catch (e) {
-          if (kDebugMode) {
-            print('❌ Error in dashboard-room-updated handler: $e');
+      if (kDebugMode) {
+        final room = map['room'];
+        final roomName = (room is Map) ? room['name'] : null;
+        print('📊 Dashboard room updated: ${map['action']} - $roomName');
+      }
+      
+      // Call registered handlers
+      if (_eventHandlers.containsKey('dashboard-room-updated')) {
+        for (final handler in _eventHandlers['dashboard-room-updated']!) {
+          try {
+            handler(map);
+          } catch (e) {
+            if (kDebugMode) {
+              print('❌ Error in dashboard-room-updated handler: $e');
+            }
           }
         }
       }
-    }
-    
-    // Broadcast to data stream
-    _dataController.add({
-      'type': 'dashboard-room-updated',
-      'data': map,
-      'timestamp': DateTime.now()
+      
+      // Broadcast to data stream
+      _dataController.add({
+        'type': 'dashboard-room-updated',
+        'data': map,
+        'timestamp': DateTime.now()
+      });
     });
-  });
 
-  // FIXED: guard data agar tidak TypeError saat payload rusak.
-  _socket!.on('room-deleted', (data) {
-  final map = _asMap(data);
-  if (map == null) return;
+    // FIXED: guard data agar tidak TypeError saat payload rusak.
+    _socket!.on('room-deleted', (data) {
+      final map = _asMap(data);
+      if (map == null) return;
 
-  if (kDebugMode) {
-    print('🗑️ Room deleted event received: ${map['roomName']} (${map['roomId']})');
-  }
-  
-  // Call registered handlers
-  if (_eventHandlers.containsKey('room-deleted')) {
-    for (final handler in _eventHandlers['room-deleted']!) {
-      try {
-        handler(map);
-      } catch (e) {
-        if (kDebugMode) {
-          print('❌ Error in room-deleted handler: $e');
-        }
+      if (kDebugMode) {
+        print('🗑️ Room deleted event received: ${map['roomName']} (${map['roomId']})');
       }
-    }
-  }
-  
-  // Broadcast to data stream
-  _dataController.add({
-    'type': 'room-deleted',
-    'data': map,
-    'timestamp': DateTime.now()
-  });
-});
-
-  // 🔥 BARU: Room name changed handler
-  // FIXED: guard data agar tidak TypeError saat payload rusak.
-  _socket!.on('room-name-changed', (data) {
-    final map = _asMap(data);
-    if (map == null) return;
-
-    final oldName = map['oldName']?.toString() ?? '-';
-    final newName = map['newName']?.toString() ?? '-';
-
-    if (kDebugMode) {
-      print('✏️ Room name changed: $oldName -> $newName');
-    }
-    
-    // Call registered handlers
-    if (_eventHandlers.containsKey('room-name-changed')) {
-      for (final handler in _eventHandlers['room-name-changed']!) {
-        try {
-          handler(map);
-        } catch (e) {
-          if (kDebugMode) {
-            print('❌ Error in room-name-changed handler: $e');
+      
+      // Call registered handlers
+      if (_eventHandlers.containsKey('room-deleted')) {
+        for (final handler in _eventHandlers['room-deleted']!) {
+          try {
+            handler(map);
+          } catch (e) {
+            if (kDebugMode) {
+              print('❌ Error in room-deleted handler: $e');
+            }
           }
         }
       }
-    }
-    
-    // Broadcast to data stream
-    _dataController.add({
-      'type': 'room-name-changed',
-      'data': map,
-      'timestamp': DateTime.now()
+      
+      // Broadcast to data stream
+      _dataController.add({
+        'type': 'room-deleted',
+        'data': map,
+        'timestamp': DateTime.now()
+      });
     });
-  });
 
-  // 🔥 BARU: Room building changed handler
-  // FIXED: guard data agar tidak TypeError saat payload rusak.
-  _socket!.on('room-building-changed', (data) {
-    final map = _asMap(data);
-    if (map == null) return;
+    // 🔥 BARU: Room name changed handler
+    // FIXED: guard data agar tidak TypeError saat payload rusak.
+    _socket!.on('room-name-changed', (data) {
+      final map = _asMap(data);
+      if (map == null) return;
 
-    if (kDebugMode) {
-      print('🏢 Room building changed: ${map['roomId']}');
-    }
-    
-    // Call registered handlers
-    if (_eventHandlers.containsKey('room-building-changed')) {
-      for (final handler in _eventHandlers['room-building-changed']!) {
-        try {
-          handler(map);
-        } catch (e) {
-          if (kDebugMode) {
-            print('❌ Error in room-building-changed handler: $e');
+      final oldName = map['oldName']?.toString() ?? '-';
+      final newName = map['newName']?.toString() ?? '-';
+
+      if (kDebugMode) {
+        print('✏️ Room name changed: $oldName -> $newName');
+      }
+      
+      // Call registered handlers
+      if (_eventHandlers.containsKey('room-name-changed')) {
+        for (final handler in _eventHandlers['room-name-changed']!) {
+          try {
+            handler(map);
+          } catch (e) {
+            if (kDebugMode) {
+              print('❌ Error in room-name-changed handler: $e');
+            }
           }
         }
       }
-    }
-  });
+      
+      // Broadcast to data stream
+      _dataController.add({
+        'type': 'room-name-changed',
+        'data': map,
+        'timestamp': DateTime.now()
+      });
+    });
 
-  // Global notification handler
-  // FIXED: guard data agar tidak TypeError saat payload rusak.
-  _socket!.on('notification', (data) {
-    final map = _asMap(data);
-    if (map == null) return;
+    // 🔥 BARU: Room building changed handler
+    // FIXED: guard data agar tidak TypeError saat payload rusak.
+    _socket!.on('room-building-changed', (data) {
+      final map = _asMap(data);
+      if (map == null) return;
 
-    if (kDebugMode) {
-      print('🔔 Notification received: ${map['message']}');
-    }
-    
-    if (_eventHandlers.containsKey('notification')) {
-      for (final handler in _eventHandlers['notification']!) {
-        try {
-          handler(map);
-        } catch (e) {
-          if (kDebugMode) {
-            print('❌ Error in notification handler: $e');
+      if (kDebugMode) {
+        print('🏢 Room building changed: ${map['roomId']}');
+      }
+      
+      // Call registered handlers
+      if (_eventHandlers.containsKey('room-building-changed')) {
+        for (final handler in _eventHandlers['room-building-changed']!) {
+          try {
+            handler(map);
+          } catch (e) {
+            if (kDebugMode) {
+              print('❌ Error in room-building-changed handler: $e');
+            }
           }
         }
       }
-    }
-  });
+    });
+
+    // 🔥 BARU: IoT device status realtime handler (online/offline)
+    _socket!.on('iot-device-status', (data) {
+      final map = _asMap(data);
+      if (map == null) return;
+
+      if (kDebugMode) {
+        print('📡 IoT device status: ${map['name']} -> ${map['status']}');
+      }
+
+      if (_eventHandlers.containsKey('iot-device-status')) {
+        for (final handler in _eventHandlers['iot-device-status']!) {
+          try {
+            handler(map);
+          } catch (e) {
+            if (kDebugMode) {
+              print('❌ Error in iot-device-status handler: $e');
+            }
+          }
+        }
+      }
+
+      _dataController.add({
+        'type': 'iot-device-status',
+        'data': map,
+        'timestamp': DateTime.now()
+      });
+    });
+
+    // 🔥 BARU: IoT device CRUD realtime handler (created/updated/deleted)
+    _socket!.on('iot-device-updated', (data) {
+      final map = _asMap(data);
+      if (map == null) return;
+
+      if (kDebugMode) {
+        print('📡 IoT device updated: ${map['action']} (${map['deviceId']})');
+      }
+
+      if (_eventHandlers.containsKey('iot-device-updated')) {
+        for (final handler in _eventHandlers['iot-device-updated']!) {
+          try {
+            handler(map);
+          } catch (e) {
+            if (kDebugMode) {
+              print('❌ Error in iot-device-updated handler: $e');
+            }
+          }
+        }
+      }
+
+      _dataController.add({
+        'type': 'iot-device-updated',
+        'data': map,
+        'timestamp': DateTime.now()
+      });
+    });
+
+    // Global notification handler
+    // FIXED: guard data agar tidak TypeError saat payload rusak.
+    _socket!.on('notification', (data) {
+      final map = _asMap(data);
+      if (map == null) return;
+
+      if (kDebugMode) {
+        print('🔔 Notification received: ${map['message']}');
+      }
+      
+      if (_eventHandlers.containsKey('notification')) {
+        for (final handler in _eventHandlers['notification']!) {
+          try {
+            handler(map);
+          } catch (e) {
+            if (kDebugMode) {
+              print('❌ Error in notification handler: $e');
+            }
+          }
+        }
+      }
+    });
   }
 
   // Handle connection error

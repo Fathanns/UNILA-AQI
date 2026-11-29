@@ -946,39 +946,34 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
           ),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: _handleManualRefresh,
-        color: AppColors.primary,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          children: [
-            _buildHeaderCard(),
-            _buildSearchCard(),
-            if (_isLoading && _rooms.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(48),
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else if (_hasError && _rooms.isEmpty)
-              SizedBox(
-                height: MediaQuery.of(context).size.height * 0.6,
-                child: _buildErrorState(),
-              )
-            else if (_filteredRooms.isEmpty)
-              SizedBox(
-                height: MediaQuery.of(context).size.height * 0.6,
-                child: _buildEmptyState(),
-              )
-            else
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                child: Column(
-                  children:
-                      _filteredRooms.map(_buildRoomCard).toList(),
-                ),
+      body: ListView(
+        children: [
+          _buildHeaderCard(),
+          _buildSearchCard(),
+          if (_isLoading && _rooms.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(48),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (_hasError && _rooms.isEmpty)
+            SizedBox(
+              height: MediaQuery.of(context).size.height * 0.6,
+              child: _buildErrorState(),
+            )
+          else if (_filteredRooms.isEmpty)
+            SizedBox(
+              height: MediaQuery.of(context).size.height * 0.6,
+              child: _buildEmptyState(),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              child: Column(
+                children:
+                    _filteredRooms.map(_buildRoomCard).toList(),
               ),
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }
