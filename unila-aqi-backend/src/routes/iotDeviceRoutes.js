@@ -188,6 +188,11 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       const iotService = require('../services/iotService');
       if (endpointChanged) {
         await iotService.checkDeviceStatus([device]);
+        // Bila device online, langsung tarik data sekali agar perubahan filter
+        // (?exclude=... / ?fields=...) segera terlihat di ruangan tanpa menunggu push.
+        if (device.status === 'online') {
+          await iotService.pullDevice(device);
+        }
       }
       iotService.broadcastDeviceEvent('updated', device);
     } catch (checkErr) {

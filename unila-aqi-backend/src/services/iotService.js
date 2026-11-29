@@ -56,10 +56,23 @@ const PULL_TIMEOUT_MS = 15000;
 const PULL_MAX_ATTEMPTS = 2;
 const PULL_RETRY_DELAY_MS = 3000;
 
-const KNOWN_FIELDS = [
-  'aqi', 'pm25', 'pm10', 'co', 'so2', 'o3', 'no2',
+const SENSOR_KEYS = [
+  'pm25', 'pm10', 'co', 'so2', 'o3', 'no2',
   'temperature', 'humidity',
 ];
+
+const SENSOR_KEY_ALIASES = {
+  'pm2.5': 'pm25',
+  'pm_25': 'pm25',
+  'pm_10': 'pm10',
+  temp: 'temperature',
+  suhu: 'temperature',
+  rh: 'humidity',
+  kelembaban: 'humidity',
+  kelembapan: 'humidity',
+};
+
+const KNOWN_FIELDS = ['aqi', ...SENSOR_KEYS];
 
 const optNum = (v) =>
   typeof v === 'number' && Number.isFinite(v) ? v : null;
@@ -69,8 +82,65 @@ function isValidIoTData(data) {
   return KNOWN_FIELDS.some((k) => k in data);
 }
 
+function parseFieldList(rawParam) {
+  return new Set(
+    String(rawParam)
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean)
+      .map((s) => SENSOR_KEY_ALIASES[s] || s)
+  );
+}
+
 /**
- * Normalisasi endpoint untuk pencocokan: lowercase, tanpa trailing slash.
+ * Terapkan filter query string `?fields=...` dan/atau `?exclude=...` yang dikonfigurasi
+ * pada `device.apiEndpoint` (mis. `https://.../data/h18?exclude=so2,o3,no2` atau
+ * `?fields=pm25,pm10,temperature,humidity`).
+ * Key yang di-filter diset ke `null` sehingga konsisten antara push otomatis dan pull/refresh.
+ */
+function applyEndpointFilter(apiEndpoint, data) {
+  if (!data || typeof data !== 'object' || typeof apiEndpoint !== 'string' || !apiEndpoint.trim()) {
+    return data;
+  }
+
+  let searchParams;
+  try {
+    searchParams = new URL(apiEndpoint.trim()).searchParams;
+  } catch (_) {
+    return data;
+  }
+
+  const hasFields = searchParams.has('fields');
+  const hasExclude = searchParams.has('exclude');
+  if (!hasFields && !hasExclude) {
+    return data;
+  }
+
+  const result = { ...data };
+
+  if (hasFields) {
+    const allowed = parseFieldList(searchParams.get('fields'));
+    for (const key of SENSOR_KEYS) {
+      if (!allowed.has(key)) {
+        result[key] = null;
+      }
+    }
+  }
+
+  if (hasExclude) {
+    const excluded = parseFieldList(searchParams.get('exclude'));
+    for (const key of SENSOR_KEYS) {
+      if (excluded.has(key)) {
+        result[key] = null;
+      }
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Normalisasi endpoint untuk pencocokan: lowercase, tanpa trailing slash dan tanpa query string.
  * Mengembalikan null bila string bukan URL yang valid.
  */
 function normalizeEndpoint(raw) {
@@ -95,10 +165,11 @@ function buildHealthUrl(apiEndpoint) {
   }
 }
 
-/** Segmen terakhir path, lowercase. Tetap bekerja pada endpoint yang rusak. */
+/** Segmen terakhir path (tanpa query/hash), lowercase. Tetap bekerja pada endpoint yang rusak. */
 function lastPathSegment(raw) {
   if (typeof raw !== 'string') return null;
-  const seg = raw.trim().replace(/\/+$/, '').split('/').pop();
+  const withoutQuery = raw.trim().split(/[?#]/)[0];
+  const seg = withoutQuery.replace(/\/+$/, '').split('/').pop();
   return seg ? seg.toLowerCase() : null;
 }
 
@@ -256,6 +327,9 @@ class IoTService {
     const now = new Date();
     const deviceId = device._id.toString();
 
+    // Terapkan filter ?fields=... / ?exclude=... dari konfigurasi endpoint device
+    const filteredData = applyEndpointFilter(device.apiEndpoint, iotData);
+
     // Catat waktu push/pull sukses terakhir untuk mencegah race condition
     // dengan probe health check yang mungkin sedang berjalan paralel.
     this._lastPushByDeviceId.set(deviceId, now.getTime());
@@ -276,11 +350,11 @@ class IoTService {
 
     const roomLogs = [];
     for (const room of targets) {
-      const { logs } = await this._applyRoomReading(room, iotData, device.name);
+      const { logs } = await this._applyRoomReading(room, filteredData, device.name);
       roomLogs.push(...logs);
     }
 
-    return { roomLogs, roomCount: targets.length };
+    return { roomLogs, roomCount: targets.length, filteredData };
   }
 
   async _applyRoomReading(room, iotData, deviceName) {
@@ -668,8 +742,8 @@ class IoTService {
         return { ...base, success: false, error: 'Invalid IoT data structure' };
       }
 
-      const { roomLogs } = await this._applyDeviceReading(device, iotData, rooms);
-      return { ...base, success: true, roomLogs, iotData };
+      const { roomLogs, filteredData } = await this._applyDeviceReading(device, iotData, rooms);
+      return { ...base, success: true, roomLogs, iotData: filteredData };
     } catch (error) {
       await this._markDeviceOffline(device);
       return { ...base, success: false, error: error.message };
