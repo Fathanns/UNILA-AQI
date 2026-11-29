@@ -21676,22 +21676,37 @@ const User = require('./models/User');
 const Building = require('./models/Building');
 const Room = require('./models/Room');
 const IoTDevice = require('./models/IoTDevice');
-const SensorData = require('./models/SensorData');
 const { hashPassword } = require('./utils/auth');
 require('dotenv').config();
 
 const DB_NAME = process.env.MONGODB_DB_NAME || 'data';
 
+async function dropCollectionIfExists(db, collectionName) {
+  const collections = await db
+    .listCollections({ name: collectionName }, { nameOnly: true })
+    .toArray();
+  if (collections.length > 0) {
+    await db.dropCollection(collectionName);
+    return true;
+  }
+  return false;
+}
+
 async function resetDatabase() {
   try {
     console.log('🔄 Resetting database...');
 
+    // autoCreate: false & autoIndex: false agar Mongoose tidak otomatis
+    // membuat ulang koleksi kosong (seperti sensordatas) saat reset.
     await mongoose.connect(process.env.MONGODB_URI, {
       dbName: DB_NAME,
+      autoCreate: false,
+      autoIndex: false,
     });
 
+    const db = mongoose.connection.db;
     console.log('✅ Connected to MongoDB Atlas');
-    console.log(`📊 Database: ${mongoose.connection.db.databaseName}`);
+    console.log(`📊 Database: ${db.databaseName}`);
 
     // Hapus seluruh data operasional (SensorData, Room, Building, IoTDevice)
     // tanpa mengisi ulang data dummy.
@@ -21699,6 +21714,15 @@ async function resetDatabase() {
     const clearResult = await clearSampleData();
     if (!clearResult.success) {
       throw new Error(clearResult.message || 'Gagal menghapus data');
+    }
+
+    // Drop koleksi sensordatas agar folder/koleksinya tidak ada setelah reset
+    // (akan otomatis terbuat lagi oleh MongoDB saat ada data sensor masuk).
+    const sensorDropped = await dropCollectionIfExists(db, 'sensordatas');
+    if (sensorDropped) {
+      console.log('🧹 Koleksi sensordatas dihapus (dropped)');
+    } else {
+      console.log('ℹ️  Koleksi sensordatas tidak ada (tidak dibuat)');
     }
 
     // Pastikan akun admin tetap tersedia agar tetap bisa login ke aplikasi
@@ -21722,12 +21746,11 @@ async function resetDatabase() {
       console.log(`✅ Akun admin dipertahankan (${adminExists.username})`);
     }
 
-    const [buildingCount, roomCount, deviceCount, sensorDataCount, userCount] =
+    const [buildingCount, roomCount, deviceCount, userCount] =
       await Promise.all([
         Building.countDocuments(),
         Room.countDocuments(),
         IoTDevice.countDocuments(),
-        SensorData.countDocuments(),
         User.countDocuments(),
       ]);
 
@@ -21736,7 +21759,7 @@ async function resetDatabase() {
     console.log(`🏢 Buildings   : ${buildingCount}`);
     console.log(`🚪 Rooms       : ${roomCount}`);
     console.log(`📡 IoT Devices : ${deviceCount}`);
-    console.log(`📈 SensorData  : ${sensorDataCount}`);
+    console.log('📈 SensorData  : 0 (koleksi tidak dibuat)');
     console.log(`👤 Users       : ${userCount}`);
 
     await mongoose.disconnect();
