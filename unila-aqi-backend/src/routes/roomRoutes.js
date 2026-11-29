@@ -715,33 +715,43 @@ router.delete('/:id', authMiddleware, adminMiddleware, async (req, res) => {
   }
 });
 
-// Force refresh
-router.post('/:id/force-refresh', authMiddleware, adminMiddleware, async (req, res) => {
+// Force refresh 1 ruangan (publik + throttle ringan 2 detik per ruangan)
+// Menarik data terbaru langsung dari device IoT ruangan tanpa menunggu push.
+const _lastRoomRefreshAt = new Map();
+const ROOM_REFRESH_COOLDOWN_MS = 2000;
+
+router.post('/:id/force-refresh', async (req, res) => {
   try {
-    const io = req.app.get('socketio');
-    const room = await Room.findById(req.params.id);
+    const roomId = req.params.id;
+    const room = await Room.findById(roomId).populate('building', 'name code');
 
     if (!room) {
       return res.status(404).json({ success: false, message: 'Room not found' });
     }
 
-    if (io) {
-      io.emit('room-force-refresh', {
-        roomId: room._id,
-        roomName: room.name,
-        timestamp: new Date()
-      });
+    const now = Date.now();
+    const lastAt = _lastRoomRefreshAt.get(roomId) || 0;
+    let pollResult = null;
 
-      io.to(room._id.toString()).emit('room-refresh-requested', {
-        timestamp: new Date()
-      });
+    if (now - lastAt >= ROOM_REFRESH_COOLDOWN_MS) {
+      _lastRoomRefreshAt.set(roomId, now);
+      if (room.iotDeviceId) {
+        const iotService = require('../services/iotService');
+        pollResult = await iotService.forceUpdateRoom(room._id.toString());
+      }
     }
+
+    const freshRoom = await Room.findById(roomId).populate('building', 'name code');
+    const roomObj = (freshRoom || room).toObject();
+    roomObj.iotDeviceName = await resolveDeviceName(roomObj.iotDeviceId);
 
     res.json({
       success: true,
-      message: 'Force refresh broadcasted',
-      roomId: room._id,
-      roomName: room.name
+      message: 'Force refresh ruangan selesai',
+      roomId: roomObj._id,
+      roomName: roomObj.name,
+      data: roomObj,
+      pollResult,
     });
   } catch (error) {
     res.status(500).json({

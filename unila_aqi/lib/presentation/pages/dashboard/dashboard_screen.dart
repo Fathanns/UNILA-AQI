@@ -232,10 +232,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     size: 22,
                     color: AppColors.textSecondary,
                   ),
-            onPressed: () {
-              ServerStatusIndicator.checkNow();
-              _handleManualRefresh();
-            },
+            onPressed: _isRefreshing
+                ? null
+                : () {
+                    ServerStatusIndicator.checkNow();
+                    _handleManualRefresh();
+                  },
             splashRadius: 20,
             tooltip: 'Refresh',
           ),

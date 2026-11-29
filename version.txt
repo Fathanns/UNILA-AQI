@@ -484,6 +484,32 @@ class ApiService {
     }
   }
 
+  Future<dynamic> forceRefreshRoom(String roomId) async {
+    try {
+      final response =
+          await _request('POST', 'rooms/$roomId/force-refresh', body: {});
+      final body = jsonDecode(response.body);
+
+      if (response.statusCode >= 200 &&
+          response.statusCode < 300 &&
+          body is Map &&
+          body['success'] == true) {
+        return body;
+      }
+
+      return {
+        'success': false,
+        'message': (body is Map ? body['message']?.toString() : null) ??
+            'Force refresh room failed (${response.statusCode})',
+      };
+    } catch (e) {
+      return {
+        'success': false,
+        'message': 'Gagal force refresh ruangan: $e',
+      };
+    }
+  }
+
   // FIXED: prefix error diubah dari 'Failed to fetch history data'
   // menjadi 'History request failed' agar tidak memicu false positive
   // di Helpers.isNetworkError. Sertakan statusCode agar pemanggil
@@ -9974,10 +10000,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     size: 22,
                     color: AppColors.textSecondary,
                   ),
-            onPressed: () {
-              ServerStatusIndicator.checkNow();
-              _handleManualRefresh();
-            },
+            onPressed: _isRefreshing
+                ? null
+                : () {
+                    ServerStatusIndicator.checkNow();
+                    _handleManualRefresh();
+                  },
             splashRadius: 20,
             tooltip: 'Refresh',
           ),
@@ -12213,6 +12241,7 @@ C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\room\room_deta
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:unila_aqi/core/constants/colors.dart';
+import 'package:unila_aqi/core/services/api_service.dart';
 import 'package:unila_aqi/core/services/socket_service.dart';
 import 'package:unila_aqi/core/utils/helpers.dart';
 import 'package:unila_aqi/data/models/room.dart';
@@ -12237,6 +12266,7 @@ class RoomDetailScreen extends StatefulWidget {
 }
 
 class _RoomDetailScreenState extends State<RoomDetailScreen> {
+  final ApiService _apiService = ApiService();
   final SocketService _socketService = SocketService();
   final RoomRepository _roomRepository = RoomRepository();
 
@@ -12411,13 +12441,19 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
   }
 
   /// Fetch data terbaru dari server — dipakai manual refresh & sinkronisasi
-  /// setelah koneksi pulih. Bukan polling.
-  Future<void> _refreshData() async {
-    if (!_isMounted) return;
+  /// setelah koneksi pulih. Jika [forceUpdate] = true (tombol refresh AppBar),
+  /// backend langsung menarik data terbaru dari device IoT ruangan ini.
+  Future<void> _refreshData({bool forceUpdate = false}) async {
+    if (!_isMounted || _isRefreshing) return;
 
     setState(() => _isRefreshing = true);
 
     try {
+      if (forceUpdate) {
+        try {
+          await _apiService.forceRefreshRoom(widget.room.id);
+        } catch (_) {}
+      }
       final freshRoom = await _roomRepository.getRoomById(widget.room.id);
       if (_isMounted) {
         setState(() {
@@ -13108,10 +13144,12 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                     size: 22,
                     color: AppColors.textSecondary,
                   ),
-            onPressed: () {
-              ServerStatusIndicator.checkNow();
-              _refreshData();
-            },
+            onPressed: _isRefreshing
+                ? null
+                : () {
+                    ServerStatusIndicator.checkNow();
+                    _refreshData(forceUpdate: true);
+                  },
             splashRadius: 20,
           ),
         ],
@@ -13431,6 +13469,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:unila_aqi/data/repositories/room_repository.dart';
 import 'package:unila_aqi/core/services/socket_service.dart';
+import 'package:unila_aqi/core/services/api_service.dart';
 import 'package:unila_aqi/core/services/storage_service.dart';
 import '../../data/models/room.dart';
 import '../../data/models/room_realtime.dart';
@@ -13438,6 +13477,7 @@ import '../../data/models/room_realtime.dart';
 class RoomProvider with ChangeNotifier {
   final RoomRepository _roomRepository = RoomRepository();
   final SocketService _socketService = SocketService();
+  final ApiService _apiService = ApiService();
   final StorageService _storageService = StorageService();
 
   static const String _cacheKey = 'cache_dashboard_rooms';
@@ -13680,8 +13720,9 @@ class RoomProvider with ChangeNotifier {
   }
 
   /// Manual refresh — dipakai tombol refresh di Dashboard.
-  /// Menampilkan spinner (`_isRefreshing = true`).
-  Future<void> refresh() async {
+  /// Jika [forcePoll] = true, backend dipaksa menarik data terbaru langsung
+  /// dari semua device IoT sebelum daftar ruangan dimuat ulang.
+  Future<void> refresh({bool forcePoll = true}) async {
     if (_isRefreshing) return;
 
     _isRefreshing = true;
@@ -13689,6 +13730,11 @@ class RoomProvider with ChangeNotifier {
     notifyListeners();
 
     try {
+      if (forcePoll) {
+        try {
+          await _apiService.forceRefresh();
+        } catch (_) {}
+      }
       _rooms = await _roomRepository.getRooms();
       _applyFilters();
       _lastUpdate = DateTime.now();
@@ -18565,33 +18611,43 @@ router.delete('/:id', authMiddleware, adminMiddleware, async (req, res) => {
   }
 });
 
-// Force refresh
-router.post('/:id/force-refresh', authMiddleware, adminMiddleware, async (req, res) => {
+// Force refresh 1 ruangan (publik + throttle ringan 2 detik per ruangan)
+// Menarik data terbaru langsung dari device IoT ruangan tanpa menunggu push.
+const _lastRoomRefreshAt = new Map();
+const ROOM_REFRESH_COOLDOWN_MS = 2000;
+
+router.post('/:id/force-refresh', async (req, res) => {
   try {
-    const io = req.app.get('socketio');
-    const room = await Room.findById(req.params.id);
+    const roomId = req.params.id;
+    const room = await Room.findById(roomId).populate('building', 'name code');
 
     if (!room) {
       return res.status(404).json({ success: false, message: 'Room not found' });
     }
 
-    if (io) {
-      io.emit('room-force-refresh', {
-        roomId: room._id,
-        roomName: room.name,
-        timestamp: new Date()
-      });
+    const now = Date.now();
+    const lastAt = _lastRoomRefreshAt.get(roomId) || 0;
+    let pollResult = null;
 
-      io.to(room._id.toString()).emit('room-refresh-requested', {
-        timestamp: new Date()
-      });
+    if (now - lastAt >= ROOM_REFRESH_COOLDOWN_MS) {
+      _lastRoomRefreshAt.set(roomId, now);
+      if (room.iotDeviceId) {
+        const iotService = require('../services/iotService');
+        pollResult = await iotService.forceUpdateRoom(room._id.toString());
+      }
     }
+
+    const freshRoom = await Room.findById(roomId).populate('building', 'name code');
+    const roomObj = (freshRoom || room).toObject();
+    roomObj.iotDeviceName = await resolveDeviceName(roomObj.iotDeviceId);
 
     res.json({
       success: true,
-      message: 'Force refresh broadcasted',
-      roomId: room._id,
-      roomName: room.name
+      message: 'Force refresh ruangan selesai',
+      roomId: roomObj._id,
+      roomName: roomObj.name,
+      data: roomObj,
+      pollResult,
     });
   } catch (error) {
     res.status(500).json({
@@ -20933,17 +20989,33 @@ const seedInitialAdmin = async () => {
 };
 
 // ============================================================
-// 8) ENDPOINT FORCE-REFRESH (butuh auth)
+// 8) ENDPOINT FORCE-REFRESH (publik + throttle ringan 2 detik)
 // ============================================================
-// Tombol refresh admin: tarik data dari device sekali (pull on-demand).
-app.post('/api/force-refresh', authMiddleware, async (req, res) => {
+// Dipakai tombol refresh pada Dashboard & Kelola Ruangan (admin maupun pengunjung)
+// untuk menarik data terbaru langsung dari semua device tanpa menunggu push.
+let _lastForceRefreshAt = 0;
+const FORCE_REFRESH_COOLDOWN_MS = 2000;
+
+app.post('/api/force-refresh', async (req, res) => {
   try {
-    await iotService.forcePollAll();
+    const now = Date.now();
+    if (now - _lastForceRefreshAt < FORCE_REFRESH_COOLDOWN_MS) {
+      return res.json({
+        success: true,
+        throttled: true,
+        message: 'Data baru saja diperbarui',
+        timestamp: new Date(),
+      });
+    }
+    _lastForceRefreshAt = now;
+
+    const result = await iotService.forcePollAll();
 
     res.json({
       success: true,
       message: 'Force refresh completed',
       timestamp: new Date(),
+      result,
       services: {
         iot: 'Forced polling completed',
       },

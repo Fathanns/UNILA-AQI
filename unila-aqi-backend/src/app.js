@@ -94,7 +94,6 @@ dns.setServers(['8.8.8.8', '1.1.1.1']);
 app.get('/', (req, res) => {
   res.json({
     message: 'UNILA AQI Backend API is running',
-    
     database: mongoose.connection.readyState === 1 ? 'Connected' : 'Disconnected',
     timestamp: new Date(),
     socketIO: 'Active',
@@ -284,17 +283,33 @@ const seedInitialAdmin = async () => {
 };
 
 // ============================================================
-// 8) ENDPOINT FORCE-REFRESH (butuh auth)
+// 8) ENDPOINT FORCE-REFRESH (publik + throttle ringan 2 detik)
 // ============================================================
-// Tombol refresh admin: tarik data dari device sekali (pull on-demand).
-app.post('/api/force-refresh', authMiddleware, async (req, res) => {
+// Dipakai tombol refresh pada Dashboard & Kelola Ruangan (admin maupun pengunjung)
+// untuk menarik data terbaru langsung dari semua device tanpa menunggu push.
+let _lastForceRefreshAt = 0;
+const FORCE_REFRESH_COOLDOWN_MS = 2000;
+
+app.post('/api/force-refresh', async (req, res) => {
   try {
-    await iotService.forcePollAll();
+    const now = Date.now();
+    if (now - _lastForceRefreshAt < FORCE_REFRESH_COOLDOWN_MS) {
+      return res.json({
+        success: true,
+        throttled: true,
+        message: 'Data baru saja diperbarui',
+        timestamp: new Date(),
+      });
+    }
+    _lastForceRefreshAt = now;
+
+    const result = await iotService.forcePollAll();
 
     res.json({
       success: true,
       message: 'Force refresh completed',
       timestamp: new Date(),
+      result,
       services: {
         iot: 'Forced polling completed',
       },

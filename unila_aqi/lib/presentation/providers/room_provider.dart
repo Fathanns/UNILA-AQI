@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:unila_aqi/data/repositories/room_repository.dart';
 import 'package:unila_aqi/core/services/socket_service.dart';
+import 'package:unila_aqi/core/services/api_service.dart';
 import 'package:unila_aqi/core/services/storage_service.dart';
 import '../../data/models/room.dart';
 import '../../data/models/room_realtime.dart';
@@ -9,6 +10,7 @@ import '../../data/models/room_realtime.dart';
 class RoomProvider with ChangeNotifier {
   final RoomRepository _roomRepository = RoomRepository();
   final SocketService _socketService = SocketService();
+  final ApiService _apiService = ApiService();
   final StorageService _storageService = StorageService();
 
   static const String _cacheKey = 'cache_dashboard_rooms';
@@ -251,8 +253,9 @@ class RoomProvider with ChangeNotifier {
   }
 
   /// Manual refresh — dipakai tombol refresh di Dashboard.
-  /// Menampilkan spinner (`_isRefreshing = true`).
-  Future<void> refresh() async {
+  /// Jika [forcePoll] = true, backend dipaksa menarik data terbaru langsung
+  /// dari semua device IoT sebelum daftar ruangan dimuat ulang.
+  Future<void> refresh({bool forcePoll = true}) async {
     if (_isRefreshing) return;
 
     _isRefreshing = true;
@@ -260,6 +263,11 @@ class RoomProvider with ChangeNotifier {
     notifyListeners();
 
     try {
+      if (forcePoll) {
+        try {
+          await _apiService.forceRefresh();
+        } catch (_) {}
+      }
       _rooms = await _roomRepository.getRooms();
       _applyFilters();
       _lastUpdate = DateTime.now();

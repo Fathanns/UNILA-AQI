@@ -282,6 +282,32 @@ class ApiService {
     }
   }
 
+  Future<dynamic> forceRefreshRoom(String roomId) async {
+    try {
+      final response =
+          await _request('POST', 'rooms/$roomId/force-refresh', body: {});
+      final body = jsonDecode(response.body);
+
+      if (response.statusCode >= 200 &&
+          response.statusCode < 300 &&
+          body is Map &&
+          body['success'] == true) {
+        return body;
+      }
+
+      return {
+        'success': false,
+        'message': (body is Map ? body['message']?.toString() : null) ??
+            'Force refresh room failed (${response.statusCode})',
+      };
+    } catch (e) {
+      return {
+        'success': false,
+        'message': 'Gagal force refresh ruangan: $e',
+      };
+    }
+  }
+
   // FIXED: prefix error diubah dari 'Failed to fetch history data'
   // menjadi 'History request failed' agar tidak memicu false positive
   // di Helpers.isNetworkError. Sertakan statusCode agar pemanggil
@@ -399,4 +425,3 @@ class ApiService {
     }
   }
 }
-

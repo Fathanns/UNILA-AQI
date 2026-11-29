@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:unila_aqi/core/constants/colors.dart';
+import 'package:unila_aqi/core/services/api_service.dart';
 import 'package:unila_aqi/core/services/socket_service.dart';
 import 'package:unila_aqi/core/utils/helpers.dart';
 import 'package:unila_aqi/data/models/room.dart';
@@ -25,6 +26,7 @@ class RoomDetailScreen extends StatefulWidget {
 }
 
 class _RoomDetailScreenState extends State<RoomDetailScreen> {
+  final ApiService _apiService = ApiService();
   final SocketService _socketService = SocketService();
   final RoomRepository _roomRepository = RoomRepository();
 
@@ -199,13 +201,19 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
   }
 
   /// Fetch data terbaru dari server — dipakai manual refresh & sinkronisasi
-  /// setelah koneksi pulih. Bukan polling.
-  Future<void> _refreshData() async {
-    if (!_isMounted) return;
+  /// setelah koneksi pulih. Jika [forceUpdate] = true (tombol refresh AppBar),
+  /// backend langsung menarik data terbaru dari device IoT ruangan ini.
+  Future<void> _refreshData({bool forceUpdate = false}) async {
+    if (!_isMounted || _isRefreshing) return;
 
     setState(() => _isRefreshing = true);
 
     try {
+      if (forceUpdate) {
+        try {
+          await _apiService.forceRefreshRoom(widget.room.id);
+        } catch (_) {}
+      }
       final freshRoom = await _roomRepository.getRoomById(widget.room.id);
       if (_isMounted) {
         setState(() {
@@ -896,10 +904,12 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                     size: 22,
                     color: AppColors.textSecondary,
                   ),
-            onPressed: () {
-              ServerStatusIndicator.checkNow();
-              _refreshData();
-            },
+            onPressed: _isRefreshing
+                ? null
+                : () {
+                    ServerStatusIndicator.checkNow();
+                    _refreshData(forceUpdate: true);
+                  },
             splashRadius: 20,
           ),
         ],
