@@ -172,7 +172,6 @@ const evaluateParameter = (type, value) => {
     case 'no2':  { const i = calculateISPUFromNO2(value);  const c = catFor(i); return { status: c.category, color: c.color, ispu: i }; }
     case 'temperature':
       if (value == null) return { status: 'unknown', color: '#CCCCCC' };
-      if (value < 0) return { status: 'error', color: '#9E9E9E' };
       if (value < 20.5) return { status: 'dingin', color: '#2196F3' };
       if (value < 22.8) return { status: 'sejuk_nyaman', color: '#FFC107' };
       if (value < 25.8) return { status: 'nyaman_optimal', color: '#28A745' };
@@ -180,7 +179,6 @@ const evaluateParameter = (type, value) => {
       return { status: 'panas', color: '#DC3545' };
     case 'humidity':
       if (value == null) return { status: 'unknown', color: '#CCCCCC' };
-      if (value < 0) return { status: 'error', color: '#9E9E9E' };
       if (value < 40) return { status: 'kurang_lembab', color: '#DC3545' };
       if (value <= 60) return { status: 'baik', color: '#28A745' };
       return { status: 'lembab', color: '#DC3545' };

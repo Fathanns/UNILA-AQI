@@ -80,11 +80,8 @@ class Helpers {
   // ============================================================
   // AQI HELPERS — PP 22/2021
   // ============================================================
-  static bool isErrorAQI(int? aqi) => aqi != null && aqi < 0;
-
    static Color getAQIColor(int? aqi) {
     if (aqi == null) return AppColors.aqiNoData;
-    if (aqi < 0) return AppColors.aqiError;
     if (aqi <= 50) return AppColors.aqiGood;
     if (aqi <= 100) return AppColors.aqiModerate;
     if (aqi <= 200) return AppColors.aqiUnhealthySensitive;
@@ -94,7 +91,6 @@ class Helpers {
 
   static String getAQILabel(int? aqi) {
     if (aqi == null) return 'TIDAK ADA DATA';
-    if (aqi < 0) return 'ERROR';
     if (aqi <= 50) return 'BAIK';
     if (aqi <= 100) return 'SEDANG';
     if (aqi <= 200) return 'TIDAK SEHAT';
@@ -106,9 +102,6 @@ class Helpers {
     if (aqi == null) {
       return 'Belum ada data valid dari perangkat.';
     }
-    if (aqi < 0) {
-      return 'Sensor ruangan melaporkan error. Nilai AQI yang ditampilkan adalah nilai valid terakhir.';
-    }
     if (aqi <= 50) return AppConstants.healthRecommendations['good']!;
     if (aqi <= 100) return AppConstants.healthRecommendations['moderate']!;
     if (aqi <= 200) return AppConstants.healthRecommendations['unhealthy']!;
@@ -119,7 +112,6 @@ class Helpers {
   // PM2.5
   static String getPM25Status(double? v) {
     if (v == null) return 'DATA TIDAK DITERIMA';
-    if (v < 0) return 'ERROR';
     if (v <= 55) return 'BAIK';
     if (v <= 150) return 'SEDANG';
     if (v <= 250) return 'TIDAK SEHAT';
@@ -128,7 +120,6 @@ class Helpers {
   }
   static Color getPM25Color(double? v) {
     if (v == null) return AppColors.aqiNoData;
-    if (v < 0) return AppColors.aqiError;
     if (v <= 55) return AppColors.aqiGood;
     if (v <= 150) return AppColors.aqiModerate;
     if (v <= 250) return AppColors.aqiUnhealthySensitive;
@@ -139,7 +130,6 @@ class Helpers {
   // PM10
   static String getPM10Status(double? v) {
     if (v == null) return 'DATA TIDAK DITERIMA';
-    if (v < 0) return 'ERROR';
     if (v <= 50) return 'BAIK';
     if (v <= 150) return 'SEDANG';
     if (v <= 350) return 'TIDAK SEHAT';
@@ -148,7 +138,6 @@ class Helpers {
   }
   static Color getPM10Color(double? v) {
     if (v == null) return AppColors.aqiNoData;
-    if (v < 0) return AppColors.aqiError;
     if (v <= 50) return AppColors.aqiGood;
     if (v <= 150) return AppColors.aqiModerate;
     if (v <= 350) return AppColors.aqiUnhealthySensitive;
@@ -159,7 +148,6 @@ class Helpers {
   // CO
   static String getCOStatus(double? v) {
     if (v == null) return 'DATA TIDAK DITERIMA';
-    if (v < 0) return 'ERROR';
     if (v <= 4000) return 'BAIK';
     if (v <= 8000) return 'SEDANG';
     if (v <= 15000) return 'TIDAK SEHAT';
@@ -168,7 +156,6 @@ class Helpers {
   }
   static Color getCOColor(double? v) {
     if (v == null) return AppColors.aqiNoData;
-    if (v < 0) return AppColors.aqiError;
     if (v <= 4000) return AppColors.aqiGood;
     if (v <= 8000) return AppColors.aqiModerate;
     if (v <= 15000) return AppColors.aqiUnhealthySensitive;
@@ -179,7 +166,6 @@ class Helpers {
   // SO2
   static String getSO2Status(double? v) {
     if (v == null) return 'DATA TIDAK DITERIMA';
-    if (v < 0) return 'ERROR';
     if (v <= 80) return 'BAIK';
     if (v <= 365) return 'SEDANG';
     if (v <= 800) return 'TIDAK SEHAT';
@@ -188,7 +174,6 @@ class Helpers {
   }
   static Color getSO2Color(double? v) {
     if (v == null) return AppColors.aqiNoData;
-    if (v < 0) return AppColors.aqiError;
     if (v <= 80) return AppColors.aqiGood;
     if (v <= 365) return AppColors.aqiModerate;
     if (v <= 800) return AppColors.aqiUnhealthySensitive;
@@ -199,7 +184,6 @@ class Helpers {
   // O3
   static String getO3Status(double? v) {
     if (v == null) return 'DATA TIDAK DITERIMA';
-    if (v < 0) return 'ERROR';
     if (v <= 120) return 'BAIK';
     if (v <= 235) return 'SEDANG';
     if (v <= 400) return 'TIDAK SEHAT';
@@ -208,7 +192,6 @@ class Helpers {
   }
   static Color getO3Color(double? v) {
     if (v == null) return AppColors.aqiNoData;
-    if (v < 0) return AppColors.aqiError;
     if (v <= 120) return AppColors.aqiGood;
     if (v <= 235) return AppColors.aqiModerate;
     if (v <= 400) return AppColors.aqiUnhealthySensitive;
@@ -219,7 +202,6 @@ class Helpers {
   // NO2
   static String getNO2Status(double? v) {
     if (v == null) return 'DATA TIDAK DITERIMA';
-    if (v < 0) return 'ERROR';
     if (v <= 80) return 'BAIK';
     if (v <= 200) return 'SEDANG';
     if (v <= 1130) return 'TIDAK SEHAT';
@@ -228,7 +210,6 @@ class Helpers {
   }
   static Color getNO2Color(double? v) {
     if (v == null) return AppColors.aqiNoData;
-    if (v < 0) return AppColors.aqiError;
     if (v <= 80) return AppColors.aqiGood;
     if (v <= 200) return AppColors.aqiModerate;
     if (v <= 1130) return AppColors.aqiUnhealthySensitive;
@@ -239,7 +220,6 @@ class Helpers {
   // Temperature
   static String getTemperatureStatus(double? v) {
     if (v == null) return 'DATA TIDAK DITERIMA';
-    if (v < 0) return 'ERROR';
     if (v < 20.5) return 'DINGIN';
     if (v < 22.8) return 'SEJUK NYAMAN';
     if (v < 25.8) return 'NYAMAN OPTIMAL';
@@ -249,7 +229,6 @@ class Helpers {
 
   static Color getTemperatureColor(double? v) {
     if (v == null) return AppColors.aqiNoData;
-    if (v < 0) return AppColors.aqiError;
     if (v < 20.5) return AppColors.aqiUnhealthy; 
     if (v < 22.8) return AppColors.warning;
     if (v < 25.8) return AppColors.aqiGood;
@@ -260,7 +239,6 @@ class Helpers {
   // Humidity
   static String getHumidityStatus(double? v) {
     if (v == null) return 'DATA TIDAK DITERIMA';
-    if (v < 0) return 'ERROR';
     if (v < 40) return 'KURANG LEMBAB';
     if (v <= 60) return 'BAIK';
     return 'LEMBAB';
@@ -268,7 +246,6 @@ class Helpers {
 
   static Color getHumidityColor(double? v) {
     if (v == null) return AppColors.aqiNoData;
-    if (v < 0) return AppColors.aqiError;
     if (v < 40) return AppColors.aqiUnhealthy;
     if (v <= 60) return AppColors.aqiGood;
     return AppColors.aqiUnhealthy;
@@ -550,16 +527,6 @@ class Helpers {
       return recommendations;
     }
 
-    // 0b. SENSOR ERROR
-    if (aqi < 0) {
-      recommendations.add('SENSOR RUANGAN MELAPORKAN ERROR');
-      recommendations.add(
-          'Nilai AQI yang ditampilkan adalah nilai valid terakhir sebelum sensor bermasalah');
-      recommendations.add(
-          'Hubungi admin untuk memeriksa perangkat sensor pada ruangan ini');
-      return recommendations;
-    }
-
     // 1. AQI
     if (aqi <= 50) {
       recommendations.add(
@@ -580,7 +547,7 @@ class Helpers {
 
     // 2. PM2.5
     final pm25 = data.pm25;
-    if (pm25 != null && pm25 >= 0) {
+    if (pm25 != null) {
       if (pm25 <= 55) {
         recommendations.add('PM2.5: Aman untuk perkuliahan. Jaga kebersihan lantai dan meja.');
       } else if (pm25 <= 150) {
@@ -600,7 +567,7 @@ class Helpers {
 
     // 3. PM10
     final pm10 = data.pm10;
-    if (pm10 != null && pm10 >= 0) {
+    if (pm10 != null) {
       if (pm10 <= 50) {
         recommendations.add('PM10: Aman. Jaga kebersihan lantai dan meja.');
       } else if (pm10 <= 150) {
@@ -620,7 +587,7 @@ class Helpers {
 
     // 4. CO
     final co = data.co;
-    if (co != null && co >= 0) {
+    if (co != null) {
       if (co <= 4000) {
         recommendations.add('CO: Aman untuk perkuliahan normal.');
       } else if (co <= 8000) {
@@ -640,7 +607,7 @@ class Helpers {
 
     // 5. SO2
     final so2 = data.so2;
-    if (so2 != null && so2 >= 0) {
+    if (so2 != null) {
       if (so2 <= 80) {
         recommendations.add('SO2: Aman untuk perkuliahan normal.');
       } else if (so2 <= 365) {
@@ -660,7 +627,7 @@ class Helpers {
 
     // 6. O3
     final o3 = data.o3;
-    if (o3 != null && o3 >= 0) {
+    if (o3 != null) {
       if (o3 <= 120) {
         recommendations.add('O3: Aman untuk perkuliahan normal.');
       } else if (o3 <= 235) {
@@ -680,7 +647,7 @@ class Helpers {
 
     // 7. NO2
     final no2 = data.no2;
-    if (no2 != null && no2 >= 0) {
+    if (no2 != null) {
       if (no2 <= 80) {
         recommendations.add('NO2: Aman untuk perkuliahan normal.');
       } else if (no2 <= 200) {
@@ -700,7 +667,7 @@ class Helpers {
 
     // 8. Suhu
     final temp = data.temperature;
-    if (temp != null && temp >= 0) {
+    if (temp != null) {
       if (temp < 20.5) {
         recommendations.add(
             'Suhu: Terlalu dingin. Naikkan suhu AC atau matikan sementara, dan gunakan pakaian hangat.');
@@ -721,7 +688,7 @@ class Helpers {
 
     // 9. Kelembaban
     final humidity = data.humidity;
-    if (humidity != null && humidity >= 0) {
+    if (humidity != null) {
       if (humidity < 40) {
         recommendations.add(
             'Kelembaban: Udara terlalu kering (kurang lembab). Gunakan humidifier, hindari AC terlalu dingin, dan perbanyak minum air.');

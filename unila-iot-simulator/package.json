@@ -1,16 +1,26 @@
 {
-  "name": "unila-aqi-iot-simulator-simple",
-  "version": "1.0.0",
-  "description": "Simple IoT Simulator for UNILA AQI - No Dependencies Required",
-  "main": "iot-simulator-server-simple.js",
+  "name": "unila-aqi-iot-simulator",
+  "version": "2.0.0",
+  "description": "Standalone Per-Room IoT Simulators for UNILA AQI - No Dependencies Required",
+  "main": "iot-simulator-h18.js",
   "scripts": {
-    "start": "node iot-simulator-server-simple.js",
-    "dev": "node iot-simulator-server-simple.js"
+    "start:h18": "node iot-simulator-h18.js",
+    "start:h19": "node iot-simulator-h19.js",
+    "start:seminar": "node iot-simulator-ruangSeminarLantai1.js",
+    "start:labKom": "node iot-simulator-labKom.js",
+    "start:labTd": "node iot-simulator-labTd.js",
+    "start:labTele": "node iot-simulator-labTele.js"
   },
   "engines": {
     "node": ">=20.0.0"
   },
-  "keywords": ["iot", "aqi", "unila", "sensor", "simulator"],
+  "keywords": [
+    "iot",
+    "aqi",
+    "unila",
+    "sensor",
+    "simulator"
+  ],
   "author": "UNILA AQI Team",
   "license": "MIT"
 }

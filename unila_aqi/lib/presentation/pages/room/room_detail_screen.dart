@@ -561,17 +561,9 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
         return _RecSeverity.warning;
       }
 
-      // --- SENSOR ERROR ---
-      if (text.startsWith('SENSOR RUANGAN MELAPORKAN ERROR') ||
-          text.startsWith('Nilai AQI yang ditampilkan') ||
-          text.startsWith('Hubungi admin')) {
-        return _RecSeverity.danger;
-      }
-
       // --- AQI ---
       if (text.startsWith('AQI:')) {
         if (aqi == null) return _RecSeverity.warning;
-        if (aqi < 0) return _RecSeverity.danger;
         if (aqi <= 50) return _RecSeverity.normal;
         if (aqi <= 100) return _RecSeverity.warning;
         return _RecSeverity.danger;
@@ -580,7 +572,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       // --- PM2.5 ---
       if (text.startsWith('PM2.5:')) {
         final v = data.pm25;
-        if (v == null || v < 0) return _RecSeverity.normal;
+        if (v == null) return _RecSeverity.normal;
         if (v <= 55) return _RecSeverity.normal;
         if (v <= 150) return _RecSeverity.warning;
         return _RecSeverity.danger;
@@ -589,7 +581,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       // --- PM10 ---
       if (text.startsWith('PM10:')) {
         final v = data.pm10;
-        if (v == null || v < 0) return _RecSeverity.normal;
+        if (v == null) return _RecSeverity.normal;
         if (v <= 50) return _RecSeverity.normal;
         if (v <= 150) return _RecSeverity.warning;
         return _RecSeverity.danger;
@@ -598,7 +590,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       // --- CO ---
       if (text.startsWith('CO:')) {
         final v = data.co;
-        if (v == null || v < 0) return _RecSeverity.normal;
+        if (v == null) return _RecSeverity.normal;
         if (v <= 4000) return _RecSeverity.normal;
         if (v <= 8000) return _RecSeverity.warning;
         return _RecSeverity.danger;
@@ -607,7 +599,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       // --- SO2 ---
       if (text.startsWith('SO2:')) {
         final v = data.so2;
-        if (v == null || v < 0) return _RecSeverity.normal;
+        if (v == null) return _RecSeverity.normal;
         if (v <= 80) return _RecSeverity.normal;
         if (v <= 365) return _RecSeverity.warning;
         return _RecSeverity.danger;
@@ -616,7 +608,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       // --- O3 ---
       if (text.startsWith('O3:')) {
         final v = data.o3;
-        if (v == null || v < 0) return _RecSeverity.normal;
+        if (v == null) return _RecSeverity.normal;
         if (v <= 120) return _RecSeverity.normal;
         if (v <= 235) return _RecSeverity.warning;
         return _RecSeverity.danger;
@@ -625,7 +617,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       // --- NO2 ---
       if (text.startsWith('NO2:')) {
         final v = data.no2;
-        if (v == null || v < 0) return _RecSeverity.normal;
+        if (v == null) return _RecSeverity.normal;
         if (v <= 80) return _RecSeverity.normal;
         if (v <= 200) return _RecSeverity.warning;
         return _RecSeverity.danger;
@@ -634,7 +626,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       // --- Suhu ---
       if (text.startsWith('Suhu:')) {
         final t = data.temperature;
-        if (t == null || t < 0) return _RecSeverity.normal;
+        if (t == null) return _RecSeverity.normal;
         if (t < 20.5) return _RecSeverity.danger;
         if (t < 22.8) return _RecSeverity.warning;
         if (t < 25.8) return _RecSeverity.normal;
@@ -645,7 +637,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       // --- Kelembaban ---
       if (text.startsWith('Kelembaban:')) {
         final h = data.humidity;
-        if (h == null || h < 0) return _RecSeverity.normal;
+        if (h == null) return _RecSeverity.normal;
         if (h < 40) return _RecSeverity.danger;
         if (h <= 60) return _RecSeverity.normal;
         return _RecSeverity.danger;

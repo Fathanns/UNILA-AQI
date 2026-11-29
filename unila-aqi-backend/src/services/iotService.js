@@ -272,14 +272,6 @@ class IoTService {
       const temperature = optNum(iotData.temperature);
       const humidity = optNum(iotData.humidity);
 
-      const hasError = [pm25, pm10, co, so2, o3, no2, temperature, humidity]
-        .some((v) => v !== null && v < 0);
-
-      if (hasError) {
-        await this.handleDeviceError(room, deviceName, logs);
-        return { logs };
-      }
-
       const aqiResult = calculateAQI(pm25, pm10, co, so2, o3, no2);
       const now = new Date();
 
@@ -349,28 +341,6 @@ class IoTService {
     }
   }
 
-  async handleDeviceError(room, deviceName, logs = []) {
-    try {
-      await SensorData.create({
-        roomId: room._id,
-        roomName: room.name,
-        buildingName: room.buildingName,
-        aqi: -1,
-        pm25: -1, pm10: -1, co: -1, so2: -1, o3: -1, no2: -1,
-        temperature: -1, humidity: -1,
-        category: 'error',
-        timestamp: new Date(),
-        isAnomaly: true,
-        anomalyType: 'error',
-      });
-
-      logs.push(
-        `⚠️ IoT SENSOR ERROR in ${room.name} (device: ${deviceName}) — room retained last good value`
-      );
-    } catch (err) {
-      logs.push(`❌ Error handling device error for ${room.name}: ${err.message}`);
-    }
-  }
 
   _dominantLabel(aqiResult) {
     if (!aqiResult || !aqiResult.dominant) return null;
