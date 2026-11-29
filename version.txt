@@ -18296,7 +18296,7 @@ router.post('/demo-cycle', authMiddleware, adminMiddleware, async (req, res) => 
       const target = targets[i];
       const room = rooms[i];
 
-       const pm25 = aqiToPm25(target.aqi);
+      const pm25 = aqiToPm25(target.aqi);
       const pm10 = Math.round(pm25 * 1.5);
       const co = target.aqi > 200 ? 20000 : (target.aqi > 100 ? 12000 : 2000);
       const so2 = aqiToSO2(target.aqi);
@@ -18375,7 +18375,7 @@ router.post('/:id/demo-aqi', authMiddleware, adminMiddleware, async (req, res) =
       return res.status(404).json({ success: false, message: 'Room not found' });
     }
 
-        const pm25 = aqiToPm25(target);
+    const pm25 = aqiToPm25(target);
     const pm10 = Math.round(pm25 * 1.5);
     const co = target > 200 ? 20000 : (target > 100 ? 12000 : 2000);
     const so2 = aqiToSO2(target);
@@ -18783,7 +18783,7 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
   }
 });
 
-// DELETE room (admin only)
+// DELETE room (admin only) — cascade delete seluruh riwayat SensorData ruangan
 router.delete('/:id', authMiddleware, adminMiddleware, async (req, res) => {
   try {
     const io = req.app.get('socketio');
@@ -18800,7 +18800,14 @@ router.delete('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       buildingName: room.buildingName
     };
 
+    // Hapus dokumen ruangan lebih dulu agar tidak ada push IoT baru yang masuk
+    // saat proses penghapusan riwayat SensorData sedang berlangsung.
     await room.deleteOne();
+
+    const sensorDeleteResult = await SensorData.deleteMany({ roomId: room._id });
+    console.log(
+      `🗑️ Deleted room ${room.name} (${room._id}) + ${sensorDeleteResult.deletedCount} SensorData records`
+    );
 
     const building = await Building.findById(buildingId);
     if (building) {
@@ -18832,7 +18839,11 @@ router.delete('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       });
     }
 
-    res.json({ success: true, message: 'Room deleted successfully' });
+    res.json({
+      success: true,
+      message: 'Room deleted successfully',
+      deletedSensorDataCount: sensorDeleteResult.deletedCount
+    });
   } catch (error) {
     res.status(500).json({
       success: false,
