@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../../core/constants/colors.dart';
 import '../../../core/utils/helpers.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/services/api_service.dart';
 import 'admin_login_screen.dart';
-import 'package:flutter/services.dart';
-
 
 class ResetPasswordScreen extends StatefulWidget {
   final String email;
@@ -18,8 +17,8 @@ class ResetPasswordScreen extends StatefulWidget {
 
 class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _codeController = TextEditingController();   // ✅ ganti 6 controller
-  final _codeFocusNode = FocusNode();    
+  final _codeController = TextEditingController();
+  final _codeFocusNode = FocusNode();
   final _newPasswordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
 
@@ -30,20 +29,41 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
   bool _canResend = false;
 
   @override
-void initState() {
-  super.initState();
-  _codeController.addListener(() => setState(() {})); // update kotak visual
-  _startCountdown();
-}
+  void initState() {
+    super.initState();
+    _codeController.addListener(_onCodeOrFocusChanged);
+    _codeFocusNode.addListener(_onCodeOrFocusChanged);
+    _startCountdown();
+  }
+
+  void _onCodeOrFocusChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// Fokuskan input PIN 6 digit dan paksa keyboard muncul kembali meskipun
+  /// FocusNode masih aktif setelah keyboard ditutup lewat tombol Back Android.
+  void _focusCodeInput() {
+    if (_codeFocusNode.hasFocus) {
+      SystemChannels.textInput.invokeMethod('TextInput.show');
+    } else {
+      FocusScope.of(context).requestFocus(_codeFocusNode);
+    }
+
+    _codeController.selection = TextSelection.collapsed(
+      offset: _codeController.text.length,
+    );
+  }
 
   @override
-void dispose() {
-  _codeController.dispose();
-  _codeFocusNode.dispose();
-  _newPasswordController.dispose();
-  _confirmPasswordController.dispose();
-  super.dispose();
-}
+  void dispose() {
+    _codeController.removeListener(_onCodeOrFocusChanged);
+    _codeFocusNode.removeListener(_onCodeOrFocusChanged);
+    _codeController.dispose();
+    _codeFocusNode.dispose();
+    _newPasswordController.dispose();
+    _confirmPasswordController.dispose();
+    super.dispose();
+  }
 
   // ============================================================
   // COUNTDOWN UNTUK KIRIM ULANG KODE
@@ -66,7 +86,7 @@ void dispose() {
   // ============================================================
   // RESET PASSWORD (VALIDASI KODE + SIMPAN PASSWORD BARU)
   // ============================================================
-   Future<void> _handleResetPassword() async {
+  Future<void> _handleResetPassword() async {
     if (!_formKey.currentState!.validate()) return;
 
     final code = _codeController.text;
@@ -182,35 +202,35 @@ void dispose() {
   // DIALOG SUKSES
   // ============================================================
   void _showSuccessDialog() {
-  showDialog(
-    context: context,
-    barrierDismissible: false,
-    builder: (dialogContext) => AlertDialog(
-      title: const Text('Berhasil'),
-      content: const Text(
-        'Password telah berhasil direset. '
-        'Silakan login kembali menggunakan password baru Anda.',
-      ),
-      actions: [
-        TextButton(
-          onPressed: () {
-            Navigator.pop(dialogContext); // Tutup dialog
-
-            // 🔥 Kembali ke halaman login admin, bersihkan stack
-            Navigator.pushAndRemoveUntil(
-              context,
-              MaterialPageRoute(
-                builder: (context) => const AdminLoginScreen(),
-              ),
-              (route) => false,
-            );
-          },
-          child: const Text('LOGIN SEKARANG'),
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Berhasil'),
+        content: const Text(
+          'Password telah berhasil direset. '
+          'Silakan login kembali menggunakan password baru Anda.',
         ),
-      ],
-    ),
-  );
-}
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(dialogContext); // Tutup dialog
+
+              // Kembali ke halaman login admin, bersihkan stack
+              Navigator.pushAndRemoveUntil(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const AdminLoginScreen(),
+                ),
+                (route) => false,
+              );
+            },
+            child: const Text('LOGIN SEKARANG'),
+          ),
+        ],
+      ),
+    );
+  }
 
   // ============================================================
   // HELPER: MASKED EMAIL
@@ -303,60 +323,70 @@ void dispose() {
                     ),
                     const SizedBox(height: 16),
                     GestureDetector(
-  onTap: () => _codeFocusNode.requestFocus(),
-  child: Stack(
-    children: [
-      // TextField asli, disembunyikan (opacity 0) tapi tetap menerima input
-      Opacity(
-        opacity: 0,
-        child: TextField(
-          controller: _codeController,
-          focusNode: _codeFocusNode,
-          keyboardType: TextInputType.number,
-          maxLength: 6,
-          inputFormatters: [
-            FilteringTextInputFormatter.digitsOnly, // hanya angka
-          ],
-          decoration: const InputDecoration(counterText: ''),
-        ),
-      ),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _focusCodeInput,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          // TextField asli (disembunyikan) dibungkus IgnorePointer
+                          // agar semua ketukan di 6 kotak ditangani satu pintu oleh GestureDetector
+                          IgnorePointer(
+                            child: Opacity(
+                              opacity: 0,
+                              child: SizedBox(
+                                height: 56,
+                                child: TextField(
+                                  controller: _codeController,
+                                  focusNode: _codeFocusNode,
+                                  keyboardType: TextInputType.number,
+                                  maxLength: 6,
+                                  enableInteractiveSelection: false,
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.digitsOnly,
+                                  ],
+                                  decoration:
+                                      const InputDecoration(counterText: ''),
+                                ),
+                              ),
+                            ),
+                          ),
 
-      // Kotak visual 6 digit
-      Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: List.generate(6, (index) {
-          final hasChar = _codeController.text.length > index;
-          final isCursorHere =
-              _codeFocusNode.hasFocus &&
-              _codeController.text.length == index;
-          final isFocused = isCursorHere;
+                          // Kotak visual 6 digit
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                            children: List.generate(6, (index) {
+                              final hasChar = _codeController.text.length > index;
+                              final isCursorHere = _codeFocusNode.hasFocus &&
+                                  _codeController.text.length == index;
+                              final isFocused = isCursorHere;
 
-          return Container(
-            width: 50,
-            height: 56,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: isFocused
-                    ? AppColors.primary
-                    : AppColors.border,
-                width: isFocused ? 2 : 1,
-              ),
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              hasChar ? _codeController.text[index] : '',
-              style: const TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          );
-        }),
-      ),
-    ],
-  ),
-),
+                              return Container(
+                                width: 50,
+                                height: 56,
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: isFocused
+                                        ? AppColors.primary
+                                        : AppColors.border,
+                                    width: isFocused ? 2 : 1,
+                                  ),
+                                ),
+                                alignment: Alignment.center,
+                                child: Text(
+                                  hasChar ? _codeController.text[index] : '',
+                                  style: const TextStyle(
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              );
+                            }),
+                          ),
+                        ],
+                      ),
+                    ),
                     const SizedBox(height: 32),
 
                     // New Password
