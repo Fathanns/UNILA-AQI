@@ -44,8 +44,12 @@ function formatLogDateTime(date = new Date()) {
 
 // Interval pengecekan aktif (probe HTTP) status semua device IoT di background
 const HEALTH_CHECK_INTERVAL_MS = 5 * 1000;
-// Timeout probe HTTP per device (cukup singkat agar responsif saat suspended/down)
+// Timeout probe HTTP per percobaan (harus < HEALTH_CHECK_INTERVAL_MS agar tidak menumpuk)
 const PROBE_TIMEOUT_MS = 3500;
+// Jeda singkat sebelum konfirmasi ulang saat probe gagal (mencegah kedipan offline sesaat)
+const PROBE_RETRY_DELAY_MS = 400;
+// Grace period jika device baru saja mengirim push valid saat probe berlangsung
+const RECENT_PUSH_GRACE_MS = 2500;
 
 // Parameter untuk pull on-demand (tombol refresh)
 const PULL_TIMEOUT_MS = 15000;
@@ -104,6 +108,8 @@ class IoTService {
     this.io = null;
     this._healthTimer = null;
     this._isCheckingStatus = false;
+    this._statusCheckChain = Promise.resolve();
+    this._lastPushByDeviceId = new Map();
     this.stats = {
       pushAccepted: 0,
       pushRejected: 0,
@@ -119,7 +125,7 @@ class IoTService {
 
     this.io = io;
 
-    // Pengecekan aktif otomatis: probe endpoint semua device tiap 10 detik
+    // Pengecekan aktif otomatis: probe endpoint semua device tiap 5 detik
     // sehingga device yang di-suspend/down langsung berubah offline dan
     // saat hidup kembali langsung berubah online secara otomatis.
     this._healthTimer = setInterval(() => {
@@ -248,6 +254,11 @@ class IoTService {
   // ============================================================
   async _applyDeviceReading(device, iotData, rooms = null) {
     const now = new Date();
+    const deviceId = device._id.toString();
+
+    // Catat waktu push/pull sukses terakhir untuk mencegah race condition
+    // dengan probe health check yang mungkin sedang berjalan paralel.
+    this._lastPushByDeviceId.set(deviceId, now.getTime());
 
     await IoTDevice.updateOne(
       { _id: device._id },
@@ -261,7 +272,7 @@ class IoTService {
     this.broadcastDeviceStatus(device);
 
     const targets =
-      rooms ?? (await Room.find({ iotDeviceId: device._id.toString() }));
+      rooms ?? (await Room.find({ iotDeviceId: deviceId }));
 
     const roomLogs = [];
     for (const room of targets) {
@@ -448,7 +459,7 @@ class IoTService {
   }
 
   // ============================================================
-  // AUTO HEALTH PROBE — deteksi otomatis online/offline setiap 10 detik
+  // AUTO HEALTH PROBE — deteksi otomatis online/offline setiap 5 detik
   // ============================================================
   async _runAutoHealthCheck() {
     if (this._isCheckingStatus) return;
@@ -463,13 +474,13 @@ class IoTService {
   }
 
   /**
-   * Probe HTTP cepat ke endpoint device untuk menentukan status online/offline:
+   * Satu percobaan probe HTTP ke endpoint device:
    * - Coba GET /health terlebih dahulu (ringan & cepat).
    * - Bila /health mengembalikan 404/405 (bukan simulator standar), fallback ke apiEndpoint.
    * - Hanya dianggap online bila status 2xx dan respons JSON valid (bukan halaman HTML error/suspend).
-   * - Segala error jaringan, timeout, 4xx, atau 5xx (termasuk 503 Render suspended) → offline.
+   * - Segala error jaringan, timeout, 4xx, atau 5xx (termasuk 503 Render suspended) → false.
    */
-  async probeDeviceOnline(device) {
+  async _probeDeviceOnce(device) {
     if (!device || !device.apiEndpoint) return false;
     const healthUrl = buildHealthUrl(device.apiEndpoint);
 
@@ -486,7 +497,7 @@ class IoTService {
           // Respons HTML (mis. halaman suspend/proxy) bukan server IoT aktif
           return false;
         }
-        // 5xx (termasuk 503 Render suspended) atau error lain selain 404/405 → langsung offline
+        // 5xx (termasuk 503 Render suspended) atau error lain selain 404/405 → langsung gagal
         if (res.status !== 404 && res.status !== 405) {
           return false;
         }
@@ -510,29 +521,83 @@ class IoTService {
   }
 
   /**
-   * Dipakai oleh auto health check (tiap 10 detik), GET /api/iot-devices?live=true
-   * (saat halaman dibuka / tombol refresh AppBar), serta saat tambah/edit device.
+   * Probe status online/offline dengan 1x konfirmasi ulang cepat (400 ms) bila
+   * percobaan pertama gagal. Mencegah kedipan offline sesaat akibat gangguan
+   * jaringan/proxy sementara, namun tetap cepat mendeteksi server suspended (<1 detik).
    */
-  async checkDeviceStatus(devices) {
-    if (!devices || devices.length === 0) return [];
+  async probeDeviceOnline(device, { retryOnFail = true } = {}) {
+    const firstOk = await this._probeDeviceOnce(device);
+    if (firstOk || !retryOnFail) return firstOk;
 
-    const now = new Date();
+    await new Promise((r) => setTimeout(r, PROBE_RETRY_DELAY_MS));
+    return this._probeDeviceOnce(device);
+  }
+
+  /**
+   * Dipakai oleh auto health check (tiap 5 detik), GET /api/iot-devices?live=true
+   * (saat halaman dibuka / tombol refresh AppBar), serta saat tambah/edit device.
+   * Diserialisasi lewat `_statusCheckChain` agar pengecekan otomatis dan manual
+   * tidak saling balapan menimpa status dengan data usang.
+   */
+  checkDeviceStatus(devices) {
+    if (!devices || devices.length === 0) return Promise.resolve([]);
+
+    const run = this._statusCheckChain.then(
+      () => this._performStatusCheck(devices),
+      () => this._performStatusCheck(devices)
+    );
+    this._statusCheckChain = run.then(
+      () => undefined,
+      () => undefined
+    );
+    return run;
+  }
+
+  async _performStatusCheck(devices) {
+    const probeStartedAt = Date.now();
     const probeResults = await Promise.all(
       devices.map(async (d) => ({
         device: d,
-        isOnline: await this.probeDeviceOnline(d),
+        isOnline: await this.probeDeviceOnline(d, { retryOnFail: true }),
       }))
     );
 
+    // Ambil status terbaru dari DB setelah probe selesai agar tidak menimpa
+    // pembaruan status yang baru saja terjadi dari push simulator.
+    const ids = devices.map((d) => d._id);
+    const latestDocs = await IoTDevice.find({ _id: { $in: ids } })
+      .select('_id status lastUpdate')
+      .lean();
+    const latestStatusById = new Map(
+      latestDocs.map((doc) => [doc._id.toString(), doc.status])
+    );
+
+    const now = new Date();
+    const nowMs = now.getTime();
     const updates = [];
     const ops = [];
     const changedDevices = [];
 
     for (const { device: d, isOnline } of probeResults) {
-      const next = isOnline ? 'online' : 'offline';
-      updates.push({ id: d._id.toString(), status: next });
+      const id = d._id.toString();
+      const currentStatus = latestStatusById.get(id) ?? d.status;
+      const lastPushAt = this._lastPushByDeviceId.get(id) || 0;
 
-      if (d.status !== next) {
+      // Bila probe gagal namun device baru saja mengirim push valid saat probe
+      // berlangsung (atau dalam 2.5 detik terakhir), pertahankan status online
+      // agar tidak terjadi kedipan offline → online sepersekian milidetik.
+      let effectiveOnline = isOnline;
+      if (
+        !effectiveOnline &&
+        (lastPushAt >= probeStartedAt || nowMs - lastPushAt < RECENT_PUSH_GRACE_MS)
+      ) {
+        effectiveOnline = true;
+      }
+
+      const next = effectiveOnline ? 'online' : 'offline';
+      updates.push({ id, status: next });
+
+      if (currentStatus !== next) {
         ops.push({
           updateOne: {
             filter: { _id: d._id },
@@ -542,6 +607,8 @@ class IoTService {
         d.status = next;
         d.updatedAt = now;
         changedDevices.push(d);
+      } else {
+        d.status = currentStatus;
       }
     }
 
