@@ -33,8 +33,18 @@ class AppConstants {
       'hazardous': {'min': 150.5, 'max': 250.4},
       'dangerous': {'min': 250.5, 'max': 500},
     },
-    'temperature': {'ideal': {'min': 22, 'max': 26}},
-    'humidity': {'ideal': {'min': 40, 'max': 60}},
+    'temperature': {
+      'cold': {'max': 20.4},
+      'cool_comfortable': {'min': 20.5, 'max': 22.7},
+      'optimal': {'min': 22.8, 'max': 25.7},
+      'warm_comfortable': {'min': 25.8, 'max': 27.1},
+      'hot': {'min': 27.2},
+    },
+    'humidity': {
+      'low': {'max': 39.9},
+      'good': {'min': 40, 'max': 60},
+      'high': {'min': 60.1},
+    },
   };
   
   // Health Recommendations

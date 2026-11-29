@@ -395,12 +395,16 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
               color: Colors.white.withOpacity(0.2),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Text(
-              status,
-              style: const TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
-                color: Colors.white,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                status,
+                style: const TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.white,
+                ),
+                maxLines: 1,
               ),
             ),
           ),
@@ -630,20 +634,20 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       // --- Suhu ---
       if (text.startsWith('Suhu:')) {
         final t = data.temperature;
-        if (t == null) return _RecSeverity.normal;
-        if (t < 24) return _RecSeverity.danger;
-        if (t <= 27) return _RecSeverity.normal;
-        if (t <= 30) return _RecSeverity.warning;
+        if (t == null || t < 0) return _RecSeverity.normal;
+        if (t < 20.5) return _RecSeverity.danger;
+        if (t < 22.8) return _RecSeverity.warning;
+        if (t < 25.8) return _RecSeverity.normal;
+        if (t <= 27.1) return _RecSeverity.warning;
         return _RecSeverity.danger;
       }
 
       // --- Kelembaban ---
       if (text.startsWith('Kelembaban:')) {
         final h = data.humidity;
-        if (h == null) return _RecSeverity.normal;
-        if (h < 40) return _RecSeverity.warning;
+        if (h == null || h < 0) return _RecSeverity.normal;
+        if (h < 40) return _RecSeverity.danger;
         if (h <= 60) return _RecSeverity.normal;
-        if (h <= 70) return _RecSeverity.warning;
         return _RecSeverity.danger;
       }
 

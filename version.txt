@@ -39,8 +39,18 @@ class AppConstants {
       'hazardous': {'min': 150.5, 'max': 250.4},
       'dangerous': {'min': 250.5, 'max': 500},
     },
-    'temperature': {'ideal': {'min': 22, 'max': 26}},
-    'humidity': {'ideal': {'min': 40, 'max': 60}},
+    'temperature': {
+      'cold': {'max': 20.4},
+      'cool_comfortable': {'min': 20.5, 'max': 22.7},
+      'optimal': {'min': 22.8, 'max': 25.7},
+      'warm_comfortable': {'min': 25.8, 'max': 27.1},
+      'hot': {'min': 27.2},
+    },
+    'humidity': {
+      'low': {'max': 39.9},
+      'good': {'min': 40, 'max': 60},
+      'high': {'min': 60.1},
+    },
   };
   
   // Health Recommendations
@@ -1937,35 +1947,37 @@ class Helpers {
   static String getTemperatureStatus(double? v) {
     if (v == null) return 'DATA TIDAK DITERIMA';
     if (v < 0) return 'ERROR';
-    if (v < 24) return 'DINGIN';
-    if (v <= 27) return 'IDEAL';
-    if (v <= 30) return 'HANGAT';
+    if (v < 20.5) return 'DINGIN';
+    if (v < 22.8) return 'SEJUK NYAMAN';
+    if (v < 25.8) return 'NYAMAN OPTIMAL';
+    if (v <= 27.1) return 'HANGAT NYAMAN';
     return 'PANAS';
   }
+
   static Color getTemperatureColor(double? v) {
     if (v == null) return AppColors.aqiNoData;
     if (v < 0) return AppColors.aqiError;
-    if (v < 24) return Colors.blue;
-    if (v <= 27) return AppColors.success;
-    if (v <= 30) return AppColors.warning;
-    return AppColors.error;
+    if (v < 20.5) return AppColors.aqiUnhealthy; 
+    if (v < 22.8) return AppColors.warning;
+    if (v < 25.8) return AppColors.aqiGood;
+    if (v <= 27.1) return AppColors.warning;
+    return AppColors.aqiUnhealthy;
   }
 
   // Humidity
   static String getHumidityStatus(double? v) {
     if (v == null) return 'DATA TIDAK DITERIMA';
     if (v < 0) return 'ERROR';
-    if (v < 40) return 'KERING';
-    if (v <= 60) return 'IDEAL';
-    if (v <= 70) return 'LEMBAB';
-    return 'TIDAK NYAMAN';
+    if (v < 40) return 'KURANG LEMBAB';
+    if (v <= 60) return 'BAIK';
+    return 'LEMBAB';
   }
+
   static Color getHumidityColor(double? v) {
     if (v == null) return AppColors.aqiNoData;
     if (v < 0) return AppColors.aqiError;
-    if (v < 40) return AppColors.aqiUnhealthySensitive;
+    if (v < 40) return AppColors.aqiUnhealthy;
     if (v <= 60) return AppColors.aqiGood;
-    if (v <= 70) return AppColors.aqiModerate;
     return AppColors.aqiUnhealthy;
   }
 
@@ -2396,17 +2408,21 @@ class Helpers {
     // 8. Suhu
     final temp = data.temperature;
     if (temp != null && temp >= 0) {
-      if (temp < 24) {
+      if (temp < 20.5) {
         recommendations.add(
-            'Suhu: Nyalakan pemanas ruangan bila tersedia. Pakai pakaian hangat.');
-      } else if (temp <= 27) {
-        recommendations.add('Suhu: Kondisi optimal untuk belajar. Tidak perlu tindakan.');
-      } else if (temp <= 30) {
+            'Suhu: Terlalu dingin. Naikkan suhu AC atau matikan sementara, dan gunakan pakaian hangat.');
+      } else if (temp < 22.8) {
         recommendations.add(
-            'Suhu: Nyalakan AC atau kipas. Pastikan sirkulasi udara baik.');
+            'Suhu: Sejuk nyaman. Aktivitas belajar tetap aman, sesuaikan suhu AC bila terasa terlalu sejuk.');
+      } else if (temp < 25.8) {
+        recommendations.add(
+            'Suhu: Nyaman optimal untuk belajar dan beraktivitas. Tidak perlu tindakan.');
+      } else if (temp <= 27.1) {
+        recommendations.add(
+            'Suhu: Hangat nyaman. Pastikan sirkulasi udara baik atau nyalakan AC/kipas secukupnya.');
       } else {
         recommendations.add(
-            'Suhu: AC/kipas wajib. Buka ventilasi bila AC tidak tersedia. Sediakan air minum.');
+            'Suhu: Panas. Nyalakan AC/kipas, buka ventilasi bila AC tidak tersedia, dan sediakan air minum.');
       }
     }
 
@@ -2415,15 +2431,13 @@ class Helpers {
     if (humidity != null && humidity >= 0) {
       if (humidity < 40) {
         recommendations.add(
-            'Kelembaban: Gunakan humidifier. Sediakan air minum.');
+            'Kelembaban: Udara terlalu kering (kurang lembab). Gunakan humidifier, hindari AC terlalu dingin, dan perbanyak minum air.');
       } else if (humidity <= 60) {
-        recommendations.add('Kelembaban: Kondisi optimal. Tidak perlu tindakan.');
-      } else if (humidity <= 70) {
         recommendations.add(
-            'Kelembaban: Nyalakan dehumidifier atau AC mode dry. Pastikan ventilasi baik.');
+            'Kelembaban: Kondisi baik dan optimal. Tidak perlu tindakan.');
       } else {
         recommendations.add(
-            'Kelembaban: Dehumidifier wajib. Tingkatkan ventilasi. Risiko jamur & tungau meningkat.');
+            'Kelembaban: Udara terlalu lembab. Nyalakan dehumidifier atau AC mode dry dan tingkatkan ventilasi untuk mencegah jamur.');
       }
     }
 
@@ -12428,12 +12442,16 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
               color: Colors.white.withOpacity(0.2),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Text(
-              status,
-              style: const TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
-                color: Colors.white,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                status,
+                style: const TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.white,
+                ),
+                maxLines: 1,
               ),
             ),
           ),
@@ -12663,20 +12681,20 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       // --- Suhu ---
       if (text.startsWith('Suhu:')) {
         final t = data.temperature;
-        if (t == null) return _RecSeverity.normal;
-        if (t < 24) return _RecSeverity.danger;
-        if (t <= 27) return _RecSeverity.normal;
-        if (t <= 30) return _RecSeverity.warning;
+        if (t == null || t < 0) return _RecSeverity.normal;
+        if (t < 20.5) return _RecSeverity.danger;
+        if (t < 22.8) return _RecSeverity.warning;
+        if (t < 25.8) return _RecSeverity.normal;
+        if (t <= 27.1) return _RecSeverity.warning;
         return _RecSeverity.danger;
       }
 
       // --- Kelembaban ---
       if (text.startsWith('Kelembaban:')) {
         final h = data.humidity;
-        if (h == null) return _RecSeverity.normal;
-        if (h < 40) return _RecSeverity.warning;
+        if (h == null || h < 0) return _RecSeverity.normal;
+        if (h < 40) return _RecSeverity.danger;
         if (h <= 60) return _RecSeverity.normal;
-        if (h <= 70) return _RecSeverity.warning;
         return _RecSeverity.danger;
       }
 
@@ -15614,15 +15632,17 @@ class RoomCard extends StatelessWidget {
                 color: Colors.white.withOpacity(0.2),
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: Text(
-                status.length > 10 ? '${status.substring(0, 10)}...' : status,
-                style: const TextStyle(
-                  fontSize: 9,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.white,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  status,
+                  style: const TextStyle(
+                    fontSize: 9,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white,
+                  ),
+                  maxLines: 1,
                 ),
-                overflow: TextOverflow.ellipsis,
-                maxLines: 1,
               ),
             ),
           ],
@@ -20074,16 +20094,18 @@ const evaluateParameter = (type, value) => {
     case 'no2':  { const i = calculateISPUFromNO2(value);  const c = catFor(i); return { status: c.category, color: c.color, ispu: i }; }
     case 'temperature':
       if (value == null) return { status: 'unknown', color: '#CCCCCC' };
-      if (value >= 24 && value <= 26) return { status: 'ideal', color: '#0066CC' };
-      if (value >= 20 && value <= 28) return { status: 'normal', color: '#00E400' };
-      if (value >= 18 && value <= 30) return { status: 'sedang', color: '#FFFF00' };
-      return { status: 'tidak_ideal', color: '#FF7E00' };
+      if (value < 0) return { status: 'error', color: '#9E9E9E' };
+      if (value < 20.5) return { status: 'dingin', color: '#2196F3' };
+      if (value < 22.8) return { status: 'sejuk_nyaman', color: '#FFC107' };
+      if (value < 25.8) return { status: 'nyaman_optimal', color: '#28A745' };
+      if (value <= 27.1) return { status: 'hangat_nyaman', color: '#FFC107' };
+      return { status: 'panas', color: '#DC3545' };
     case 'humidity':
       if (value == null) return { status: 'unknown', color: '#CCCCCC' };
-      if (value >= 40 && value <= 60) return { status: 'ideal', color: '#0066CC' };
-      if (value >= 30 && value <= 70) return { status: 'normal', color: '#00E400' };
-      if (value >= 20 && value <= 80) return { status: 'sedang', color: '#FFFF00' };
-      return { status: 'tidak_ideal', color: '#FF7E00' };
+      if (value < 0) return { status: 'error', color: '#9E9E9E' };
+      if (value < 40) return { status: 'kurang_lembab', color: '#DC3545' };
+      if (value <= 60) return { status: 'baik', color: '#28A745' };
+      return { status: 'lembab', color: '#DC3545' };
     default:
       return { status: 'unknown', color: '#CCCCCC' };
   }

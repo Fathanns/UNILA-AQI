@@ -172,16 +172,18 @@ const evaluateParameter = (type, value) => {
     case 'no2':  { const i = calculateISPUFromNO2(value);  const c = catFor(i); return { status: c.category, color: c.color, ispu: i }; }
     case 'temperature':
       if (value == null) return { status: 'unknown', color: '#CCCCCC' };
-      if (value >= 24 && value <= 26) return { status: 'ideal', color: '#0066CC' };
-      if (value >= 20 && value <= 28) return { status: 'normal', color: '#00E400' };
-      if (value >= 18 && value <= 30) return { status: 'sedang', color: '#FFFF00' };
-      return { status: 'tidak_ideal', color: '#FF7E00' };
+      if (value < 0) return { status: 'error', color: '#9E9E9E' };
+      if (value < 20.5) return { status: 'dingin', color: '#2196F3' };
+      if (value < 22.8) return { status: 'sejuk_nyaman', color: '#FFC107' };
+      if (value < 25.8) return { status: 'nyaman_optimal', color: '#28A745' };
+      if (value <= 27.1) return { status: 'hangat_nyaman', color: '#FFC107' };
+      return { status: 'panas', color: '#DC3545' };
     case 'humidity':
       if (value == null) return { status: 'unknown', color: '#CCCCCC' };
-      if (value >= 40 && value <= 60) return { status: 'ideal', color: '#0066CC' };
-      if (value >= 30 && value <= 70) return { status: 'normal', color: '#00E400' };
-      if (value >= 20 && value <= 80) return { status: 'sedang', color: '#FFFF00' };
-      return { status: 'tidak_ideal', color: '#FF7E00' };
+      if (value < 0) return { status: 'error', color: '#9E9E9E' };
+      if (value < 40) return { status: 'kurang_lembab', color: '#DC3545' };
+      if (value <= 60) return { status: 'baik', color: '#28A745' };
+      return { status: 'lembab', color: '#DC3545' };
     default:
       return { status: 'unknown', color: '#CCCCCC' };
   }

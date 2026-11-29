@@ -240,35 +240,37 @@ class Helpers {
   static String getTemperatureStatus(double? v) {
     if (v == null) return 'DATA TIDAK DITERIMA';
     if (v < 0) return 'ERROR';
-    if (v < 24) return 'DINGIN';
-    if (v <= 27) return 'IDEAL';
-    if (v <= 30) return 'HANGAT';
+    if (v < 20.5) return 'DINGIN';
+    if (v < 22.8) return 'SEJUK NYAMAN';
+    if (v < 25.8) return 'NYAMAN OPTIMAL';
+    if (v <= 27.1) return 'HANGAT NYAMAN';
     return 'PANAS';
   }
+
   static Color getTemperatureColor(double? v) {
     if (v == null) return AppColors.aqiNoData;
     if (v < 0) return AppColors.aqiError;
-    if (v < 24) return Colors.blue;
-    if (v <= 27) return AppColors.success;
-    if (v <= 30) return AppColors.warning;
-    return AppColors.error;
+    if (v < 20.5) return AppColors.aqiUnhealthy; 
+    if (v < 22.8) return AppColors.warning;
+    if (v < 25.8) return AppColors.aqiGood;
+    if (v <= 27.1) return AppColors.warning;
+    return AppColors.aqiUnhealthy;
   }
 
   // Humidity
   static String getHumidityStatus(double? v) {
     if (v == null) return 'DATA TIDAK DITERIMA';
     if (v < 0) return 'ERROR';
-    if (v < 40) return 'KERING';
-    if (v <= 60) return 'IDEAL';
-    if (v <= 70) return 'LEMBAB';
-    return 'TIDAK NYAMAN';
+    if (v < 40) return 'KURANG LEMBAB';
+    if (v <= 60) return 'BAIK';
+    return 'LEMBAB';
   }
+
   static Color getHumidityColor(double? v) {
     if (v == null) return AppColors.aqiNoData;
     if (v < 0) return AppColors.aqiError;
-    if (v < 40) return AppColors.aqiUnhealthySensitive;
+    if (v < 40) return AppColors.aqiUnhealthy;
     if (v <= 60) return AppColors.aqiGood;
-    if (v <= 70) return AppColors.aqiModerate;
     return AppColors.aqiUnhealthy;
   }
 
@@ -699,17 +701,21 @@ class Helpers {
     // 8. Suhu
     final temp = data.temperature;
     if (temp != null && temp >= 0) {
-      if (temp < 24) {
+      if (temp < 20.5) {
         recommendations.add(
-            'Suhu: Nyalakan pemanas ruangan bila tersedia. Pakai pakaian hangat.');
-      } else if (temp <= 27) {
-        recommendations.add('Suhu: Kondisi optimal untuk belajar. Tidak perlu tindakan.');
-      } else if (temp <= 30) {
+            'Suhu: Terlalu dingin. Naikkan suhu AC atau matikan sementara, dan gunakan pakaian hangat.');
+      } else if (temp < 22.8) {
         recommendations.add(
-            'Suhu: Nyalakan AC atau kipas. Pastikan sirkulasi udara baik.');
+            'Suhu: Sejuk nyaman. Aktivitas belajar tetap aman, sesuaikan suhu AC bila terasa terlalu sejuk.');
+      } else if (temp < 25.8) {
+        recommendations.add(
+            'Suhu: Nyaman optimal untuk belajar dan beraktivitas. Tidak perlu tindakan.');
+      } else if (temp <= 27.1) {
+        recommendations.add(
+            'Suhu: Hangat nyaman. Pastikan sirkulasi udara baik atau nyalakan AC/kipas secukupnya.');
       } else {
         recommendations.add(
-            'Suhu: AC/kipas wajib. Buka ventilasi bila AC tidak tersedia. Sediakan air minum.');
+            'Suhu: Panas. Nyalakan AC/kipas, buka ventilasi bila AC tidak tersedia, dan sediakan air minum.');
       }
     }
 
@@ -718,15 +724,13 @@ class Helpers {
     if (humidity != null && humidity >= 0) {
       if (humidity < 40) {
         recommendations.add(
-            'Kelembaban: Gunakan humidifier. Sediakan air minum.');
+            'Kelembaban: Udara terlalu kering (kurang lembab). Gunakan humidifier, hindari AC terlalu dingin, dan perbanyak minum air.');
       } else if (humidity <= 60) {
-        recommendations.add('Kelembaban: Kondisi optimal. Tidak perlu tindakan.');
-      } else if (humidity <= 70) {
         recommendations.add(
-            'Kelembaban: Nyalakan dehumidifier atau AC mode dry. Pastikan ventilasi baik.');
+            'Kelembaban: Kondisi baik dan optimal. Tidak perlu tindakan.');
       } else {
         recommendations.add(
-            'Kelembaban: Dehumidifier wajib. Tingkatkan ventilasi. Risiko jamur & tungau meningkat.');
+            'Kelembaban: Udara terlalu lembab. Nyalakan dehumidifier atau AC mode dry dan tingkatkan ventilasi untuk mencegah jamur.');
       }
     }
 
