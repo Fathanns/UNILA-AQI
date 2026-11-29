@@ -353,9 +353,16 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
   }
 
   Widget _buildParameterCard(
-      String label, String value, String status, Color color) {
+    String label,
+    String value,
+    String status,
+    Color color, {
+    bool isDominant = false,
+  }) {
+    final badgeIconColor =
+        color.computeLuminance() > 0.5 ? const Color(0xFFB45309) : color;
+
     return Container(
-      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: color,
         borderRadius: BorderRadius.circular(16),
@@ -367,47 +374,85 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
           ),
         ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Stack(
         children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              color: Colors.white.withOpacity(0.9),
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            value,
-            style: const TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w700,
-              color: Colors.white,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.2),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                status,
-                style: const TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.white,
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: Colors.white.withOpacity(0.9),
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-                maxLines: 1,
+                const SizedBox(height: 8),
+                Text(
+                  value,
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.2),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      status,
+                      style: const TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white,
+                      ),
+                      maxLines: 1,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (isDominant)
+            Positioned(
+              top: 8,
+              right: 8,
+              child: Tooltip(
+                message: 'Polutan dominan penentu ISPU',
+                child: Container(
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.18),
+                        blurRadius: 4,
+                        offset: const Offset(0, 1),
+                      ),
+                    ],
+                  ),
+                  child: Center(
+                    child: Icon(
+                      Icons.priority_high_rounded,
+                      size: 15,
+                      color: badgeIconColor,
+                    ),
+                  ),
+                ),
               ),
             ),
-          ),
         ],
       ),
     );
@@ -418,6 +463,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
   /// alignment tetap konsisten meski jumlahnya bukan kelipatan 3.
   Widget _buildParameterRows() {
     final data = _currentRoomData.currentData;
+    final dominantPollutant = Helpers.getDominantPollutant(data);
     final cells = <Widget>[];
 
     if (data.hasPM25) {
@@ -426,6 +472,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
         '${data.pm25!.toStringAsFixed(1)}\nμg/m³',
         Helpers.getPM25Status(data.pm25),
         Helpers.getPM25Color(data.pm25),
+        isDominant: dominantPollutant == 'pm25',
       ));
     }
     if (data.hasPM10) {
@@ -434,6 +481,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
         '${data.pm10!.toStringAsFixed(1)}\nμg/m³',
         Helpers.getPM10Status(data.pm10),
         Helpers.getPM10Color(data.pm10),
+        isDominant: dominantPollutant == 'pm10',
       ));
     }
     if (data.hasCO) {
@@ -442,6 +490,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
         '${data.co!.round()}\nµg/m³',
         Helpers.getCOStatus(data.co),
         Helpers.getCOColor(data.co),
+        isDominant: dominantPollutant == 'co',
       ));
     }
     if (data.hasSO2) {
@@ -450,6 +499,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
         '${data.so2!.toStringAsFixed(1)}\nµg/m³',
         Helpers.getSO2Status(data.so2),
         Helpers.getSO2Color(data.so2),
+        isDominant: dominantPollutant == 'so2',
       ));
     }
     if (data.hasO3) {
@@ -458,6 +508,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
         '${data.o3!.toStringAsFixed(1)}\nµg/m³',
         Helpers.getO3Status(data.o3),
         Helpers.getO3Color(data.o3),
+        isDominant: dominantPollutant == 'o3',
       ));
     }
     if (data.hasNO2) {
@@ -466,6 +517,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
         '${data.no2!.toStringAsFixed(1)}\nµg/m³',
         Helpers.getNO2Status(data.no2),
         Helpers.getNO2Color(data.no2),
+        isDominant: dominantPollutant == 'no2',
       ));
     }
     if (data.hasTemperature) {
@@ -569,12 +621,12 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
         return _RecSeverity.danger;
       }
 
-      // --- PM2.5 ---
+      // --- PM2.5 (Permen LHK P.14/2020) ---
       if (text.startsWith('PM2.5:')) {
         final v = data.pm25;
         if (v == null) return _RecSeverity.normal;
-        if (v <= 55) return _RecSeverity.normal;
-        if (v <= 150) return _RecSeverity.warning;
+        if (v <= 15.5) return _RecSeverity.normal;
+        if (v <= 55.4) return _RecSeverity.warning;
         return _RecSeverity.danger;
       }
 
@@ -596,12 +648,12 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
         return _RecSeverity.danger;
       }
 
-      // --- SO2 ---
+      // --- SO2 (Permen LHK P.14/2020) ---
       if (text.startsWith('SO2:')) {
         final v = data.so2;
         if (v == null) return _RecSeverity.normal;
-        if (v <= 80) return _RecSeverity.normal;
-        if (v <= 365) return _RecSeverity.warning;
+        if (v <= 52) return _RecSeverity.normal;
+        if (v <= 180) return _RecSeverity.warning;
         return _RecSeverity.danger;
       }
 

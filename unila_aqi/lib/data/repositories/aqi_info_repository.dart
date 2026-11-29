@@ -5,9 +5,9 @@ class AQIInfoRepository {
   Future<AQIInfo> getAQIInfo() async {
     return AQIInfo(
       title: 'Air Quality Index (AQI)',
-      description: 'AQI adalah indeks yang digunakan untuk melaporkan kualitas udara harian. '
-          'AQI memberitahu Anda seberapa bersih atau tercemar udara Anda, dan apa efek kesehatan '
-          'yang mungkin menjadi perhatian Anda.',
+      description: 'AQI/ISPU adalah indeks yang digunakan untuk melaporkan kualitas udara. '
+          'Indeks ini memberi tahu seberapa bersih atau tercemar udara pada suatu ruangan, '
+          'serta dampak kesehatan dan tindakan yang disarankan.',
       icon: '🌤️',
       parameters: _getParameters(),
       categories: _getCategories(),
@@ -20,12 +20,12 @@ class AQIInfoRepository {
       AQIParameter(
         name: 'PM2.5',
         abbreviation: 'PM2.5',
-        description: 'Partikel halus dengan diameter 2.5 mikrometer atau lebih kecil. '
+        description: 'Partikel halus dengan diameter 2,5 mikrometer atau lebih kecil. '
             'Sangat kecil dan dapat menembus jauh ke dalam paru-paru dan sistem peredaran darah.',
         unit: 'μg/m³',
         impact: 'Gangguan pernafasan, penyakit jantung, kanker paru-paru',
         source: 'Asap kendaraan, industri, kebakaran hutan, pembakaran sampah',
-        safeRange: '0 - 55 μg/m³ (ISPU ≤ 50)',
+        safeRange: '0 – 15,5 μg/m³ (ISPU ≤ 50)',
         icon: '🏗️',
       ),
       AQIParameter(
@@ -36,7 +36,7 @@ class AQIInfoRepository {
         unit: 'μg/m³',
         impact: 'Iritasi mata, hidung, tenggorokan, dan paru-paru',
         source: 'Debu jalanan, konstruksi, industri, serbuk sari',
-        safeRange: '0 - 50 μg/m³ (ISPU ≤ 50)',
+        safeRange: '0 – 50 μg/m³ (ISPU ≤ 50)',
         icon: '🏗️',
       ),
       AQIParameter(
@@ -47,8 +47,38 @@ class AQIInfoRepository {
         unit: 'µg/m³',
         impact: 'Sakit kepala, pusing, mual, gangguan kardiovaskular, penurunan kesadaran pada kadar tinggi.',
         source: 'Asap kendaraan, kompor gas, pemanas, mesin pembakaran.',
-        safeRange: '0 - 4000 µg/m³ (ISPU ≤ 50)',
+        safeRange: '0 – 4.000 µg/m³ (ISPU ≤ 50)',
         icon: '☁️',
+      ),
+      AQIParameter(
+        name: 'Sulfur Dioksida',
+        abbreviation: 'SO2',
+        description: 'Gas tidak berwarna dengan bau menyengat yang dihasilkan dari pembakaran bahan bakar mengandung sulfur.',
+        unit: 'µg/m³',
+        impact: 'Iritasi saluran pernapasan, memperburuk asma dan bronkitis, iritasi mata dan tenggorokan.',
+        source: 'Pembakaran bahan bakar fosil, asap kendaraan, kompor gas, ventilasi dari luar.',
+        safeRange: '0 – 52 µg/m³ (ISPU ≤ 50)',
+        icon: '🏭',
+      ),
+      AQIParameter(
+        name: 'Ozon',
+        abbreviation: 'O3',
+        description: 'Gas yang terbentuk dari reaksi fotokimia atau berasal dari peralatan elektronik tertentu di dalam ruangan.',
+        unit: 'µg/m³',
+        impact: 'Iritasi saluran pernapasan, penurunan fungsi paru-paru, memperburuk asma.',
+        source: 'Reaksi fotokimia di luar ruangan, printer, mesin fotokopi, air purifier tipe ozon.',
+        safeRange: '0 – 120 µg/m³ (ISPU ≤ 50)',
+        icon: '⚡',
+      ),
+      AQIParameter(
+        name: 'Nitrogen Dioksida',
+        abbreviation: 'NO2',
+        description: 'Gas cokelat kemerahan berbau menyengat yang dihasilkan dari proses pembakaran pada suhu tinggi.',
+        unit: 'µg/m³',
+        impact: 'Iritasi saluran pernapasan, memperburuk asma dan infeksi pernapasan.',
+        source: 'Kompor gas, pemanas berbahan bakar, asap rokok, asap kendaraan masuk lewat ventilasi.',
+        safeRange: '0 – 80 µg/m³ (ISPU ≤ 50)',
+        icon: '🚗',
       ),
       AQIParameter(
         name: 'Suhu',
@@ -56,9 +86,9 @@ class AQIInfoRepository {
         description: 'Ukuran panas atau dinginnya udara dalam ruangan. '
             'Suhu yang tepat meningkatkan kenyamanan dan produktivitas.',
         unit: '°C',
-        impact: 'Ketidaknyamanan, dehidrasi, penurunan konsentrasi',
-        source: 'Cuaca eksternal, peralatan elektronik, manusia',
-        safeRange: '22 - 26 °C',
+        impact: 'Ketidaknyamanan termal, dehidrasi, penurunan konsentrasi',
+        source: 'Cuaca eksternal, peralatan elektronik, jumlah penghuni, AC/kipas',
+        safeRange: '22,8 – 25,7 °C (Nyaman Optimal)',
         icon: '🌡️',
       ),
       AQIParameter(
@@ -67,16 +97,16 @@ class AQIInfoRepository {
         description: 'Jumlah uap air di udara. '
             'Kelembaban yang tepat penting untuk kesehatan pernafasan dan kenyamanan.',
         unit: '%',
-        impact: 'Pertumbuhan jamur, alergi, ketidaknyamanan pernafasan',
-        source: 'Aktivitas manusia, cuaca, ventilasi',
-        safeRange: '40 - 60 %',
+        impact: 'Pertumbuhan jamur, alergi, kekeringan kulit dan saluran pernafasan',
+        source: 'Aktivitas manusia, cuaca, AC, ventilasi',
+        safeRange: '40 – 60 % (Baik)',
         icon: '💧',
       ),
     ];
   }
 
   // ============================================================
-  // Kategori AQI — PP 22/2021
+  // Kategori AQI/ISPU — Permen LHK No. P.14/MENLHK/SETJEN/KUM.1/7/2020
   // Warna diambil dari AppColors (single source of truth).
   // Range diselaraskan dengan backend aqiCalculator.js.
   // ============================================================
@@ -84,48 +114,48 @@ class AQIInfoRepository {
     return [
       AQICategory(
         name: 'Baik',
-        description: 'Kualitas udara sangat baik, tidak ada risiko kesehatan',
+        description: 'Kualitas udara sangat baik, tidak menimbulkan risiko kesehatan',
         color: AppColors.aqiGood,
         min: 0,
         max: 50,
-        healthEffect: 'Kualitas udara dianggap memuaskan, dan polusi udara menimbulkan sedikit atau tidak ada risiko',
-        recommendation: 'Sangat baik untuk beraktivitas di luar ruangan',
+        healthEffect: 'Tingkat kualitas udara yang sangat baik, tidak memberikan efek negatif terhadap manusia, hewan, dan tumbuhan.',
+        recommendation: 'Aman untuk perkuliahan normal dengan durasi berapa pun. Tidak perlu tindakan khusus.',
       ),
       AQICategory(
         name: 'Sedang',
-        description: 'Kualitas udara dapat diterima, risiko kecil untuk sebagian orang sensitif',
+        description: 'Kualitas udara masih dapat diterima pada kesehatan manusia, hewan, dan tumbuhan',
         color: AppColors.aqiModerate,
         min: 51,
         max: 100,
-        healthEffect: 'Orang dengan kondisi pernafasan mungkin merasakan efek ringan',
-        recommendation: 'Batasi aktivitas fisik berat di luar ruangan',
+        healthEffect: 'Tingkat kualitas udara masih dapat diterima; kelompok sensitif mungkin merasakan efek ringan.',
+        recommendation: 'Perkuliahan tatap muka tetap aman. Pastikan ruangan bebas debu berlebih. Kelompok sensitif sebaiknya tidak duduk dekat jendela/sumber polusi.',
       ),
       AQICategory(
         name: 'Tidak Sehat',
-        description: 'Setiap orang mungkin mulai mengalami efek kesehatan',
+        description: 'Tingkat kualitas udara bersifat merugikan pada manusia, hewan, dan tumbuhan',
         color: AppColors.aqiUnhealthySensitive,
         min: 101,
         max: 200,
-        healthEffect: 'Anggota kelompok sensitif mungkin mengalami efek kesehatan yang lebih serius',
-        recommendation: 'Hindari aktivitas di luar ruangan yang terlalu lama',
+        healthEffect: 'Setiap orang mulai berisiko mengalami gangguan kesehatan; kelompok sensitif dapat mengalami efek lebih serius.',
+        recommendation: 'Kurangi aktivitas fisik berat di ruangan. Nyalakan air purifier bila tersedia. Pertimbangkan memindahkan kelas ke ruangan dengan ventilasi lebih baik.',
       ),
       AQICategory(
         name: 'Sangat Tidak Sehat',
-        description: 'Peringatan kesehatan darurat, seluruh populasi terpengaruh',
+        description: 'Tingkat kualitas udara dapat meningkatkan risiko kesehatan pada sejumlah segmen populasi yang terpapar',
         color: AppColors.aqiUnhealthy,
         min: 201,
         max: 300,
-        healthEffect: 'Setiap orang mungkin mengalami efek kesehatan yang lebih serius',
-        recommendation: 'Hindari semua aktivitas di luar ruangan',
+        healthEffect: 'Peringatan kesehatan serius; seluruh penghuni ruangan berisiko mengalami gangguan pernapasan.',
+        recommendation: 'Wajib memakai masker di dalam ruangan. Nyalakan air purifier kecepatan maksimum. Batasi durasi tatap muka.',
       ),
       AQICategory(
         name: 'Berbahaya',
-        description: 'Kondisi darurat kesehatan, seluruh populasi akan terpengaruh',
+        description: 'Tingkat kualitas udara yang dapat merugikan kesehatan serius dan perlu penanganan cepat',
         color: AppColors.aqiHazardous,
         min: 301,
         max: 500,
-        healthEffect: 'Peringatan kesehatan darurat, efek kesehatan pada seluruh populasi',
-        recommendation: 'Tetap di dalam ruangan dengan ventilasi yang baik',
+        healthEffect: 'Kondisi darurat kesehatan; dampak serius pada seluruh populasi.',
+        recommendation: 'Tidak ada aktivitas akademik tatap muka. Alihkan seluruhnya ke daring.',
       ),
     ];
   }
@@ -135,8 +165,8 @@ class AQIInfoRepository {
       UnitInfo(
         symbol: 'μg/m³',
         name: 'Mikrogram per Meter Kubik',
-        description: 'Mengukur konsentrasi partikel dalam udara. '
-            '1 μg/m³ = 0.000001 gram partikel dalam 1 meter kubik udara.',
+        description: 'Mengukur konsentrasi partikel atau gas dalam udara. '
+            '1 μg/m³ = 0,000001 gram zat pencemar dalam 1 meter kubik udara.',
         example: 'PM2.5: 15 μg/m³ berarti ada 15 mikrogram partikel halus dalam 1 m³ udara',
       ),
       UnitInfo(
@@ -144,21 +174,21 @@ class AQIInfoRepository {
         name: 'Derajat Celsius',
         description: 'Skala suhu yang digunakan secara internasional. '
             '0°C adalah titik beku air, 100°C adalah titik didih air.',
-        example: 'Suhu ruangan ideal: 24°C',
+        example: 'Suhu ruangan nyaman optimal: 22,8 – 25,7 °C',
       ),
       UnitInfo(
         symbol: '%',
         name: 'Persen',
         description: 'Mengukur kelembaban relatif udara. '
             '100% berarti udara jenuh dengan uap air.',
-        example: 'Kelembaban ideal: 50%',
+        example: 'Kelembaban ruangan baik: 40 – 60 %',
       ),
       UnitInfo(
-        symbol: 'AQI',
-        name: 'Air Quality Index',
-        description: 'Indeks kualitas udara tanpa satuan. '
+        symbol: 'AQI/ISPU',
+        name: 'Air Quality Index / Indeks Standar Pencemar Udara',
+        description: 'Indeks kualitas udara tanpa satuan berdasarkan Permen LHK No. P.14/MENLHK/SETJEN/KUM.1/7/2020. '
             'Menggambarkan kondisi kualitas udara secara keseluruhan.',
-        example: 'AQI 75 = Kualitas udara sedang',
+        example: 'ISPU 69 = Kualitas udara Sedang',
       ),
     ];
   }

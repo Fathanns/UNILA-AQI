@@ -282,16 +282,16 @@ function generateSensorReading() {
 
   if (isAnomaly) {
     if (a.type === 'berbahaya') {
-      pm25 = randFloat(351, 400, 2);
+      pm25 = randFloat(250.5, 400, 2);
       pm10 = randFloat(421, 470, 2);
     } else if (a.type === 'sangat_tidak_sehat') {
-      pm25 = randFloat(251, 350, 2);
+      pm25 = randFloat(150.5, 250.4, 2);
       pm10 = randFloat(351, 420, 2);
     } else if (a.type === 'tidak_sehat') {
-      pm25 = randFloat(151, 250, 2);
+      pm25 = randFloat(55.5, 150.4, 2);
       pm10 = randFloat(151, 350, 2);
     } else if (a.type === 'sedang') {
-      pm25 = randFloat(56, 150, 2);
+      pm25 = randFloat(15.6, 55.4, 2);
       pm10 = randFloat(51, 150, 2);
     }
     temperature = generateTemperature(a.tempLock);

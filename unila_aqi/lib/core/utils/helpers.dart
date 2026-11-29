@@ -78,7 +78,7 @@ class Helpers {
   }
 
   // ============================================================
-  // AQI HELPERS — PP 22/2021
+  // AQI HELPERS — Permen LHK No. P.14/MENLHK/SETJEN/KUM.1/7/2020
   // ============================================================
    static Color getAQIColor(int? aqi) {
     if (aqi == null) return AppColors.aqiNoData;
@@ -109,21 +109,145 @@ class Helpers {
     return AppConstants.healthRecommendations['dangerous']!;
   }
 
-  // PM2.5
+
+  // ============================================================
+  // ISPU SUB-INDEX & POLUTAN DOMINAN (Permen LHK P.14/2020)
+  // ============================================================
+  static const List<List<double>> _pm25Breakpoints = [
+    [0, 50, 0, 15.5],
+    [50, 100, 15.5, 55.4],
+    [100, 200, 55.4, 150.4],
+    [200, 300, 150.4, 250.4],
+    [300, 500, 250.4, 500],
+  ];
+  static const List<List<double>> _pm10Breakpoints = [
+    [0, 50, 0, 50],
+    [50, 100, 50, 150],
+    [100, 200, 150, 350],
+    [200, 300, 350, 420],
+    [300, 500, 420, 500],
+  ];
+  static const List<List<double>> _coBreakpoints = [
+    [0, 50, 0, 4000],
+    [50, 100, 4000, 8000],
+    [100, 200, 8000, 15000],
+    [200, 300, 15000, 30000],
+    [300, 500, 30000, 45000],
+  ];
+  static const List<List<double>> _so2Breakpoints = [
+    [0, 50, 0, 52],
+    [50, 100, 52, 180],
+    [100, 200, 180, 400],
+    [200, 300, 400, 800],
+    [300, 500, 800, 1200],
+  ];
+  static const List<List<double>> _o3Breakpoints = [
+    [0, 50, 0, 120],
+    [50, 100, 120, 235],
+    [100, 200, 235, 400],
+    [200, 300, 400, 800],
+    [300, 500, 800, 1000],
+  ];
+  static const List<List<double>> _no2Breakpoints = [
+    [0, 50, 0, 80],
+    [50, 100, 80, 200],
+    [100, 200, 200, 1130],
+    [200, 300, 1130, 2260],
+    [300, 500, 2260, 3000],
+  ];
+
+  static int? _calculateISPUFromConcentration(
+    double? concentration,
+    List<List<double>> breakpoints,
+  ) {
+    if (concentration == null ||
+        concentration.isNaN ||
+        concentration.isInfinite ||
+        concentration < 0) {
+      return null;
+    }
+
+    for (final bp in breakpoints) {
+      final ispuLow = bp[0];
+      final ispuHigh = bp[1];
+      final concLow = bp[2];
+      final concHigh = bp[3];
+
+      if (concentration <= concHigh) {
+        final concRange = concHigh - concLow;
+        if (concRange == 0) return ispuHigh.round();
+        final ispu =
+            ((ispuHigh - ispuLow) / concRange) * (concentration - concLow) +
+                ispuLow;
+        return ispu.clamp(0.0, 500.0).round();
+      }
+    }
+    return 500;
+  }
+
+  static int? calculateISPUFromPM25(double? v) =>
+      _calculateISPUFromConcentration(v, _pm25Breakpoints);
+  static int? calculateISPUFromPM10(double? v) =>
+      _calculateISPUFromConcentration(v, _pm10Breakpoints);
+  static int? calculateISPUFromCO(double? v) =>
+      _calculateISPUFromConcentration(v, _coBreakpoints);
+  static int? calculateISPUFromSO2(double? v) =>
+      _calculateISPUFromConcentration(v, _so2Breakpoints);
+  static int? calculateISPUFromO3(double? v) =>
+      _calculateISPUFromConcentration(v, _o3Breakpoints);
+  static int? calculateISPUFromNO2(double? v) =>
+      _calculateISPUFromConcentration(v, _no2Breakpoints);
+
+  /// Menentukan polutan dominan penentu ISPU dari 6 parameter polutan yang tersedia.
+  /// Selaras dengan `aqiCalculator.js` (tie-breaker: CO -> SO2 -> O3 -> NO2 -> PM2.5 -> PM10).
+  /// Mengembalikan salah satu: `'pm25'`, `'pm10'`, `'co'`, `'so2'`, `'o3'`, `'no2'`, atau `null`.
+  static String? getDominantPollutant(RoomData data) {
+    final candidates = <MapEntry<String, int>>[];
+
+    final ispuCO = calculateISPUFromCO(data.co);
+    if (ispuCO != null) candidates.add(MapEntry('co', ispuCO));
+
+    final ispuSO2 = calculateISPUFromSO2(data.so2);
+    if (ispuSO2 != null) candidates.add(MapEntry('so2', ispuSO2));
+
+    final ispuO3 = calculateISPUFromO3(data.o3);
+    if (ispuO3 != null) candidates.add(MapEntry('o3', ispuO3));
+
+    final ispuNO2 = calculateISPUFromNO2(data.no2);
+    if (ispuNO2 != null) candidates.add(MapEntry('no2', ispuNO2));
+
+    final ispuPM25 = calculateISPUFromPM25(data.pm25);
+    if (ispuPM25 != null) candidates.add(MapEntry('pm25', ispuPM25));
+
+    final ispuPM10 = calculateISPUFromPM10(data.pm10);
+    if (ispuPM10 != null) candidates.add(MapEntry('pm10', ispuPM10));
+
+    if (candidates.isEmpty) return null;
+
+    var dominant = candidates.first;
+    for (final entry in candidates.skip(1)) {
+      if (entry.value > dominant.value) {
+        dominant = entry;
+      }
+    }
+    return dominant.key;
+  }
+
+  // PM2.5 (Permen LHK P.14/2020)
   static String getPM25Status(double? v) {
     if (v == null) return 'DATA TIDAK DITERIMA';
-    if (v <= 55) return 'BAIK';
-    if (v <= 150) return 'SEDANG';
-    if (v <= 250) return 'TIDAK SEHAT';
-    if (v <= 350) return 'SANGAT TIDAK SEHAT';
+    if (v <= 15.5) return 'BAIK';
+    if (v <= 55.4) return 'SEDANG';
+    if (v <= 150.4) return 'TIDAK SEHAT';
+    if (v <= 250.4) return 'SANGAT TIDAK SEHAT';
     return 'BERBAHAYA';
   }
   static Color getPM25Color(double? v) {
     if (v == null) return AppColors.aqiNoData;
-    if (v <= 55) return AppColors.aqiGood;
-    if (v <= 150) return AppColors.aqiModerate;
-    if (v <= 250) return AppColors.aqiUnhealthySensitive;
-    if (v <= 350) return AppColors.aqiUnhealthy;
+    if (v <= 15.5) return AppColors.aqiGood;
+    if (v <= 55.4) return AppColors.aqiModerate;
+    if (v <= 150.4) return AppColors.aqiUnhealthySensitive;
+    if (v <= 250.4) return AppColors.aqiUnhealthy;
     return AppColors.aqiHazardous;
   }
 
@@ -163,21 +287,21 @@ class Helpers {
     return AppColors.aqiHazardous;
   }
 
-  // SO2
+  // SO2 (Permen LHK P.14/2020)
   static String getSO2Status(double? v) {
     if (v == null) return 'DATA TIDAK DITERIMA';
-    if (v <= 80) return 'BAIK';
-    if (v <= 365) return 'SEDANG';
-    if (v <= 800) return 'TIDAK SEHAT';
-    if (v <= 1600) return 'SANGAT TIDAK SEHAT';
+    if (v <= 52) return 'BAIK';
+    if (v <= 180) return 'SEDANG';
+    if (v <= 400) return 'TIDAK SEHAT';
+    if (v <= 800) return 'SANGAT TIDAK SEHAT';
     return 'BERBAHAYA';
   }
   static Color getSO2Color(double? v) {
     if (v == null) return AppColors.aqiNoData;
-    if (v <= 80) return AppColors.aqiGood;
-    if (v <= 365) return AppColors.aqiModerate;
-    if (v <= 800) return AppColors.aqiUnhealthySensitive;
-    if (v <= 1600) return AppColors.aqiUnhealthy;
+    if (v <= 52) return AppColors.aqiGood;
+    if (v <= 180) return AppColors.aqiModerate;
+    if (v <= 400) return AppColors.aqiUnhealthySensitive;
+    if (v <= 800) return AppColors.aqiUnhealthy;
     return AppColors.aqiHazardous;
   }
 
@@ -545,18 +669,18 @@ class Helpers {
           'AQI: Tidak ada aktivitas akademik tatap muka. Alihkan seluruhnya ke daring.');
     }
 
-    // 2. PM2.5
+    // 2. PM2.5 (Permen LHK P.14/2020)
     final pm25 = data.pm25;
     if (pm25 != null) {
-      if (pm25 <= 55) {
+      if (pm25 <= 15.5) {
         recommendations.add('PM2.5: Aman untuk perkuliahan. Jaga kebersihan lantai dan meja.');
-      } else if (pm25 <= 150) {
+      } else if (pm25 <= 55.4) {
         recommendations.add(
             'PM2.5: Nyalakan air purifier bila ada. Hindari aktivitas berdebu.');
-      } else if (pm25 <= 250) {
+      } else if (pm25 <= 150.4) {
         recommendations.add(
             'PM2.5: Wajib nyalakan air purifier. Masker disarankan. Tutup jendela.');
-      } else if (pm25 <= 350) {
+      } else if (pm25 <= 250.4) {
         recommendations.add(
             'PM2.5: Masker wajib (surgical/N95). Air purifier kecepatan maksimum.');
       } else {
@@ -605,18 +729,18 @@ class Helpers {
       }
     }
 
-    // 5. SO2
+    // 5. SO2 (Permen LHK P.14/2020)
     final so2 = data.so2;
     if (so2 != null) {
-      if (so2 <= 80) {
+      if (so2 <= 52) {
         recommendations.add('SO2: Aman untuk perkuliahan normal.');
-      } else if (so2 <= 365) {
+      } else if (so2 <= 180) {
         recommendations.add(
             'SO2: Pastikan ventilasi ruangan baik. Hindari sumber pembakaran di sekitar ruangan.');
-      } else if (so2 <= 800) {
+      } else if (so2 <= 400) {
         recommendations.add(
             'SO2: Nyalakan ventilasi/exhaust. Masker disarankan. Kurangi aktivitas fisik berat.');
-      } else if (so2 <= 1600) {
+      } else if (so2 <= 800) {
         recommendations.add(
             'SO2: Masker wajib. Ventilasi maksimum. Pertimbangkan relokasi kelas atau daring.');
       } else {

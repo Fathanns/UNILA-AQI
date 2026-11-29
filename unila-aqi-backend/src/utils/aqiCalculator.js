@@ -1,50 +1,51 @@
 /**
- * ISPU Calculator — PP No. 22 Tahun 2021
+ * ISPU Calculator — Permen LHK No. P.14/MENLHK/SETJEN/KUM.1/7/2020
+ * Breakpoint kontinu (tanpa celah desimal antar segmen).
  * AQI = MAX dari semua parameter yang TERSEDIA (non-null).
  * Jika semua null → aqi = null, category = 'no_data'.
  */
 
 const PM25_BREAKPOINTS = [
-  { ispuLow: 0,   ispuHigh: 50,  concLow: 0,   concHigh: 55  },
-  { ispuLow: 51,  ispuHigh: 100, concLow: 56,  concHigh: 150 },
-  { ispuLow: 101, ispuHigh: 200, concLow: 151, concHigh: 250 },
-  { ispuLow: 201, ispuHigh: 300, concLow: 251, concHigh: 350 },
-  { ispuLow: 301, ispuHigh: 500, concLow: 351, concHigh: 500 },
+  { ispuLow: 0,   ispuHigh: 50,  concLow: 0,     concHigh: 15.5  },
+  { ispuLow: 50,  ispuHigh: 100, concLow: 15.5,  concHigh: 55.4  },
+  { ispuLow: 100, ispuHigh: 200, concLow: 55.4,  concHigh: 150.4 },
+  { ispuLow: 200, ispuHigh: 300, concLow: 150.4, concHigh: 250.4 },
+  { ispuLow: 300, ispuHigh: 500, concLow: 250.4, concHigh: 500   },
 ];
 const PM10_BREAKPOINTS = [
   { ispuLow: 0,   ispuHigh: 50,  concLow: 0,   concHigh: 50  },
-  { ispuLow: 51,  ispuHigh: 100, concLow: 51,  concHigh: 150 },
-  { ispuLow: 101, ispuHigh: 200, concLow: 151, concHigh: 350 },
-  { ispuLow: 201, ispuHigh: 300, concLow: 351, concHigh: 420 },
-  { ispuLow: 301, ispuHigh: 500, concLow: 421, concHigh: 500 },
+  { ispuLow: 50,  ispuHigh: 100, concLow: 50,  concHigh: 150 },
+  { ispuLow: 100, ispuHigh: 200, concLow: 150, concHigh: 350 },
+  { ispuLow: 200, ispuHigh: 300, concLow: 350, concHigh: 420 },
+  { ispuLow: 300, ispuHigh: 500, concLow: 420, concHigh: 500 },
 ];
 const CO_BREAKPOINTS = [
   { ispuLow: 0,   ispuHigh: 50,  concLow: 0,     concHigh: 4000  },
-  { ispuLow: 51,  ispuHigh: 100, concLow: 4001,  concHigh: 8000  },
-  { ispuLow: 101, ispuHigh: 200, concLow: 8001,  concHigh: 15000 },
-  { ispuLow: 201, ispuHigh: 300, concLow: 15001, concHigh: 30000 },
-  { ispuLow: 301, ispuHigh: 500, concLow: 30001, concHigh: 45000 },
+  { ispuLow: 50,  ispuHigh: 100, concLow: 4000,  concHigh: 8000  },
+  { ispuLow: 100, ispuHigh: 200, concLow: 8000,  concHigh: 15000 },
+  { ispuLow: 200, ispuHigh: 300, concLow: 15000, concHigh: 30000 },
+  { ispuLow: 300, ispuHigh: 500, concLow: 30000, concHigh: 45000 },
 ];
 const SO2_BREAKPOINTS = [
-  { ispuLow: 0,   ispuHigh: 50,  concLow: 0,    concHigh: 80   },
-  { ispuLow: 51,  ispuHigh: 100, concLow: 81,   concHigh: 365  },
-  { ispuLow: 101, ispuHigh: 200, concLow: 366,  concHigh: 800  },
-  { ispuLow: 201, ispuHigh: 300, concLow: 801,  concHigh: 1600 },
-  { ispuLow: 301, ispuHigh: 500, concLow: 1601, concHigh: 3000 },
+  { ispuLow: 0,   ispuHigh: 50,  concLow: 0,   concHigh: 52   },
+  { ispuLow: 50,  ispuHigh: 100, concLow: 52,  concHigh: 180  },
+  { ispuLow: 100, ispuHigh: 200, concLow: 180, concHigh: 400  },
+  { ispuLow: 200, ispuHigh: 300, concLow: 400, concHigh: 800  },
+  { ispuLow: 300, ispuHigh: 500, concLow: 800, concHigh: 1200 },
 ];
 const O3_BREAKPOINTS = [
   { ispuLow: 0,   ispuHigh: 50,  concLow: 0,   concHigh: 120  },
-  { ispuLow: 51,  ispuHigh: 100, concLow: 121, concHigh: 235  },
-  { ispuLow: 101, ispuHigh: 200, concLow: 236, concHigh: 400  },
-  { ispuLow: 201, ispuHigh: 300, concLow: 401, concHigh: 800  },
-  { ispuLow: 301, ispuHigh: 500, concLow: 801, concHigh: 1000 },
+  { ispuLow: 50,  ispuHigh: 100, concLow: 120, concHigh: 235  },
+  { ispuLow: 100, ispuHigh: 200, concLow: 235, concHigh: 400  },
+  { ispuLow: 200, ispuHigh: 300, concLow: 400, concHigh: 800  },
+  { ispuLow: 300, ispuHigh: 500, concLow: 800, concHigh: 1000 },
 ];
 const NO2_BREAKPOINTS = [
   { ispuLow: 0,   ispuHigh: 50,  concLow: 0,    concHigh: 80   },
-  { ispuLow: 51,  ispuHigh: 100, concLow: 81,   concHigh: 200  },
-  { ispuLow: 101, ispuHigh: 200, concLow: 201,  concHigh: 1130 },
-  { ispuLow: 201, ispuHigh: 300, concLow: 1131, concHigh: 2260 },
-  { ispuLow: 301, ispuHigh: 500, concLow: 2261, concHigh: 3000 },
+  { ispuLow: 50,  ispuHigh: 100, concLow: 80,   concHigh: 200  },
+  { ispuLow: 100, ispuHigh: 200, concLow: 200,  concHigh: 1130 },
+  { ispuLow: 200, ispuHigh: 300, concLow: 1130, concHigh: 2260 },
+  { ispuLow: 300, ispuHigh: 500, concLow: 2260, concHigh: 3000 },
 ];
 
 const isValidNumber = (v) =>

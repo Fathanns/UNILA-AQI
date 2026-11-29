@@ -18,6 +18,7 @@ class RoomCard extends StatelessWidget {
     final aqiColor = Helpers.getAQIColor(aqi);
     final aqiLabel = Helpers.getAQILabel(aqi);
     final hasAnyData = room.hasAnyData;
+    final dominantPollutant = Helpers.getDominantPollutant(room.currentData);
 
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 8, horizontal: 0),
@@ -141,6 +142,7 @@ class RoomCard extends StatelessWidget {
                       unit: 'µg/m³',
                       status: Helpers.getPM25Status(room.currentData.pm25),
                       color: Helpers.getPM25Color(room.currentData.pm25),
+                      isDominant: dominantPollutant == 'pm25',
                     ),
                   if (room.currentData.hasPM10)
                     _buildParameterCell(
@@ -149,6 +151,7 @@ class RoomCard extends StatelessWidget {
                       unit: 'µg/m³',
                       status: Helpers.getPM10Status(room.currentData.pm10),
                       color: Helpers.getPM10Color(room.currentData.pm10),
+                      isDominant: dominantPollutant == 'pm10',
                     ),
                   if (room.currentData.hasCO)
                     _buildParameterCell(
@@ -157,6 +160,7 @@ class RoomCard extends StatelessWidget {
                       unit: 'µg/m³',
                       status: Helpers.getCOStatus(room.currentData.co),
                       color: Helpers.getCOColor(room.currentData.co),
+                      isDominant: dominantPollutant == 'co',
                     ),
                   if (room.currentData.hasSO2)
                     _buildParameterCell(
@@ -165,6 +169,7 @@ class RoomCard extends StatelessWidget {
                       unit: 'µg/m³',
                       status: Helpers.getSO2Status(room.currentData.so2),
                       color: Helpers.getSO2Color(room.currentData.so2),
+                      isDominant: dominantPollutant == 'so2',
                     ),
                   if (room.currentData.hasO3)
                     _buildParameterCell(
@@ -173,6 +178,7 @@ class RoomCard extends StatelessWidget {
                       unit: 'µg/m³',
                       status: Helpers.getO3Status(room.currentData.o3),
                       color: Helpers.getO3Color(room.currentData.o3),
+                      isDominant: dominantPollutant == 'o3',
                     ),
                   if (room.currentData.hasNO2)
                     _buildParameterCell(
@@ -181,6 +187,7 @@ class RoomCard extends StatelessWidget {
                       unit: 'µg/m³',
                       status: Helpers.getNO2Status(room.currentData.no2),
                       color: Helpers.getNO2Color(room.currentData.no2),
+                      isDominant: dominantPollutant == 'no2',
                     ),
                   if (room.currentData.hasTemperature)
                     _buildParameterCell(
@@ -240,7 +247,11 @@ class RoomCard extends StatelessWidget {
     required String unit,
     required String status,
     required Color color,
+    bool isDominant = false,
   }) {
+    final badgeIconColor =
+        color.computeLuminance() > 0.5 ? const Color(0xFFB45309) : color;
+
     return Container(
       decoration: BoxDecoration(
         color: color,
@@ -249,65 +260,102 @@ class RoomCard extends StatelessWidget {
           BoxShadow(color: Colors.black12, blurRadius: 4, offset: Offset(0, 2)),
         ],
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(10),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
-                color: Colors.white.withOpacity(0.9),
+      child: Stack(
+        children: [
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.all(10),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white.withOpacity(0.9),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Text(
+                        value,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                      Text(
+                        unit,
+                        style: TextStyle(
+                          fontSize: 9,
+                          color: Colors.white.withOpacity(0.8),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.2),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        status,
+                        style: const TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
+                        ),
+                        maxLines: 1,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 4),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: [
-                Text(
-                  value,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
+          ),
+          if (isDominant)
+            Positioned(
+              top: 6,
+              right: 6,
+              child: Tooltip(
+                message: 'Polutan dominan penentu ISPU',
+                child: Container(
+                  width: 18,
+                  height: 18,
+                  decoration: BoxDecoration(
                     color: Colors.white,
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.18),
+                        blurRadius: 3,
+                        offset: const Offset(0, 1),
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(width: 2),
-                Text(
-                  unit,
-                  style: TextStyle(
-                    fontSize: 9,
-                    color: Colors.white.withOpacity(0.8),
+                  child: Center(
+                    child: Icon(
+                      Icons.priority_high_rounded,
+                      size: 13,
+                      color: badgeIconColor,
+                    ),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.2),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  status,
-                  style: const TextStyle(
-                    fontSize: 9,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.white,
-                  ),
-                  maxLines: 1,
                 ),
               ),
             ),
-          ],
-        ),
+        ],
       ),
     );
   }
