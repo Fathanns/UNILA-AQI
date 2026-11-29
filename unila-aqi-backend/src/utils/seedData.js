@@ -1,6 +1,7 @@
 const Building = require('../models/Building');
 const Room = require('../models/Room');
 const IoTDevice = require('../models/IoTDevice');
+const SensorData = require('../models/SensorData');
 
 const sampleBuildings = [
   {
@@ -50,12 +51,10 @@ const seedSampleData = async () => {
   try {
     console.log('🌱 Seeding sample data...');
 
-    // CREATE BUILDINGS tanpa menggunakan save() yang trigger hooks
     const buildings = {};
     
     for (const buildingData of sampleBuildings) {
       try {
-        // Cek apakah building sudah ada
         const existingBuilding = await Building.findOne({ code: buildingData.code });
         
         if (existingBuilding) {
@@ -64,7 +63,6 @@ const seedSampleData = async () => {
           continue;
         }
 
-        // Gunakan insertOne untuk bypass hooks
         const result = await Building.collection.insertOne({
           ...buildingData,
           roomCount: 0,
@@ -80,15 +78,11 @@ const seedSampleData = async () => {
       }
     }
 
-    // CREATE ROOMS dengan buildingName yang benar.
-    // Ruangan hasil seed belum punya device IoT, jadi semua nilai data
-    // dikosongkan (null) sampai admin memilih device pada ruangan tsb.
     let roomCount = 0;
     for (const roomData of sampleRooms) {
       try {
         const building = buildings[roomData.buildingCode];
         if (building) {
-          // Cek apakah room sudah ada
           const existingRoom = await Room.findOne({ 
             name: roomData.name, 
             building: building._id 
@@ -99,8 +93,7 @@ const seedSampleData = async () => {
             continue;
           }
 
-          // Gunakan insertOne untuk bypass hooks dengan buildingName yang benar
-          const result = await Room.collection.insertOne({
+          await Room.collection.insertOne({
             name: roomData.name,
             building: building._id,
             buildingName: building.name,
@@ -122,7 +115,6 @@ const seedSampleData = async () => {
             updatedAt: new Date()
           });
           
-          // Update building room count secara manual
           await Building.collection.updateOne(
             { _id: building._id },
             { $inc: { roomCount: 1 } }
@@ -147,17 +139,32 @@ const seedSampleData = async () => {
 
 const clearSampleData = async () => {
   try {
-    await Room.deleteMany({});
-    await Building.deleteMany({});
-    console.log('🗑️  Sample data cleared');
-    return { success: true, message: 'Data cleared' };
+    const [sensorRes, roomRes, buildingRes, deviceRes] = await Promise.all([
+      SensorData.deleteMany({}),
+      Room.deleteMany({}),
+      Building.deleteMany({}),
+      IoTDevice.deleteMany({}),
+    ]);
+
+    console.log(
+      `🗑️  All data cleared — SensorData: ${sensorRes.deletedCount}, Rooms: ${roomRes.deletedCount}, Buildings: ${buildingRes.deletedCount}, IoTDevices: ${deviceRes.deletedCount}`
+    );
+    return {
+      success: true,
+      message: 'All data cleared',
+      deleted: {
+        sensorData: sensorRes.deletedCount,
+        rooms: roomRes.deletedCount,
+        buildings: buildingRes.deletedCount,
+        iotDevices: deviceRes.deletedCount,
+      },
+    };
   } catch (error) {
     console.error('❌ Error clearing data:', error);
     return { success: false, message: error.message };
   }
 };
 
-// Fungsi untuk sync building names
 const syncBuildingNames = async () => {
   try {
     console.log('🔄 Syncing building names in rooms...');
@@ -181,9 +188,8 @@ const syncBuildingNames = async () => {
   }
 };
 
-// PERHATIAN: Ekspor dengan nama yang benar!
 module.exports = {
   seedSampleData,
   clearSampleData,
-  syncBuildingNames  // Tambahkan fungsi sync
+  syncBuildingNames
 };

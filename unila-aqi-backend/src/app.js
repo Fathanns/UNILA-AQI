@@ -4,7 +4,6 @@ const cors = require('cors');
 const http = require('http');
 const socketIo = require('socket.io');
 const iotService = require('./services/iotService');
-const { seedSampleData } = require('./utils/seedData');
 const seedRoutes = require('./routes/seedRoutes');
 const testRoutes = require('./routes/testRoutes');
 const buildingRoutes = require('./routes/buildingRoutes');
@@ -18,17 +17,11 @@ require('dotenv').config();
 const User = require('./models/User');
 const Building = require('./models/Building');
 const Room = require('./models/Room');
-const SensorData = require('./models/SensorData');
-const IoTDevice = require('./models/IoTDevice');
 const authRoutes = require('./routes/authRoutes');
-const { authMiddleware } = require('./middleware/authMiddleware');
 
 // ============================================================
 // 1) VALIDASI ENVIRONMENT VARIABLE (FAIL FAST)
 // ============================================================
-// Di Render / production, kita tidak mau server jalan tanpa
-// konfigurasi yang benar. Lebih baik crash di awal dengan pesan
-// jelas, daripada 500 error yang membingungkan nanti.
 if (!process.env.JWT_SECRET) {
   console.error('❌ FATAL: JWT_SECRET is not defined in environment variables');
   process.exit(1);
@@ -41,6 +34,7 @@ if (!process.env.MONGODB_URI) {
 
 const PORT = process.env.PORT || 5000;
 const HOST = '0.0.0.0'; // ✅ WAJIB untuk Render / Docker / VPS
+const DB_NAME = process.env.MONGODB_DB_NAME || 'data';
 
 // ============================================================
 // 2) SETUP EXPRESS + HTTP SERVER + SOCKET.IO
@@ -95,6 +89,7 @@ app.get('/', (req, res) => {
   res.json({
     message: 'UNILA AQI Backend API is running',
     database: mongoose.connection.readyState === 1 ? 'Connected' : 'Disconnected',
+    dbName: mongoose.connection.db?.databaseName || DB_NAME,
     timestamp: new Date(),
     socketIO: 'Active',
     env: process.env.NODE_ENV || 'development',
@@ -285,8 +280,6 @@ const seedInitialAdmin = async () => {
 // ============================================================
 // 8) ENDPOINT FORCE-REFRESH (publik + throttle ringan 2 detik)
 // ============================================================
-// Dipakai tombol refresh pada Dashboard & Kelola Ruangan (admin maupun pengunjung)
-// untuk menarik data terbaru langsung dari semua device tanpa menunggu push.
 let _lastForceRefreshAt = 0;
 const FORCE_REFRESH_COOLDOWN_MS = 2000;
 
@@ -347,15 +340,9 @@ app.use((err, req, res, next) => {
 // ============================================================
 // 10) MONGODB CONNECT + START SERVER
 // ============================================================
-// ✅ KUNCI PERUBAHAN:
-//   - Semua inisialisasi (syncIndexes, seed, start service)
-//     dijalankan SETELAH MongoDB tersambung.
-//   - server.listen dipanggil SETELAH semuanya siap.
-//   - Kalau koneksi DB gagal, proses keluar (exit 1) sehingga
-//     Render tahu deploy gagal dan tidak meneruskan trafik.
-
 mongoose
   .connect(process.env.MONGODB_URI, {
+    dbName: DB_NAME,
     serverSelectionTimeoutMS: 15000, // toleransi cold start Atlas
   })
   .then(async () => {
@@ -371,24 +358,15 @@ mongoose
       console.error('⚠️  Building index sync warning:', syncErr.message);
     }
 
-    // Seed admin & sync building names
+    // Seed admin awal (jika belum ada) & sync nama gedung pada ruangan
     await seedInitialAdmin();
     await syncBuildingNames();
 
-    // Seed sample buildings & rooms jika kosong
-    const buildingCount = await Building.countDocuments();
-    if (buildingCount === 0) {
-      console.log('🌱 Seeding sample data...');
-      await seedSampleData();
-    } else {
-      console.log(`📊 Database already has ${buildingCount} buildings, skipping sample seeding`);
-    }
-
-    // Start background services (watchdog device push)
+    // Start background services (push mode + auto health probe 5 detik)
     iotService.start(io);
 
     console.log('✅ All services started');
-    console.log('   - IoT Service: ACTIVE (device push mode, watchdog 15s)');
+    console.log('   - IoT Service: ACTIVE (device push mode, auto health probe 5s)');
 
     // ✅ START SERVER SETELAH SEMUA SIAP
     server.listen(PORT, HOST, () => {
@@ -414,14 +392,6 @@ mongoose
 // ============================================================
 // 11) GRACEFUL SHUTDOWN (penting untuk Render)
 // ============================================================
-// Render mengirim SIGTERM saat:
-//   - deploy versi baru (container lama dimatikan)
-//   - manual restart
-//   - scale down
-// Kita beri waktu 10 detik untuk menutup koneksi DB & socket,
-// lalu exit. Tanpa ini, Render akan force-kill setelah 30 detik
-// dan mungkin menyisakan koneksi "zombie" di MongoDB Atlas.
-
 let isShuttingDown = false;
 
 const shutdown = async (signal) => {
@@ -430,7 +400,6 @@ const shutdown = async (signal) => {
 
   console.log(`\n⚠️  Received ${signal}. Shutting down gracefully...`);
 
-  // 1) Stop background services
   try {
     iotService.stop();
     console.log('⏹️  Background services stopped');
@@ -438,19 +407,16 @@ const shutdown = async (signal) => {
     console.error('⚠️  Error stopping services:', e.message);
   }
 
-  // 2) Tutup Socket.IO
   try {
     io.close(() => console.log('🔌 Socket.IO closed'));
   } catch (e) {
     console.error('⚠️  Error closing Socket.IO:', e.message);
   }
 
-  // 3) Tutup HTTP server
   server.close(() => {
     console.log('🛑 HTTP server closed');
   });
 
-  // 4) Disconnect MongoDB
   try {
     await mongoose.disconnect();
     console.log('🔌 MongoDB disconnected');
@@ -458,7 +424,6 @@ const shutdown = async (signal) => {
     console.error('⚠️  Error disconnecting MongoDB:', e.message);
   }
 
-  // 5) Paksa exit setelah 10 detik jika masih menggantung
   setTimeout(() => {
     console.error('⏱️  Forcing exit after 10s');
     process.exit(1);
@@ -470,13 +435,11 @@ const shutdown = async (signal) => {
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));
 
-// Tangkap unhandled rejection agar tidak crash diam-diam
 process.on('unhandledRejection', (reason) => {
   console.error('❌ Unhandled Rejection:', reason);
 });
 
 process.on('uncaughtException', (err) => {
   console.error('❌ Uncaught Exception:', err);
-  // Jangan langsung exit — biarkan graceful shutdown jika ada
   shutdown('uncaughtException');
 });
