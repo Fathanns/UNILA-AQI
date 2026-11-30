@@ -511,9 +511,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _buildSortDropdown(RoomProvider roomProvider) {
+    const sortOptions = ['A-Z', 'Z-A', 'AQI Terbaik', 'AQI Terburuk'];
+    final selectedSort =
+        sortOptions.contains(roomProvider.sortBy) ? roomProvider.sortBy : 'A-Z';
+
     return DropdownButtonHideUnderline(
       child: DropdownButton<String>(
-        value: roomProvider.sortBy,
+        value: selectedSort,
         isExpanded: true,
         icon: const Icon(Icons.arrow_drop_down),
         onChanged: (value) {
@@ -523,12 +527,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
         },
         items: const [
           DropdownMenuItem(
-            value: 'Terbaru',
-            child: Text('Terbaru'),
-          ),
-          DropdownMenuItem(
             value: 'A-Z',
             child: Text('A-Z'),
+          ),
+          DropdownMenuItem(
+            value: 'Z-A',
+            child: Text('Z-A'),
           ),
           DropdownMenuItem(
             value: 'AQI Terbaik',

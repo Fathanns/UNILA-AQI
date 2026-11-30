@@ -4656,15 +4656,10 @@ class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
       }).toList();
     }
 
-    // ✅ URUTAN: waktu dibuat ASCENDING (terlama di atas).
-    // Jika createdAt sama (mis. di-seed dalam milidetik yang sama),
-    // fallback ke nama gedung (alfabetis), lalu _id sebagai tie-breaker
-    // terakhir agar urutan benar-benar deterministik.
+    // ✅ URUTAN: alfabetis A-Z berdasarkan nama gedung (case-insensitive),
+    // lalu _id sebagai tie-breaker agar urutan tetap deterministik.
     filtered = List<Building>.from(filtered)
       ..sort((a, b) {
-        final cmpTime = a.createdAt.compareTo(b.createdAt);
-        if (cmpTime != 0) return cmpTime;
-
         final cmpName =
             a.name.toLowerCase().compareTo(b.name.toLowerCase());
         if (cmpName != 0) return cmpName;
@@ -5637,6 +5632,13 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
             final description = device.description?.toLowerCase() ?? '';
             return name.contains(trimmed) || description.contains(trimmed);
           }).toList();
+
+    // ✅ URUTAN: alfabetis A-Z berdasarkan nama device IoT (case-insensitive).
+    filtered.sort((a, b) {
+      final cmpName = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      if (cmpName != 0) return cmpName;
+      return a.id.compareTo(b.id);
+    });
 
     if (mounted) {
       setState(() => _filteredDevices = filtered);
@@ -7709,7 +7711,7 @@ import '../../../data/models/building.dart';
 import '../../../core/utils/helpers.dart';
 import '../../../core/constants/colors.dart';
 import '../../../core/services/storage_service.dart';
-import '../../../core/services/socket_service.dart';
+import '../../../core/services/socket_service.dart';C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\dashboard\dashboard_screen.dart
 import '../../../core/services/api_service.dart';
 import '../../../data/repositories/iot_device_repository.dart';
 import '../../../data/models/iot_device.dart';
@@ -7758,7 +7760,8 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
       if (name.isNotEmpty) set.add(name);
     }
     if (set.length <= 1) return set.toList();
-    final rest = set.toList().sublist(1)..sort();
+    final rest = set.toList().sublist(1)
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
     return ['Semua Gedung', ...rest];
   }
 
@@ -8722,18 +8725,20 @@ class _AddEditRoomScreenState extends State<AddEditRoomScreen> {
 
       final buildingExists =
           widget.buildings.any((b) => b.id == room.buildingId);
-      _selectedBuildingId = buildingExists
-          ? room.buildingId
-          : (widget.buildings.isNotEmpty
-              ? widget.buildings.first.id
-              : null);
+      _selectedBuildingId = buildingExists ? room.buildingId : null;
 
       _selectedIotDeviceId = room.iotDeviceId;
-    } else if (widget.buildings.isNotEmpty) {
-      _selectedBuildingId = widget.buildings.first.id;
     }
 
     _loadIoTDevices();
+  }
+
+  /// Gedung yang terpilih tapi tidak ada di daftar akan dianggap null,
+  /// supaya Dropdown tidak crash saat gedung sudah dihapus / belum termuat.
+  String? get _safeSelectedBuildingId {
+    if (_selectedBuildingId == null) return null;
+    final exists = widget.buildings.any((b) => b.id == _selectedBuildingId);
+    return exists ? _selectedBuildingId : null;
   }
 
   /// Device yang terpilih tapi tidak ada di daftar akan dianggap null,
@@ -8747,6 +8752,11 @@ class _AddEditRoomScreenState extends State<AddEditRoomScreen> {
   Future<void> _loadIoTDevices() async {
     try {
       final devices = await _iotDeviceRepository.getDevices();
+      devices.sort((a, b) {
+        final cmpName = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        if (cmpName != 0) return cmpName;
+        return a.id.compareTo(b.id);
+      });
       if (!mounted) return;
       setState(() => _iotDevices = devices);
     } catch (e) {
@@ -8762,7 +8772,7 @@ class _AddEditRoomScreenState extends State<AddEditRoomScreen> {
 
   Future<void> _saveRoom() async {
     if (!_formKey.currentState!.validate()) return;
-    if (_selectedBuildingId == null) {
+    if (_safeSelectedBuildingId == null) {
       Helpers.showSnackBar(context, 'Pilih gedung terlebih dahulu',
           isError: true);
       return;
@@ -8785,7 +8795,7 @@ class _AddEditRoomScreenState extends State<AddEditRoomScreen> {
         await _roomRepository.updateRoom(
           id: widget.room!.id,
           name: _nameController.text.trim(),
-          buildingId: _selectedBuildingId!,
+          buildingId: _safeSelectedBuildingId!,
           iotDeviceId: _selectedIotDeviceId,
         );
 
@@ -8800,7 +8810,7 @@ class _AddEditRoomScreenState extends State<AddEditRoomScreen> {
       } else {
         await _roomRepository.createRoom(
           name: _nameController.text.trim(),
-          buildingId: _selectedBuildingId!,
+          buildingId: _safeSelectedBuildingId!,
           iotDeviceId: _selectedIotDeviceId,
         );
         if (!mounted) return;
@@ -8882,14 +8892,18 @@ class _AddEditRoomScreenState extends State<AddEditRoomScreen> {
                 ),
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<String>(
-                    value: _selectedBuildingId,
+                    value: _safeSelectedBuildingId,
                     isExpanded: true,
                     icon: const Icon(Icons.arrow_drop_down),
                     hint: const Text('Pilih Gedung'),
                     onChanged: (value) {
                       setState(() => _selectedBuildingId = value);
                     },
-                    items: widget.buildings.map((building) {
+                    items: (List<Building>.from(widget.buildings)
+                          ..sort((a, b) => a.name
+                              .toLowerCase()
+                              .compareTo(b.name.toLowerCase())))
+                        .map((building) {
                       return DropdownMenuItem(
                         value: building.id,
                         child: Text(building.displayName),
@@ -8898,6 +8912,22 @@ class _AddEditRoomScreenState extends State<AddEditRoomScreen> {
                   ),
                 ),
               ),
+              if (widget.buildings.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: Text(
+                    'Belum ada gedung terdaftar. Tambahkan gedung terlebih dahulu di menu Kelola Gedung.',
+                    style: TextStyle(fontSize: 12, color: Colors.red),
+                  ),
+                )
+              else if (_safeSelectedBuildingId == null)
+                const Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: Text(
+                    'Gedung wajib dipilih',
+                    style: TextStyle(fontSize: 12, color: Colors.red),
+                  ),
+                ),
               const SizedBox(height: 16),
               const Text('Pilih Device IoT*',
                   style: TextStyle(
@@ -10503,9 +10533,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _buildSortDropdown(RoomProvider roomProvider) {
+    const sortOptions = ['A-Z', 'Z-A', 'AQI Terbaik', 'AQI Terburuk'];
+    final selectedSort =
+        sortOptions.contains(roomProvider.sortBy) ? roomProvider.sortBy : 'A-Z';
+
     return DropdownButtonHideUnderline(
       child: DropdownButton<String>(
-        value: roomProvider.sortBy,
+        value: selectedSort,
         isExpanded: true,
         icon: const Icon(Icons.arrow_drop_down),
         onChanged: (value) {
@@ -10515,12 +10549,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
         },
         items: const [
           DropdownMenuItem(
-            value: 'Terbaru',
-            child: Text('Terbaru'),
-          ),
-          DropdownMenuItem(
             value: 'A-Z',
             child: Text('A-Z'),
+          ),
+          DropdownMenuItem(
+            value: 'Z-A',
+            child: Text('Z-A'),
           ),
           DropdownMenuItem(
             value: 'AQI Terbaik',
@@ -13713,7 +13747,7 @@ class RoomProvider with ChangeNotifier {
   List<Room> _rooms = [];
   List<Room> _filteredRooms = [];
   String _selectedBuilding = 'Semua Gedung';
-  String _sortBy = 'Terbaru';
+  String _sortBy = 'A-Z';
   String _searchQuery = '';
 
   bool _isLoading = false;
@@ -13742,13 +13776,15 @@ class RoomProvider with ChangeNotifier {
   DateTime get lastUpdate => _lastUpdate;
 
   List<String> get buildings {
-    final buildingSet = <String>{'Semua Gedung'};
+    final buildingSet = <String>{};
     for (final room in _rooms) {
       if (room.buildingName.isNotEmpty) {
         buildingSet.add(room.buildingName);
       }
     }
-    return buildingSet.toList();
+    final sortedBuildings = buildingSet.toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    return ['Semua Gedung', ...sortedBuildings];
   }
 
   // ============================================================
@@ -14036,11 +14072,33 @@ class RoomProvider with ChangeNotifier {
     }
 
     switch (_sortBy) {
-      case 'Terbaru':
-        result.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-        break;
       case 'A-Z':
-        result.sort((a, b) => a.name.compareTo(b.name));
+        result.sort((a, b) {
+          final cmpBuilding = a.buildingName
+              .toLowerCase()
+              .compareTo(b.buildingName.toLowerCase());
+          if (cmpBuilding != 0) return cmpBuilding;
+
+          final cmpRoom =
+              a.name.toLowerCase().compareTo(b.name.toLowerCase());
+          if (cmpRoom != 0) return cmpRoom;
+
+          return a.id.compareTo(b.id);
+        });
+        break;
+      case 'Z-A':
+        result.sort((a, b) {
+          final cmpBuilding = b.buildingName
+              .toLowerCase()
+              .compareTo(a.buildingName.toLowerCase());
+          if (cmpBuilding != 0) return cmpBuilding;
+
+          final cmpRoom =
+              b.name.toLowerCase().compareTo(a.name.toLowerCase());
+          if (cmpRoom != 0) return cmpRoom;
+
+          return b.id.compareTo(a.id);
+        });
         break;
       case 'AQI Terbaik':
         result.sort((a, b) {
@@ -14101,7 +14159,7 @@ class RoomProvider with ChangeNotifier {
 
   void clearFilters() {
     _selectedBuilding = 'Semua Gedung';
-    _sortBy = 'Terbaru';
+    _sortBy = 'A-Z';
     _searchQuery = '';
     _applyFilters();
     notifyListeners();

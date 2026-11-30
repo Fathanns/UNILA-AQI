@@ -236,6 +236,13 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
             return name.contains(trimmed) || description.contains(trimmed);
           }).toList();
 
+    // ✅ URUTAN: alfabetis A-Z berdasarkan nama device IoT (case-insensitive).
+    filtered.sort((a, b) {
+      final cmpName = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      if (cmpName != 0) return cmpName;
+      return a.id.compareTo(b.id);
+    });
+
     if (mounted) {
       setState(() => _filteredDevices = filtered);
     } else {

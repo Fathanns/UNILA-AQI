@@ -134,15 +134,10 @@ class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
       }).toList();
     }
 
-    // ✅ URUTAN: waktu dibuat ASCENDING (terlama di atas).
-    // Jika createdAt sama (mis. di-seed dalam milidetik yang sama),
-    // fallback ke nama gedung (alfabetis), lalu _id sebagai tie-breaker
-    // terakhir agar urutan benar-benar deterministik.
+    // ✅ URUTAN: alfabetis A-Z berdasarkan nama gedung (case-insensitive),
+    // lalu _id sebagai tie-breaker agar urutan tetap deterministik.
     filtered = List<Building>.from(filtered)
       ..sort((a, b) {
-        final cmpTime = a.createdAt.compareTo(b.createdAt);
-        if (cmpTime != 0) return cmpTime;
-
         final cmpName =
             a.name.toLowerCase().compareTo(b.name.toLowerCase());
         if (cmpName != 0) return cmpName;

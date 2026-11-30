@@ -57,7 +57,8 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
       if (name.isNotEmpty) set.add(name);
     }
     if (set.length <= 1) return set.toList();
-    final rest = set.toList().sublist(1)..sort();
+    final rest = set.toList().sublist(1)
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
     return ['Semua Gedung', ...rest];
   }
 
@@ -1021,18 +1022,20 @@ class _AddEditRoomScreenState extends State<AddEditRoomScreen> {
 
       final buildingExists =
           widget.buildings.any((b) => b.id == room.buildingId);
-      _selectedBuildingId = buildingExists
-          ? room.buildingId
-          : (widget.buildings.isNotEmpty
-              ? widget.buildings.first.id
-              : null);
+      _selectedBuildingId = buildingExists ? room.buildingId : null;
 
       _selectedIotDeviceId = room.iotDeviceId;
-    } else if (widget.buildings.isNotEmpty) {
-      _selectedBuildingId = widget.buildings.first.id;
     }
 
     _loadIoTDevices();
+  }
+
+  /// Gedung yang terpilih tapi tidak ada di daftar akan dianggap null,
+  /// supaya Dropdown tidak crash saat gedung sudah dihapus / belum termuat.
+  String? get _safeSelectedBuildingId {
+    if (_selectedBuildingId == null) return null;
+    final exists = widget.buildings.any((b) => b.id == _selectedBuildingId);
+    return exists ? _selectedBuildingId : null;
   }
 
   /// Device yang terpilih tapi tidak ada di daftar akan dianggap null,
@@ -1046,6 +1049,11 @@ class _AddEditRoomScreenState extends State<AddEditRoomScreen> {
   Future<void> _loadIoTDevices() async {
     try {
       final devices = await _iotDeviceRepository.getDevices();
+      devices.sort((a, b) {
+        final cmpName = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        if (cmpName != 0) return cmpName;
+        return a.id.compareTo(b.id);
+      });
       if (!mounted) return;
       setState(() => _iotDevices = devices);
     } catch (e) {
@@ -1061,7 +1069,7 @@ class _AddEditRoomScreenState extends State<AddEditRoomScreen> {
 
   Future<void> _saveRoom() async {
     if (!_formKey.currentState!.validate()) return;
-    if (_selectedBuildingId == null) {
+    if (_safeSelectedBuildingId == null) {
       Helpers.showSnackBar(context, 'Pilih gedung terlebih dahulu',
           isError: true);
       return;
@@ -1084,7 +1092,7 @@ class _AddEditRoomScreenState extends State<AddEditRoomScreen> {
         await _roomRepository.updateRoom(
           id: widget.room!.id,
           name: _nameController.text.trim(),
-          buildingId: _selectedBuildingId!,
+          buildingId: _safeSelectedBuildingId!,
           iotDeviceId: _selectedIotDeviceId,
         );
 
@@ -1099,7 +1107,7 @@ class _AddEditRoomScreenState extends State<AddEditRoomScreen> {
       } else {
         await _roomRepository.createRoom(
           name: _nameController.text.trim(),
-          buildingId: _selectedBuildingId!,
+          buildingId: _safeSelectedBuildingId!,
           iotDeviceId: _selectedIotDeviceId,
         );
         if (!mounted) return;
@@ -1181,14 +1189,18 @@ class _AddEditRoomScreenState extends State<AddEditRoomScreen> {
                 ),
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<String>(
-                    value: _selectedBuildingId,
+                    value: _safeSelectedBuildingId,
                     isExpanded: true,
                     icon: const Icon(Icons.arrow_drop_down),
                     hint: const Text('Pilih Gedung'),
                     onChanged: (value) {
                       setState(() => _selectedBuildingId = value);
                     },
-                    items: widget.buildings.map((building) {
+                    items: (List<Building>.from(widget.buildings)
+                          ..sort((a, b) => a.name
+                              .toLowerCase()
+                              .compareTo(b.name.toLowerCase())))
+                        .map((building) {
                       return DropdownMenuItem(
                         value: building.id,
                         child: Text(building.displayName),
@@ -1197,6 +1209,22 @@ class _AddEditRoomScreenState extends State<AddEditRoomScreen> {
                   ),
                 ),
               ),
+              if (widget.buildings.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: Text(
+                    'Belum ada gedung terdaftar. Tambahkan gedung terlebih dahulu di menu Kelola Gedung.',
+                    style: TextStyle(fontSize: 12, color: Colors.red),
+                  ),
+                )
+              else if (_safeSelectedBuildingId == null)
+                const Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: Text(
+                    'Gedung wajib dipilih',
+                    style: TextStyle(fontSize: 12, color: Colors.red),
+                  ),
+                ),
               const SizedBox(height: 16),
               const Text('Pilih Device IoT*',
                   style: TextStyle(

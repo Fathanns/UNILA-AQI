@@ -22,7 +22,7 @@ class RoomProvider with ChangeNotifier {
   List<Room> _rooms = [];
   List<Room> _filteredRooms = [];
   String _selectedBuilding = 'Semua Gedung';
-  String _sortBy = 'Terbaru';
+  String _sortBy = 'A-Z';
   String _searchQuery = '';
 
   bool _isLoading = false;
@@ -51,13 +51,15 @@ class RoomProvider with ChangeNotifier {
   DateTime get lastUpdate => _lastUpdate;
 
   List<String> get buildings {
-    final buildingSet = <String>{'Semua Gedung'};
+    final buildingSet = <String>{};
     for (final room in _rooms) {
       if (room.buildingName.isNotEmpty) {
         buildingSet.add(room.buildingName);
       }
     }
-    return buildingSet.toList();
+    final sortedBuildings = buildingSet.toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    return ['Semua Gedung', ...sortedBuildings];
   }
 
   // ============================================================
@@ -345,11 +347,33 @@ class RoomProvider with ChangeNotifier {
     }
 
     switch (_sortBy) {
-      case 'Terbaru':
-        result.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-        break;
       case 'A-Z':
-        result.sort((a, b) => a.name.compareTo(b.name));
+        result.sort((a, b) {
+          final cmpBuilding = a.buildingName
+              .toLowerCase()
+              .compareTo(b.buildingName.toLowerCase());
+          if (cmpBuilding != 0) return cmpBuilding;
+
+          final cmpRoom =
+              a.name.toLowerCase().compareTo(b.name.toLowerCase());
+          if (cmpRoom != 0) return cmpRoom;
+
+          return a.id.compareTo(b.id);
+        });
+        break;
+      case 'Z-A':
+        result.sort((a, b) {
+          final cmpBuilding = b.buildingName
+              .toLowerCase()
+              .compareTo(a.buildingName.toLowerCase());
+          if (cmpBuilding != 0) return cmpBuilding;
+
+          final cmpRoom =
+              b.name.toLowerCase().compareTo(a.name.toLowerCase());
+          if (cmpRoom != 0) return cmpRoom;
+
+          return b.id.compareTo(a.id);
+        });
         break;
       case 'AQI Terbaik':
         result.sort((a, b) {
@@ -410,7 +434,7 @@ class RoomProvider with ChangeNotifier {
 
   void clearFilters() {
     _selectedBuilding = 'Semua Gedung';
-    _sortBy = 'Terbaru';
+    _sortBy = 'A-Z';
     _searchQuery = '';
     _applyFilters();
     notifyListeners();
