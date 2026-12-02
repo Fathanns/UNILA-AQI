@@ -20,8 +20,11 @@ class _MonthlyTrendChartState extends State<MonthlyTrendChart> {
   String _parameter = 'aqi';
 
   bool _isLoading = false;
+  bool _isRefreshing = false;
   String _error = '';
   MonthlyTrendResponse? _response;
+  int _requestSeq = 0;
+  final Map<String, MonthlyTrendResponse> _cache = {};
 
   static const Map<String, String> _paramLabels = {
     'aqi': 'AQI',
@@ -78,35 +81,69 @@ class _MonthlyTrendChartState extends State<MonthlyTrendChart> {
     _loadData();
   }
 
-  Future<void> _loadData() async {
-    if (!mounted) return;
-    final hadData = _response != null && _response!.hasAnyData;
+  bool _isPastMonth(int year, int month) {
+    final now = DateTime.now();
+    return DateTime(year, month).isBefore(DateTime(now.year, now.month));
+  }
 
-    setState(() {
-      _isLoading = !hadData;
-      _error = '';
-    });
-
-    final result = await ApiService()
-        .getMonthlyTrend(widget.roomId, year: _year, month: _month);
-
+  Future<void> _loadData({bool forceRefresh = false}) async {
     if (!mounted) return;
 
-    if (result is Map && result['success'] == true) {
+    final targetYear = _year;
+    final targetMonth = _month;
+    final cacheKey = '$targetYear-$targetMonth';
+    final isPast = _isPastMonth(targetYear, targetMonth);
+    final reqId = ++_requestSeq;
+
+    // Gunakan cache instan untuk bulan yang sudah lewat (kecuali tombol refresh)
+    if (!forceRefresh && isPast && _cache.containsKey(cacheKey)) {
       setState(() {
-        _response = MonthlyTrendResponse.fromJson(
-          Map<String, dynamic>.from(result),
-        );
+        _response = _cache[cacheKey];
         final available = _availableParameters;
         if (!available.contains(_parameter)) {
           _parameter = available.isNotEmpty ? available.first : 'aqi';
         }
         _isLoading = false;
+        _isRefreshing = false;
+        _error = '';
+      });
+      return;
+    }
+
+    final hadData = _response != null && _response!.hasAnyData;
+
+    setState(() {
+      _isLoading = !hadData;
+      _isRefreshing = hadData;
+      _error = '';
+    });
+
+    final result = await ApiService()
+        .getMonthlyTrend(widget.roomId, year: targetYear, month: targetMonth);
+
+    if (!mounted || reqId != _requestSeq) return;
+
+    if (result is Map && result['success'] == true) {
+      final parsed = MonthlyTrendResponse.fromJson(
+        Map<String, dynamic>.from(result),
+      );
+      if (isPast) {
+        _cache[cacheKey] = parsed;
+      }
+      setState(() {
+        _response = parsed;
+        final available = _availableParameters;
+        if (!available.contains(_parameter)) {
+          _parameter = available.isNotEmpty ? available.first : 'aqi';
+        }
+        _isLoading = false;
+        _isRefreshing = false;
       });
     } else {
       final errStr = (result is Map) ? result['error']?.toString() ?? '' : '';
       setState(() {
         _isLoading = false;
+        _isRefreshing = false;
         _error = Helpers.isNetworkError(errStr)
             ? 'Tidak dapat memuat trend bulanan karena server tidak dapat dihubungi.'
             : 'Gagal memuat trend bulanan.';
@@ -201,7 +238,7 @@ class _MonthlyTrendChartState extends State<MonthlyTrendChart> {
                 ),
               ),
               IconButton(
-                onPressed: _isLoading ? null : _loadData,
+                onPressed: (_isLoading || _isRefreshing) ? null : () => _loadData(forceRefresh: true),
                 icon: const Icon(Icons.refresh, size: 20),
                 tooltip: 'Refresh trend bulanan',
                 splashRadius: 20,
@@ -212,6 +249,14 @@ class _MonthlyTrendChartState extends State<MonthlyTrendChart> {
           ),
           const SizedBox(height: 8),
           _buildMonthYearSelector(),
+          if (_isRefreshing)
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: ClipRRect(
+                borderRadius: BorderRadius.all(Radius.circular(2)),
+                child: LinearProgressIndicator(minHeight: 2.5),
+              ),
+            ),
           const SizedBox(height: 10),
           _buildParameterChips(),
           const SizedBox(height: 12),
@@ -227,7 +272,14 @@ class _MonthlyTrendChartState extends State<MonthlyTrendChart> {
               _availableParameters.isEmpty)
             _buildEmptyState()
           else
-            ..._buildAllCharts(),
+            AnimatedOpacity(
+              opacity: _isRefreshing ? 0.55 : 1.0,
+              duration: const Duration(milliseconds: 150),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: _buildAllCharts(),
+              ),
+            ),
         ],
       ),
     );
@@ -358,7 +410,7 @@ class _MonthlyTrendChartState extends State<MonthlyTrendChart> {
       const SizedBox(height: 12),
       _MonthlyBarChart(
         title: 'Rata-rata',
-        subtitle: 'Rata-rata nilai $label harian dalam bulan ini',
+        subtitle: 'Rata-rata seluruh nilai $label pada hari sejenis dalam bulan ini',
         days: resp.days,
         parameter: _parameter,
         metric: 'avg',
@@ -398,7 +450,7 @@ class _MonthlyTrendChartState extends State<MonthlyTrendChart> {
             ),
             const SizedBox(height: 12),
             ElevatedButton.icon(
-              onPressed: _loadData,
+              onPressed: () => _loadData(forceRefresh: true),
               icon: const Icon(Icons.refresh, size: 16),
               label: const Text('Coba Lagi'),
             ),

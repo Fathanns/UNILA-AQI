@@ -409,10 +409,10 @@ class ApiService {
     try {
       final headers = await _getHeaders();
 
-      final response = await http.get(
+      final response = await _client.get(
         Uri.parse('$baseUrl/sensor-data/$roomId'),
         headers: headers,
-      );
+      ).timeout(timeout);
 
       if (response.statusCode == 200) {
         return jsonDecode(response.body);
@@ -519,11 +519,11 @@ class ApiService {
     try {
       final headers = await _getHeaders();
 
-      final response = await http.get(
+      final response = await _client.get(
         Uri.parse(
             '$baseUrl/sensor-data/$roomId/history?date=$date&interval=$interval'),
         headers: headers,
-      );
+      ).timeout(timeout);
 
       if (response.statusCode == 200) {
         final jsonResponse = jsonDecode(response.body);
@@ -550,10 +550,10 @@ class ApiService {
     try {
       final headers = await _getHeaders();
 
-      final response = await http.get(
+      final response = await _client.get(
         Uri.parse('$baseUrl/sensor-data/$roomId'),
         headers: headers,
-      );
+      ).timeout(timeout);
 
       if (response.statusCode == 200) {
         return jsonDecode(response.body);
@@ -606,10 +606,10 @@ class ApiService {
     try {
       final headers = await _getHeaders();
 
-      final response = await http.get(
+      final response = await _client.get(
         Uri.parse('$baseUrl/sensor-data/$roomId/monthly?year=$year&month=$month'),
         headers: headers,
-      );
+      ).timeout(timeout);
 
       if (response.statusCode == 200) {
         return jsonDecode(response.body);
@@ -636,10 +636,10 @@ class ApiService {
     try {
       final headers = await _getHeaders();
 
-      final response = await http.get(
+      final response = await _client.get(
         Uri.parse('$baseUrl/sensor-data/$roomId/daily?year=$year&month=$month'),
         headers: headers,
-      );
+      ).timeout(timeout);
 
       if (response.statusCode == 200) {
         return jsonDecode(response.body);
@@ -14337,9 +14337,12 @@ class _DailyHistoryChartState extends State<DailyHistoryChart> {
   String _parameter = 'aqi';
 
   bool _isLoading = false;
+  bool _isRefreshing = false;
   String _error = '';
   DailyHistoryResponse? _response;
   int _scrollTrigger = 0;
+  int _requestSeq = 0;
+  final Map<String, DailyHistoryResponse> _cache = {};
 
   static const Map<String, String> _paramLabels = {
     'aqi': 'AQI',
@@ -14396,36 +14399,71 @@ class _DailyHistoryChartState extends State<DailyHistoryChart> {
     _loadData();
   }
 
-  Future<void> _loadData() async {
-    if (!mounted) return;
-    final hadData = _response != null && _response!.hasAnyData;
+  bool _isPastMonth(int year, int month) {
+    final now = DateTime.now();
+    return DateTime(year, month).isBefore(DateTime(now.year, now.month));
+  }
 
-    setState(() {
-      _isLoading = !hadData;
-      _error = '';
-    });
-
-    final result = await ApiService()
-        .getDailyHistory(widget.roomId, year: _year, month: _month);
-
+  Future<void> _loadData({bool forceRefresh = false}) async {
     if (!mounted) return;
 
-    if (result is Map && result['success'] == true) {
+    final targetYear = _year;
+    final targetMonth = _month;
+    final cacheKey = '$targetYear-$targetMonth';
+    final isPast = _isPastMonth(targetYear, targetMonth);
+    final reqId = ++_requestSeq;
+
+    // Gunakan cache instan untuk bulan yang sudah lewat (kecuali tombol refresh)
+    if (!forceRefresh && isPast && _cache.containsKey(cacheKey)) {
       setState(() {
-        _response = DailyHistoryResponse.fromJson(
-          Map<String, dynamic>.from(result),
-        );
+        _response = _cache[cacheKey];
         final available = _availableParameters;
         if (!available.contains(_parameter)) {
           _parameter = available.isNotEmpty ? available.first : 'aqi';
         }
         _scrollTrigger++;
         _isLoading = false;
+        _isRefreshing = false;
+        _error = '';
+      });
+      return;
+    }
+
+    final hadData = _response != null && _response!.hasAnyData;
+
+    setState(() {
+      _isLoading = !hadData;
+      _isRefreshing = hadData;
+      _error = '';
+    });
+
+    final result = await ApiService()
+        .getDailyHistory(widget.roomId, year: targetYear, month: targetMonth);
+
+    if (!mounted || reqId != _requestSeq) return;
+
+    if (result is Map && result['success'] == true) {
+      final parsed = DailyHistoryResponse.fromJson(
+        Map<String, dynamic>.from(result),
+      );
+      if (isPast) {
+        _cache[cacheKey] = parsed;
+      }
+      setState(() {
+        _response = parsed;
+        final available = _availableParameters;
+        if (!available.contains(_parameter)) {
+          _parameter = available.isNotEmpty ? available.first : 'aqi';
+        }
+        _scrollTrigger++;
+        _isLoading = false;
+        _isRefreshing = false;
       });
     } else {
       final errStr = (result is Map) ? result['error']?.toString() ?? '' : '';
       setState(() {
         _isLoading = false;
+        _isRefreshing = false;
         _error = Helpers.isNetworkError(errStr)
             ? 'Tidak dapat memuat grafik historis harian karena server tidak dapat dihubungi.'
             : 'Gagal memuat grafik historis harian.';
@@ -14520,7 +14558,7 @@ class _DailyHistoryChartState extends State<DailyHistoryChart> {
                 ),
               ),
               IconButton(
-                onPressed: _isLoading ? null : _loadData,
+                onPressed: (_isLoading || _isRefreshing) ? null : () => _loadData(forceRefresh: true),
                 icon: const Icon(Icons.refresh, size: 20),
                 tooltip: 'Refresh grafik historis harian',
                 splashRadius: 20,
@@ -14531,6 +14569,14 @@ class _DailyHistoryChartState extends State<DailyHistoryChart> {
           ),
           const SizedBox(height: 8),
           _buildMonthYearSelector(),
+          if (_isRefreshing)
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: ClipRRect(
+                borderRadius: BorderRadius.all(Radius.circular(2)),
+                child: LinearProgressIndicator(minHeight: 2.5),
+              ),
+            ),
           const SizedBox(height: 10),
           _buildParameterChips(),
           const SizedBox(height: 12),
@@ -14546,7 +14592,14 @@ class _DailyHistoryChartState extends State<DailyHistoryChart> {
               _availableParameters.isEmpty)
             _buildEmptyState()
           else
-            ..._buildAllCharts(),
+            AnimatedOpacity(
+              opacity: _isRefreshing ? 0.55 : 1.0,
+              duration: const Duration(milliseconds: 150),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: _buildAllCharts(),
+              ),
+            ),
         ],
       ),
     );
@@ -14719,7 +14772,7 @@ class _DailyHistoryChartState extends State<DailyHistoryChart> {
             ),
             const SizedBox(height: 12),
             ElevatedButton.icon(
-              onPressed: _loadData,
+              onPressed: () => _loadData(forceRefresh: true),
               icon: const Icon(Icons.refresh, size: 16),
               label: const Text('Coba Lagi'),
             ),
@@ -15016,7 +15069,10 @@ class HistoryChartState extends State<HistoryChart> {
   DateTime _selectedDate = DateTime.now();
   String _selectedParameter = 'aqi';
   bool _isLoading = false;
+  bool _isRefreshing = false;
   String _error = '';
+  int _requestSeq = 0;
+  final Map<String, List<SensorData>> _cache = {};
   final ScrollController _scrollController = ScrollController();
 
   static const int _pointsInView = 8;
@@ -15052,8 +15108,15 @@ class HistoryChartState extends State<HistoryChart> {
     return '$dayName, ${d.day} $monthName ${d.year}';
   }
 
+  bool _isPastDate(DateTime d) {
+    final now = DateTime.now();
+    final todayStart = DateTime(now.year, now.month, now.day);
+    final target = DateTime(d.year, d.month, d.day);
+    return target.isBefore(todayStart);
+  }
+
   Future<void> refresh() async {
-    await _loadHistoryData();
+    await _loadHistoryData(forceRefresh: true);
   }
 
   @override
@@ -15107,13 +15170,36 @@ class HistoryChartState extends State<HistoryChart> {
     }).toList();
   }
 
-  Future<void> _loadHistoryData() async {
+  Future<void> _loadHistoryData({bool forceRefresh = false}) async {
     if (!mounted) return;
+
+    final targetDate = _selectedDate;
+    final dateStr =
+        '${targetDate.year}-${targetDate.month.toString().padLeft(2, '0')}-${targetDate.day.toString().padLeft(2, '0')}';
+    final isPast = _isPastDate(targetDate);
+    final reqId = ++_requestSeq;
+
+    // Gunakan cache instan untuk tanggal yang sudah lewat (kecuali tombol refresh)
+    if (!forceRefresh && isPast && _cache.containsKey(dateStr)) {
+      final cached = _cache[dateStr]!;
+      setState(() {
+        _historyData = cached;
+        if (!_availableParameters.contains(_selectedParameter)) {
+          _selectedParameter =
+              _availableParameters.isNotEmpty ? _availableParameters.first : 'aqi';
+        }
+        _isLoading = false;
+        _isRefreshing = false;
+        _error = '';
+      });
+      return;
+    }
 
     final hadData = _historyData.isNotEmpty;
 
     setState(() {
       _isLoading = !hadData;
+      _isRefreshing = hadData;
       _error = '';
     });
 
@@ -15121,19 +15207,20 @@ class HistoryChartState extends State<HistoryChart> {
     bool isNetworkFailure = false;
 
     try {
-      final dateStr =
-          '${_selectedDate.year}-${_selectedDate.month.toString().padLeft(2, '0')}-${_selectedDate.day.toString().padLeft(2, '0')}';
-
       final response =
           await ApiService().getSensorHistory(widget.roomId, dateStr);
 
-      if (!mounted) return;
+      if (!mounted || reqId != _requestSeq) return;
 
       if (response is Map && response['success'] == true) {
         final List<dynamic> data = response['data'] ?? [];
         final parsed = data
             .map((json) => SensorData.fromJson(Map<String, dynamic>.from(json)))
             .toList();
+
+        if (isPast) {
+          _cache[dateStr] = parsed;
+        }
 
         setState(() {
           _historyData = parsed;
@@ -15149,11 +15236,12 @@ class HistoryChartState extends State<HistoryChart> {
         isNetworkFailure = Helpers.isNetworkError(errStr);
       }
     } catch (e) {
+      if (!mounted || reqId != _requestSeq) return;
       failed = true;
       isNetworkFailure = Helpers.isNetworkError(e);
     }
 
-    if (!mounted) return;
+    if (!mounted || reqId != _requestSeq) return;
 
     if (failed) {
       if (!hadData) {
@@ -15171,7 +15259,12 @@ class HistoryChartState extends State<HistoryChart> {
       }
     }
 
-    if (mounted) setState(() => _isLoading = false);
+    if (mounted && reqId == _requestSeq) {
+      setState(() {
+        _isLoading = false;
+        _isRefreshing = false;
+      });
+    }
   }
 
   Future<void> _selectDate(BuildContext context) async {
@@ -15675,6 +15768,14 @@ class HistoryChartState extends State<HistoryChart> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildDateSelector(),
+        if (_isRefreshing)
+          const Padding(
+            padding: EdgeInsets.only(top: 6),
+            child: ClipRRect(
+              borderRadius: BorderRadius.all(Radius.circular(2)),
+              child: LinearProgressIndicator(minHeight: 2.5),
+            ),
+          ),
         const SizedBox(height: 10),
         _buildParameterSelector(),
         const SizedBox(height: 12),
@@ -15727,7 +15828,11 @@ class HistoryChartState extends State<HistoryChart> {
             ),
           )
         else
-          _buildChart(),
+          AnimatedOpacity(
+            opacity: _isRefreshing ? 0.55 : 1.0,
+            duration: const Duration(milliseconds: 150),
+            child: _buildChart(),
+          ),
       ],
     );
   }
@@ -15800,8 +15905,11 @@ class _MonthlyTrendChartState extends State<MonthlyTrendChart> {
   String _parameter = 'aqi';
 
   bool _isLoading = false;
+  bool _isRefreshing = false;
   String _error = '';
   MonthlyTrendResponse? _response;
+  int _requestSeq = 0;
+  final Map<String, MonthlyTrendResponse> _cache = {};
 
   static const Map<String, String> _paramLabels = {
     'aqi': 'AQI',
@@ -15858,35 +15966,69 @@ class _MonthlyTrendChartState extends State<MonthlyTrendChart> {
     _loadData();
   }
 
-  Future<void> _loadData() async {
-    if (!mounted) return;
-    final hadData = _response != null && _response!.hasAnyData;
+  bool _isPastMonth(int year, int month) {
+    final now = DateTime.now();
+    return DateTime(year, month).isBefore(DateTime(now.year, now.month));
+  }
 
-    setState(() {
-      _isLoading = !hadData;
-      _error = '';
-    });
-
-    final result = await ApiService()
-        .getMonthlyTrend(widget.roomId, year: _year, month: _month);
-
+  Future<void> _loadData({bool forceRefresh = false}) async {
     if (!mounted) return;
 
-    if (result is Map && result['success'] == true) {
+    final targetYear = _year;
+    final targetMonth = _month;
+    final cacheKey = '$targetYear-$targetMonth';
+    final isPast = _isPastMonth(targetYear, targetMonth);
+    final reqId = ++_requestSeq;
+
+    // Gunakan cache instan untuk bulan yang sudah lewat (kecuali tombol refresh)
+    if (!forceRefresh && isPast && _cache.containsKey(cacheKey)) {
       setState(() {
-        _response = MonthlyTrendResponse.fromJson(
-          Map<String, dynamic>.from(result),
-        );
+        _response = _cache[cacheKey];
         final available = _availableParameters;
         if (!available.contains(_parameter)) {
           _parameter = available.isNotEmpty ? available.first : 'aqi';
         }
         _isLoading = false;
+        _isRefreshing = false;
+        _error = '';
+      });
+      return;
+    }
+
+    final hadData = _response != null && _response!.hasAnyData;
+
+    setState(() {
+      _isLoading = !hadData;
+      _isRefreshing = hadData;
+      _error = '';
+    });
+
+    final result = await ApiService()
+        .getMonthlyTrend(widget.roomId, year: targetYear, month: targetMonth);
+
+    if (!mounted || reqId != _requestSeq) return;
+
+    if (result is Map && result['success'] == true) {
+      final parsed = MonthlyTrendResponse.fromJson(
+        Map<String, dynamic>.from(result),
+      );
+      if (isPast) {
+        _cache[cacheKey] = parsed;
+      }
+      setState(() {
+        _response = parsed;
+        final available = _availableParameters;
+        if (!available.contains(_parameter)) {
+          _parameter = available.isNotEmpty ? available.first : 'aqi';
+        }
+        _isLoading = false;
+        _isRefreshing = false;
       });
     } else {
       final errStr = (result is Map) ? result['error']?.toString() ?? '' : '';
       setState(() {
         _isLoading = false;
+        _isRefreshing = false;
         _error = Helpers.isNetworkError(errStr)
             ? 'Tidak dapat memuat trend bulanan karena server tidak dapat dihubungi.'
             : 'Gagal memuat trend bulanan.';
@@ -15981,7 +16123,7 @@ class _MonthlyTrendChartState extends State<MonthlyTrendChart> {
                 ),
               ),
               IconButton(
-                onPressed: _isLoading ? null : _loadData,
+                onPressed: (_isLoading || _isRefreshing) ? null : () => _loadData(forceRefresh: true),
                 icon: const Icon(Icons.refresh, size: 20),
                 tooltip: 'Refresh trend bulanan',
                 splashRadius: 20,
@@ -15992,6 +16134,14 @@ class _MonthlyTrendChartState extends State<MonthlyTrendChart> {
           ),
           const SizedBox(height: 8),
           _buildMonthYearSelector(),
+          if (_isRefreshing)
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: ClipRRect(
+                borderRadius: BorderRadius.all(Radius.circular(2)),
+                child: LinearProgressIndicator(minHeight: 2.5),
+              ),
+            ),
           const SizedBox(height: 10),
           _buildParameterChips(),
           const SizedBox(height: 12),
@@ -16007,7 +16157,14 @@ class _MonthlyTrendChartState extends State<MonthlyTrendChart> {
               _availableParameters.isEmpty)
             _buildEmptyState()
           else
-            ..._buildAllCharts(),
+            AnimatedOpacity(
+              opacity: _isRefreshing ? 0.55 : 1.0,
+              duration: const Duration(milliseconds: 150),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: _buildAllCharts(),
+              ),
+            ),
         ],
       ),
     );
@@ -16138,7 +16295,7 @@ class _MonthlyTrendChartState extends State<MonthlyTrendChart> {
       const SizedBox(height: 12),
       _MonthlyBarChart(
         title: 'Rata-rata',
-        subtitle: 'Rata-rata nilai $label harian dalam bulan ini',
+        subtitle: 'Rata-rata seluruh nilai $label pada hari sejenis dalam bulan ini',
         days: resp.days,
         parameter: _parameter,
         metric: 'avg',
@@ -16178,7 +16335,7 @@ class _MonthlyTrendChartState extends State<MonthlyTrendChart> {
             ),
             const SizedBox(height: 12),
             ElevatedButton.icon(
-              onPressed: _loadData,
+              onPressed: () => _loadData(forceRefresh: true),
               icon: const Icon(Icons.refresh, size: 16),
               label: const Text('Coba Lagi'),
             ),
@@ -20188,8 +20345,7 @@ router.get('/:roomId/history', async (req, res) => {
           no2: { $first: '$no2' },
           temperature: { $first: '$temperature' },
           humidity: { $first: '$humidity' },
-          category: { $first: '$category' },
-          rawData: { $push: '$$ROOT' }
+          category: { $first: '$category' }
         }
       },
       {
@@ -20357,20 +20513,16 @@ router.get('/:roomId/monthly', async (req, res) => {
       'temperature', 'humidity',
     ];
 
-    // Accumulator tahap 1: per tanggal
-    const dailyAcc = {};
+    // Accumulator 1 tahap langsung dari seluruh record mentah per hari-dalam-minggu
+    const monthlyAcc = {
+      distinctDays: {
+        $addToSet: { $dayOfMonth: { date: '$timestamp', timezone: '+07:00' } },
+      },
+    };
     allParams.forEach((p) => {
-      dailyAcc[`daily_max_${p}`] = { $max: `$${p}` };
-      dailyAcc[`daily_avg_${p}`] = { $avg: `$${p}` };
-      dailyAcc[`daily_min_${p}`] = { $min: `$${p}` };
-    });
-
-    // Accumulator tahap 2: per hari-dalam-minggu
-    const monthlyAcc = { weekCount: { $sum: 1 } };
-    allParams.forEach((p) => {
-      monthlyAcc[`max_${p}`] = { $max: `$daily_max_${p}` };
-      monthlyAcc[`avg_${p}`] = { $avg: `$daily_avg_${p}` };
-      monthlyAcc[`min_${p}`] = { $min: `$daily_min_${p}` };
+      monthlyAcc[`max_${p}`] = { $max: `$${p}` };
+      monthlyAcc[`avg_${p}`] = { $avg: `$${p}` };
+      monthlyAcc[`min_${p}`] = { $min: `$${p}` };
     });
 
     const pipeline = [
@@ -20404,24 +20556,14 @@ router.get('/:roomId/monthly', async (req, res) => {
           },
         },
       },
-      // 3. Group per tanggal (hari kalender WIB)
+      // 3. Group langsung per hari-dalam-minggu dari seluruh record mentah
       {
         $group: {
-          _id: {
-            day: { $dayOfMonth: { date: '$timestamp', timezone: '+07:00' } },
-            dow: '$dayOfWeekMonSun',
-          },
-          ...dailyAcc,
-        },
-      },
-      // 4. Group per hari-dalam-minggu
-      {
-        $group: {
-          _id: '$_id.dow',
+          _id: '$dayOfWeekMonSun',
           ...monthlyAcc,
         },
       },
-      // 5. Urutkan Senin..Minggu
+      // 4. Urutkan Senin..Minggu
       { $sort: { _id: 1 } },
     ];
 
@@ -20458,7 +20600,7 @@ router.get('/:roomId/monthly', async (req, res) => {
         day: i,
         dayName: dayNames[i - 1],
         hasData,
-        weekCount: found?.weekCount ?? 0,
+        weekCount: found?.distinctDays?.length ?? 0,
         values,
       });
     }

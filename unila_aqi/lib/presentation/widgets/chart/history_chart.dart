@@ -27,7 +27,10 @@ class HistoryChartState extends State<HistoryChart> {
   DateTime _selectedDate = DateTime.now();
   String _selectedParameter = 'aqi';
   bool _isLoading = false;
+  bool _isRefreshing = false;
   String _error = '';
+  int _requestSeq = 0;
+  final Map<String, List<SensorData>> _cache = {};
   final ScrollController _scrollController = ScrollController();
 
   static const int _pointsInView = 8;
@@ -63,8 +66,15 @@ class HistoryChartState extends State<HistoryChart> {
     return '$dayName, ${d.day} $monthName ${d.year}';
   }
 
+  bool _isPastDate(DateTime d) {
+    final now = DateTime.now();
+    final todayStart = DateTime(now.year, now.month, now.day);
+    final target = DateTime(d.year, d.month, d.day);
+    return target.isBefore(todayStart);
+  }
+
   Future<void> refresh() async {
-    await _loadHistoryData();
+    await _loadHistoryData(forceRefresh: true);
   }
 
   @override
@@ -118,13 +128,36 @@ class HistoryChartState extends State<HistoryChart> {
     }).toList();
   }
 
-  Future<void> _loadHistoryData() async {
+  Future<void> _loadHistoryData({bool forceRefresh = false}) async {
     if (!mounted) return;
+
+    final targetDate = _selectedDate;
+    final dateStr =
+        '${targetDate.year}-${targetDate.month.toString().padLeft(2, '0')}-${targetDate.day.toString().padLeft(2, '0')}';
+    final isPast = _isPastDate(targetDate);
+    final reqId = ++_requestSeq;
+
+    // Gunakan cache instan untuk tanggal yang sudah lewat (kecuali tombol refresh)
+    if (!forceRefresh && isPast && _cache.containsKey(dateStr)) {
+      final cached = _cache[dateStr]!;
+      setState(() {
+        _historyData = cached;
+        if (!_availableParameters.contains(_selectedParameter)) {
+          _selectedParameter =
+              _availableParameters.isNotEmpty ? _availableParameters.first : 'aqi';
+        }
+        _isLoading = false;
+        _isRefreshing = false;
+        _error = '';
+      });
+      return;
+    }
 
     final hadData = _historyData.isNotEmpty;
 
     setState(() {
       _isLoading = !hadData;
+      _isRefreshing = hadData;
       _error = '';
     });
 
@@ -132,19 +165,20 @@ class HistoryChartState extends State<HistoryChart> {
     bool isNetworkFailure = false;
 
     try {
-      final dateStr =
-          '${_selectedDate.year}-${_selectedDate.month.toString().padLeft(2, '0')}-${_selectedDate.day.toString().padLeft(2, '0')}';
-
       final response =
           await ApiService().getSensorHistory(widget.roomId, dateStr);
 
-      if (!mounted) return;
+      if (!mounted || reqId != _requestSeq) return;
 
       if (response is Map && response['success'] == true) {
         final List<dynamic> data = response['data'] ?? [];
         final parsed = data
             .map((json) => SensorData.fromJson(Map<String, dynamic>.from(json)))
             .toList();
+
+        if (isPast) {
+          _cache[dateStr] = parsed;
+        }
 
         setState(() {
           _historyData = parsed;
@@ -160,11 +194,12 @@ class HistoryChartState extends State<HistoryChart> {
         isNetworkFailure = Helpers.isNetworkError(errStr);
       }
     } catch (e) {
+      if (!mounted || reqId != _requestSeq) return;
       failed = true;
       isNetworkFailure = Helpers.isNetworkError(e);
     }
 
-    if (!mounted) return;
+    if (!mounted || reqId != _requestSeq) return;
 
     if (failed) {
       if (!hadData) {
@@ -182,7 +217,12 @@ class HistoryChartState extends State<HistoryChart> {
       }
     }
 
-    if (mounted) setState(() => _isLoading = false);
+    if (mounted && reqId == _requestSeq) {
+      setState(() {
+        _isLoading = false;
+        _isRefreshing = false;
+      });
+    }
   }
 
   Future<void> _selectDate(BuildContext context) async {
@@ -686,6 +726,14 @@ class HistoryChartState extends State<HistoryChart> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildDateSelector(),
+        if (_isRefreshing)
+          const Padding(
+            padding: EdgeInsets.only(top: 6),
+            child: ClipRRect(
+              borderRadius: BorderRadius.all(Radius.circular(2)),
+              child: LinearProgressIndicator(minHeight: 2.5),
+            ),
+          ),
         const SizedBox(height: 10),
         _buildParameterSelector(),
         const SizedBox(height: 12),
@@ -738,7 +786,11 @@ class HistoryChartState extends State<HistoryChart> {
             ),
           )
         else
-          _buildChart(),
+          AnimatedOpacity(
+            opacity: _isRefreshing ? 0.55 : 1.0,
+            duration: const Duration(milliseconds: 150),
+            child: _buildChart(),
+          ),
       ],
     );
   }

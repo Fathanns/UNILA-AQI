@@ -207,10 +207,10 @@ class ApiService {
     try {
       final headers = await _getHeaders();
 
-      final response = await http.get(
+      final response = await _client.get(
         Uri.parse('$baseUrl/sensor-data/$roomId'),
         headers: headers,
-      );
+      ).timeout(timeout);
 
       if (response.statusCode == 200) {
         return jsonDecode(response.body);
@@ -317,11 +317,11 @@ class ApiService {
     try {
       final headers = await _getHeaders();
 
-      final response = await http.get(
+      final response = await _client.get(
         Uri.parse(
             '$baseUrl/sensor-data/$roomId/history?date=$date&interval=$interval'),
         headers: headers,
-      );
+      ).timeout(timeout);
 
       if (response.statusCode == 200) {
         final jsonResponse = jsonDecode(response.body);
@@ -348,10 +348,10 @@ class ApiService {
     try {
       final headers = await _getHeaders();
 
-      final response = await http.get(
+      final response = await _client.get(
         Uri.parse('$baseUrl/sensor-data/$roomId'),
         headers: headers,
-      );
+      ).timeout(timeout);
 
       if (response.statusCode == 200) {
         return jsonDecode(response.body);
@@ -404,10 +404,10 @@ class ApiService {
     try {
       final headers = await _getHeaders();
 
-      final response = await http.get(
+      final response = await _client.get(
         Uri.parse('$baseUrl/sensor-data/$roomId/monthly?year=$year&month=$month'),
         headers: headers,
-      );
+      ).timeout(timeout);
 
       if (response.statusCode == 200) {
         return jsonDecode(response.body);
@@ -434,10 +434,10 @@ class ApiService {
     try {
       final headers = await _getHeaders();
 
-      final response = await http.get(
+      final response = await _client.get(
         Uri.parse('$baseUrl/sensor-data/$roomId/daily?year=$year&month=$month'),
         headers: headers,
-      );
+      ).timeout(timeout);
 
       if (response.statusCode == 200) {
         return jsonDecode(response.body);

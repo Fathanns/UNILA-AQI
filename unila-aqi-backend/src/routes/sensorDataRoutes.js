@@ -170,8 +170,7 @@ router.get('/:roomId/history', async (req, res) => {
           no2: { $first: '$no2' },
           temperature: { $first: '$temperature' },
           humidity: { $first: '$humidity' },
-          category: { $first: '$category' },
-          rawData: { $push: '$$ROOT' }
+          category: { $first: '$category' }
         }
       },
       {
@@ -339,20 +338,16 @@ router.get('/:roomId/monthly', async (req, res) => {
       'temperature', 'humidity',
     ];
 
-    // Accumulator tahap 1: per tanggal
-    const dailyAcc = {};
+    // Accumulator 1 tahap langsung dari seluruh record mentah per hari-dalam-minggu
+    const monthlyAcc = {
+      distinctDays: {
+        $addToSet: { $dayOfMonth: { date: '$timestamp', timezone: '+07:00' } },
+      },
+    };
     allParams.forEach((p) => {
-      dailyAcc[`daily_max_${p}`] = { $max: `$${p}` };
-      dailyAcc[`daily_avg_${p}`] = { $avg: `$${p}` };
-      dailyAcc[`daily_min_${p}`] = { $min: `$${p}` };
-    });
-
-    // Accumulator tahap 2: per hari-dalam-minggu
-    const monthlyAcc = { weekCount: { $sum: 1 } };
-    allParams.forEach((p) => {
-      monthlyAcc[`max_${p}`] = { $max: `$daily_max_${p}` };
-      monthlyAcc[`avg_${p}`] = { $avg: `$daily_avg_${p}` };
-      monthlyAcc[`min_${p}`] = { $min: `$daily_min_${p}` };
+      monthlyAcc[`max_${p}`] = { $max: `$${p}` };
+      monthlyAcc[`avg_${p}`] = { $avg: `$${p}` };
+      monthlyAcc[`min_${p}`] = { $min: `$${p}` };
     });
 
     const pipeline = [
@@ -386,24 +381,14 @@ router.get('/:roomId/monthly', async (req, res) => {
           },
         },
       },
-      // 3. Group per tanggal (hari kalender WIB)
+      // 3. Group langsung per hari-dalam-minggu dari seluruh record mentah
       {
         $group: {
-          _id: {
-            day: { $dayOfMonth: { date: '$timestamp', timezone: '+07:00' } },
-            dow: '$dayOfWeekMonSun',
-          },
-          ...dailyAcc,
-        },
-      },
-      // 4. Group per hari-dalam-minggu
-      {
-        $group: {
-          _id: '$_id.dow',
+          _id: '$dayOfWeekMonSun',
           ...monthlyAcc,
         },
       },
-      // 5. Urutkan Senin..Minggu
+      // 4. Urutkan Senin..Minggu
       { $sort: { _id: 1 } },
     ];
 
@@ -440,7 +425,7 @@ router.get('/:roomId/monthly', async (req, res) => {
         day: i,
         dayName: dayNames[i - 1],
         hasData,
-        weekCount: found?.weekCount ?? 0,
+        weekCount: found?.distinctDays?.length ?? 0,
         values,
       });
     }
