@@ -726,14 +726,6 @@ class HistoryChartState extends State<HistoryChart> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildDateSelector(),
-        if (_isRefreshing)
-          const Padding(
-            padding: EdgeInsets.only(top: 6),
-            child: ClipRRect(
-              borderRadius: BorderRadius.all(Radius.circular(2)),
-              child: LinearProgressIndicator(minHeight: 2.5),
-            ),
-          ),
         const SizedBox(height: 10),
         _buildParameterSelector(),
         const SizedBox(height: 12),

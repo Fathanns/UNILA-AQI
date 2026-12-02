@@ -11,10 +11,10 @@ class DailyHistoryChart extends StatefulWidget {
   const DailyHistoryChart({super.key, required this.roomId});
 
   @override
-  State<DailyHistoryChart> createState() => _DailyHistoryChartState();
+  State<DailyHistoryChart> createState() => DailyHistoryChartState();
 }
 
-class _DailyHistoryChartState extends State<DailyHistoryChart> {
+class DailyHistoryChartState extends State<DailyHistoryChart> {
   late int _year;
   late int _month;
   String _parameter = 'aqi';
@@ -71,6 +71,10 @@ class _DailyHistoryChartState extends State<DailyHistoryChart> {
             (stats.max != null || stats.avg != null || stats.min != null);
       });
     }).toList();
+  }
+
+  Future<void> refresh() async {
+    await _loadData(forceRefresh: true);
   }
 
   @override
@@ -252,14 +256,6 @@ class _DailyHistoryChartState extends State<DailyHistoryChart> {
           ),
           const SizedBox(height: 8),
           _buildMonthYearSelector(),
-          if (_isRefreshing)
-            const Padding(
-              padding: EdgeInsets.only(top: 6),
-              child: ClipRRect(
-                borderRadius: BorderRadius.all(Radius.circular(2)),
-                child: LinearProgressIndicator(minHeight: 2.5),
-              ),
-            ),
           const SizedBox(height: 10),
           _buildParameterChips(),
           const SizedBox(height: 12),

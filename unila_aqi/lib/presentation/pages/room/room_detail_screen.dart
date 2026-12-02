@@ -33,6 +33,10 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
 
   final GlobalKey<HistoryChartState> _historyKey =
       GlobalKey<HistoryChartState>();
+  final GlobalKey<DailyHistoryChartState> _dailyHistoryKey =
+      GlobalKey<DailyHistoryChartState>();
+  final GlobalKey<MonthlyTrendChartState> _monthlyTrendKey =
+      GlobalKey<MonthlyTrendChartState>();
 
   String? _lastNotificationMessage;
   DateTime? _lastNotificationTime;
@@ -204,22 +208,41 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
   /// Fetch data terbaru dari server — dipakai manual refresh & sinkronisasi
   /// setelah koneksi pulih. Jika [forceUpdate] = true (tombol refresh AppBar),
   /// backend langsung menarik data terbaru dari device IoT ruangan ini.
-  Future<void> _refreshData({bool forceUpdate = false}) async {
+  Future<void> _refreshData({
+    bool forceUpdate = false,
+    bool refreshCharts = false,
+  }) async {
     if (!_isMounted || _isRefreshing) return;
 
     setState(() => _isRefreshing = true);
 
     try {
-      if (forceUpdate) {
-        try {
-          await _apiService.forceRefreshRoom(widget.room.id);
-        } catch (_) {}
-      }
-      final freshRoom = await _roomRepository.getRoomById(widget.room.id);
-      if (_isMounted) {
-        setState(() {
-          _currentRoomData = freshRoom;
-        });
+      final roomFuture = () async {
+        if (forceUpdate) {
+          try {
+            await _apiService.forceRefreshRoom(widget.room.id);
+          } catch (_) {}
+        }
+        final freshRoom = await _roomRepository.getRoomById(widget.room.id);
+        if (_isMounted) {
+          setState(() {
+            _currentRoomData = freshRoom;
+          });
+        }
+      }();
+
+      if (refreshCharts) {
+        await Future.wait([
+          roomFuture,
+          if (_historyKey.currentState != null)
+            _historyKey.currentState!.refresh(),
+          if (_dailyHistoryKey.currentState != null)
+            _dailyHistoryKey.currentState!.refresh(),
+          if (_monthlyTrendKey.currentState != null)
+            _monthlyTrendKey.currentState!.refresh(),
+        ]);
+      } else {
+        await roomFuture;
       }
     } catch (e) {
       if (_isMounted) {
@@ -909,7 +932,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                 ? null
                 : () {
                     ServerStatusIndicator.checkNow();
-                    _refreshData(forceUpdate: true);
+                    _refreshData(forceUpdate: true, refreshCharts: true);
                   },
             splashRadius: 20,
           ),
@@ -979,9 +1002,15 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
               ),
             ),
             const SizedBox(height: 16),
-            DailyHistoryChart(roomId: _currentRoomData.id),
+            DailyHistoryChart(
+              key: _dailyHistoryKey,
+              roomId: _currentRoomData.id,
+            ),
             const SizedBox(height: 16),
-            MonthlyTrendChart(roomId: _currentRoomData.id),
+            MonthlyTrendChart(
+              key: _monthlyTrendKey,
+              roomId: _currentRoomData.id,
+            ),
             const SizedBox(height: 16),
           ],
         ),

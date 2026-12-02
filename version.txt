@@ -12658,6 +12658,10 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
 
   final GlobalKey<HistoryChartState> _historyKey =
       GlobalKey<HistoryChartState>();
+  final GlobalKey<DailyHistoryChartState> _dailyHistoryKey =
+      GlobalKey<DailyHistoryChartState>();
+  final GlobalKey<MonthlyTrendChartState> _monthlyTrendKey =
+      GlobalKey<MonthlyTrendChartState>();
 
   String? _lastNotificationMessage;
   DateTime? _lastNotificationTime;
@@ -12829,22 +12833,41 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
   /// Fetch data terbaru dari server — dipakai manual refresh & sinkronisasi
   /// setelah koneksi pulih. Jika [forceUpdate] = true (tombol refresh AppBar),
   /// backend langsung menarik data terbaru dari device IoT ruangan ini.
-  Future<void> _refreshData({bool forceUpdate = false}) async {
+  Future<void> _refreshData({
+    bool forceUpdate = false,
+    bool refreshCharts = false,
+  }) async {
     if (!_isMounted || _isRefreshing) return;
 
     setState(() => _isRefreshing = true);
 
     try {
-      if (forceUpdate) {
-        try {
-          await _apiService.forceRefreshRoom(widget.room.id);
-        } catch (_) {}
-      }
-      final freshRoom = await _roomRepository.getRoomById(widget.room.id);
-      if (_isMounted) {
-        setState(() {
-          _currentRoomData = freshRoom;
-        });
+      final roomFuture = () async {
+        if (forceUpdate) {
+          try {
+            await _apiService.forceRefreshRoom(widget.room.id);
+          } catch (_) {}
+        }
+        final freshRoom = await _roomRepository.getRoomById(widget.room.id);
+        if (_isMounted) {
+          setState(() {
+            _currentRoomData = freshRoom;
+          });
+        }
+      }();
+
+      if (refreshCharts) {
+        await Future.wait([
+          roomFuture,
+          if (_historyKey.currentState != null)
+            _historyKey.currentState!.refresh(),
+          if (_dailyHistoryKey.currentState != null)
+            _dailyHistoryKey.currentState!.refresh(),
+          if (_monthlyTrendKey.currentState != null)
+            _monthlyTrendKey.currentState!.refresh(),
+        ]);
+      } else {
+        await roomFuture;
       }
     } catch (e) {
       if (_isMounted) {
@@ -13534,7 +13557,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                 ? null
                 : () {
                     ServerStatusIndicator.checkNow();
-                    _refreshData(forceUpdate: true);
+                    _refreshData(forceUpdate: true, refreshCharts: true);
                   },
             splashRadius: 20,
           ),
@@ -13604,9 +13627,15 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
               ),
             ),
             const SizedBox(height: 16),
-            DailyHistoryChart(roomId: _currentRoomData.id),
+            DailyHistoryChart(
+              key: _dailyHistoryKey,
+              roomId: _currentRoomData.id,
+            ),
             const SizedBox(height: 16),
-            MonthlyTrendChart(roomId: _currentRoomData.id),
+            MonthlyTrendChart(
+              key: _monthlyTrendKey,
+              roomId: _currentRoomData.id,
+            ),
             const SizedBox(height: 16),
           ],
         ),
@@ -14328,10 +14357,10 @@ class DailyHistoryChart extends StatefulWidget {
   const DailyHistoryChart({super.key, required this.roomId});
 
   @override
-  State<DailyHistoryChart> createState() => _DailyHistoryChartState();
+  State<DailyHistoryChart> createState() => DailyHistoryChartState();
 }
 
-class _DailyHistoryChartState extends State<DailyHistoryChart> {
+class DailyHistoryChartState extends State<DailyHistoryChart> {
   late int _year;
   late int _month;
   String _parameter = 'aqi';
@@ -14388,6 +14417,10 @@ class _DailyHistoryChartState extends State<DailyHistoryChart> {
             (stats.max != null || stats.avg != null || stats.min != null);
       });
     }).toList();
+  }
+
+  Future<void> refresh() async {
+    await _loadData(forceRefresh: true);
   }
 
   @override
@@ -14569,14 +14602,6 @@ class _DailyHistoryChartState extends State<DailyHistoryChart> {
           ),
           const SizedBox(height: 8),
           _buildMonthYearSelector(),
-          if (_isRefreshing)
-            const Padding(
-              padding: EdgeInsets.only(top: 6),
-              child: ClipRRect(
-                borderRadius: BorderRadius.all(Radius.circular(2)),
-                child: LinearProgressIndicator(minHeight: 2.5),
-              ),
-            ),
           const SizedBox(height: 10),
           _buildParameterChips(),
           const SizedBox(height: 12),
@@ -15768,14 +15793,6 @@ class HistoryChartState extends State<HistoryChart> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildDateSelector(),
-        if (_isRefreshing)
-          const Padding(
-            padding: EdgeInsets.only(top: 6),
-            child: ClipRRect(
-              borderRadius: BorderRadius.all(Radius.circular(2)),
-              child: LinearProgressIndicator(minHeight: 2.5),
-            ),
-          ),
         const SizedBox(height: 10),
         _buildParameterSelector(),
         const SizedBox(height: 12),
@@ -15896,10 +15913,10 @@ class MonthlyTrendChart extends StatefulWidget {
   const MonthlyTrendChart({super.key, required this.roomId});
 
   @override
-  State<MonthlyTrendChart> createState() => _MonthlyTrendChartState();
+  State<MonthlyTrendChart> createState() => MonthlyTrendChartState();
 }
 
-class _MonthlyTrendChartState extends State<MonthlyTrendChart> {
+class MonthlyTrendChartState extends State<MonthlyTrendChart> {
   late int _year;
   late int _month;
   String _parameter = 'aqi';
@@ -15955,6 +15972,10 @@ class _MonthlyTrendChartState extends State<MonthlyTrendChart> {
             (stats.max != null || stats.avg != null || stats.min != null);
       });
     }).toList();
+  }
+
+  Future<void> refresh() async {
+    await _loadData(forceRefresh: true);
   }
 
   @override
@@ -16134,14 +16155,6 @@ class _MonthlyTrendChartState extends State<MonthlyTrendChart> {
           ),
           const SizedBox(height: 8),
           _buildMonthYearSelector(),
-          if (_isRefreshing)
-            const Padding(
-              padding: EdgeInsets.only(top: 6),
-              child: ClipRRect(
-                borderRadius: BorderRadius.all(Radius.circular(2)),
-                child: LinearProgressIndicator(minHeight: 2.5),
-              ),
-            ),
           const SizedBox(height: 10),
           _buildParameterChips(),
           const SizedBox(height: 12),

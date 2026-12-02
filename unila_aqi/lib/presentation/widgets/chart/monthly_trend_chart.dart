@@ -11,10 +11,10 @@ class MonthlyTrendChart extends StatefulWidget {
   const MonthlyTrendChart({super.key, required this.roomId});
 
   @override
-  State<MonthlyTrendChart> createState() => _MonthlyTrendChartState();
+  State<MonthlyTrendChart> createState() => MonthlyTrendChartState();
 }
 
-class _MonthlyTrendChartState extends State<MonthlyTrendChart> {
+class MonthlyTrendChartState extends State<MonthlyTrendChart> {
   late int _year;
   late int _month;
   String _parameter = 'aqi';
@@ -70,6 +70,10 @@ class _MonthlyTrendChartState extends State<MonthlyTrendChart> {
             (stats.max != null || stats.avg != null || stats.min != null);
       });
     }).toList();
+  }
+
+  Future<void> refresh() async {
+    await _loadData(forceRefresh: true);
   }
 
   @override
@@ -249,14 +253,6 @@ class _MonthlyTrendChartState extends State<MonthlyTrendChart> {
           ),
           const SizedBox(height: 8),
           _buildMonthYearSelector(),
-          if (_isRefreshing)
-            const Padding(
-              padding: EdgeInsets.only(top: 6),
-              child: ClipRRect(
-                borderRadius: BorderRadius.all(Radius.circular(2)),
-                child: LinearProgressIndicator(minHeight: 2.5),
-              ),
-            ),
           const SizedBox(height: 10),
           _buildParameterChips(),
           const SizedBox(height: 12),
