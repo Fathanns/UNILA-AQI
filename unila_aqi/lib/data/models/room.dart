@@ -7,7 +7,7 @@ class Room {
   /// Nama device IoT yang dikaitkan (diresolve backend dari `iotDeviceId`).
   /// `null` = belum ada device / cache lama tanpa field ini.
   final String? iotDeviceName;
-  final int? currentAQI;   // ✅ nullable — null = no_data
+  final double? currentAQI; // ✅ nullable — null = no_data, mendukung desimal
   final RoomData currentData;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -38,7 +38,7 @@ class Room {
       iotDeviceName: json['iotDeviceName']?.toString(),
       currentAQI: json['currentAQI'] == null
           ? null
-          : (json['currentAQI'] as num).toInt(),
+          : (json['currentAQI'] as num).toDouble(),
       currentData: RoomData.fromJson(json['currentData'] ?? {}),
       createdAt: DateTime.parse(json['createdAt']),
       updatedAt: DateTime.parse(json['updatedAt']),

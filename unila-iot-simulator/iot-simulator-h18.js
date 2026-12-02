@@ -16,7 +16,7 @@ const PUSH_TIMEOUT_MS = 8000;
 const FREEZE_PROBABILITY = 0.05;   // 5% peluang data tidak di-generate (freeze) pada siklus 5 detik
 
 const ANOMALY_CHECK_SECONDS = 60;     // Cek anomali setiap 1 menit
-const ANOMALY_DURATION_SECONDS = 400; // Durasi anomali aktif 400 detik
+const ANOMALY_DURATION_SECONDS = 500; // Durasi anomali aktif 400 detik
 
 const INGEST_URL = process.env.INGEST_URL || '';
 const INGEST_SECRET = process.env.INGEST_SECRET || '';

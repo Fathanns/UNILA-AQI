@@ -30,9 +30,9 @@ describe('calculateISPUFromPM25 — Permen LHK P.14/2020', () => {
     assert.strictEqual(calculateISPUFromPM25(15.5), 50);
   });
 
-  test('PM2.5 = 31 → ISPU 69 (contoh resmi segmen Sedang 15.5–55.4)', () => {
-    // ((100 - 50) / (55.4 - 15.5)) * (31 - 15.5) + 50 = 69.42 → 69
-    assert.strictEqual(calculateISPUFromPM25(31), 69);
+  test('PM2.5 = 31 → ISPU 69.42 (segmen Sedang 15.5–55.4, 2 desimal)', () => {
+    // ((100 - 50) / (55.4 - 15.5)) * (31 - 15.5) + 50 = 69.4235... → 69.42
+    assert.strictEqual(calculateISPUFromPM25(31), 69.42);
   });
 
   test('PM2.5 = 55.4 → ISPU 100 (batas atas Sedang)', () => {
@@ -62,14 +62,32 @@ describe('calculateISPUFromPM25 — Permen LHK P.14/2020', () => {
   });
 });
 
-describe('calculateISPUFromPM10 — Permen LHK P.14/2020 (kontinu untuk desimal)', () => {
-  test('PM10 = 50 → ISPU 50', () => {
+describe('calculateISPUFromPM10 — pembulatan 2 desimal & proteksi batas kategori', () => {
+  test('PM10 = 50 → ISPU 50 (Baik)', () => {
     assert.strictEqual(calculateISPUFromPM10(50), 50);
   });
 
-  test('PM10 = 50.4 → ISPU 50 (tidak minus/error di celah desimal)', () => {
-    // ((100 - 50) / (150 - 50)) * (50.4 - 50) + 50 = 50.2 → 50
-    assert.strictEqual(calculateISPUFromPM10(50.4), 50);
+  test('PM10 = 50.25 → ISPU 50.13 (50.125 dibulatkan standar menjadi 50.13)', () => {
+    // ((100 - 50) / (150 - 50)) * (50.25 - 50) + 50 = 50.125 → 50.13
+    assert.strictEqual(calculateISPUFromPM10(50.25), 50.13);
+  });
+
+  test('PM10 = 50.008 → ISPU 50.01 (50.004 dinaikkan ke 50.01 agar tetap Sedang)', () => {
+    // ((100 - 50) / (150 - 50)) * (50.008 - 50) + 50 = 50.004 → 50.01
+    const ispu = calculateISPUFromPM10(50.008);
+    assert.strictEqual(ispu, 50.01);
+    assert.strictEqual(getAQICategory(ispu).category, 'sedang');
+  });
+
+  test('PM10 = 50.4 → ISPU 50.2 (Sedang, tidak turun ke 50)', () => {
+    // ((100 - 50) / (150 - 50)) * (50.4 - 50) + 50 = 50.2
+    assert.strictEqual(calculateISPUFromPM10(50.4), 50.2);
+  });
+
+  test('PM10 = 150.008 → ISPU 100.01 (proteksi batas Sedang → Tidak Sehat)', () => {
+    const ispu = calculateISPUFromPM10(150.008);
+    assert.strictEqual(ispu, 100.01);
+    assert.strictEqual(getAQICategory(ispu).category, 'tidak_sehat');
   });
 
   test('PM10 = 150 → ISPU 100', () => {
@@ -119,10 +137,10 @@ describe('calculateISPUFromSO2, CO, O3, NO2 — Permen LHK P.14/2020', () => {
   });
 });
 
-describe('calculateAQI — AQI = MAX dari parameter tersedia', () => {
-  test('PM2.5 dominan: PM2.5=31, PM10=30 → AQI 69, dominant "pm25"', () => {
+describe('calculateAQI — AQI = MAX dari parameter valid (non-null & >= 0)', () => {
+  test('PM2.5 dominan: PM2.5=31, PM10=30 → AQI 69.42, dominant "pm25"', () => {
     const r = calculateAQI(31, 30);
-    assert.strictEqual(r.aqi, 69);
+    assert.strictEqual(r.aqi, 69.42);
     assert.strictEqual(r.dominant, 'pm25');
     assert.strictEqual(r.category, 'sedang');
   });
@@ -133,6 +151,22 @@ describe('calculateAQI — AQI = MAX dari parameter tersedia', () => {
     assert.strictEqual(r.aqi, 150);
     assert.strictEqual(r.dominant, 'so2');
     assert.strictEqual(r.category, 'tidak_sehat');
+  });
+
+  test('Polutan negatif diabaikan, AQI tetap dihitung dari polutan lain yang valid', () => {
+    const r = calculateAQI(-10, 50.25, -500, null, null, null);
+    assert.strictEqual(r.ispuPM25, null);
+    assert.strictEqual(r.ispuCO, null);
+    assert.strictEqual(r.aqi, 50.13);
+    assert.strictEqual(r.dominant, 'pm10');
+    assert.strictEqual(r.category, 'sedang');
+  });
+
+  test('Semua polutan negatif → aqi null, category "no_data" (bukan 0)', () => {
+    const r = calculateAQI(-5, -10, -1, -2, -3, -4);
+    assert.strictEqual(r.aqi, null);
+    assert.strictEqual(r.category, 'no_data');
+    assert.strictEqual(r.dominant, null);
   });
 
   test('Semua null → aqi null, category "no_data"', () => {
@@ -149,16 +183,17 @@ describe('calculateAQI — AQI = MAX dari parameter tersedia', () => {
   });
 });
 
-describe('getAQICategory — batas kategori Permen LHK P.14/2020', () => {
-  test('Batas antar kategori: 50/51, 100/101, 200/201, 300/301, 500', () => {
+describe('getAQICategory — batas kategori Permen LHK P.14/2020 (mendukung desimal)', () => {
+  test('Batas antar kategori: 50/50.01, 100/100.01, 200/200.01, 300/300.01, 500', () => {
     assert.strictEqual(getAQICategory(50).category, 'baik');
-    assert.strictEqual(getAQICategory(51).category, 'sedang');
+    assert.strictEqual(getAQICategory(50.01).category, 'sedang');
     assert.strictEqual(getAQICategory(100).category, 'sedang');
-    assert.strictEqual(getAQICategory(101).category, 'tidak_sehat');
+    assert.strictEqual(getAQICategory(100.01).category, 'tidak_sehat');
     assert.strictEqual(getAQICategory(200).category, 'tidak_sehat');
-    assert.strictEqual(getAQICategory(201).category, 'sangat_tidak_sehat');
+    assert.strictEqual(getAQICategory(200.01).category, 'sangat_tidak_sehat');
     assert.strictEqual(getAQICategory(300).category, 'sangat_tidak_sehat');
-    assert.strictEqual(getAQICategory(301).category, 'berbahaya');
+    assert.strictEqual(getAQICategory(300.01).category, 'berbahaya');
     assert.strictEqual(getAQICategory(500).category, 'berbahaya');
+    assert.strictEqual(getAQICategory(-1).category, 'no_data');
   });
 });

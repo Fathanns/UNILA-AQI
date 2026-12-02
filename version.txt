@@ -1933,8 +1933,10 @@ class Helpers {
   // ============================================================
   // AQI HELPERS — Permen LHK No. P.14/MENLHK/SETJEN/KUM.1/7/2020
   // ============================================================
-   static Color getAQIColor(int? aqi) {
-    if (aqi == null) return AppColors.aqiNoData;
+  static Color getAQIColor(double? aqi) {
+    if (aqi == null || aqi.isNaN || aqi.isInfinite || aqi < 0) {
+      return AppColors.aqiNoData;
+    }
     if (aqi <= 50) return AppColors.aqiGood;
     if (aqi <= 100) return AppColors.aqiModerate;
     if (aqi <= 200) return AppColors.aqiUnhealthySensitive;
@@ -1942,8 +1944,9 @@ class Helpers {
     return AppColors.aqiHazardous;
   }
 
-  static String getAQILabel(int? aqi) {
-    if (aqi == null) return 'TIDAK ADA DATA';
+  static String getAQILabel(double? aqi) {
+    if (aqi == null || aqi.isNaN || aqi.isInfinite) return 'TIDAK ADA DATA';
+    if (aqi < 0) return 'NILAI TIDAK VALID';
     if (aqi <= 50) return 'BAIK';
     if (aqi <= 100) return 'SEDANG';
     if (aqi <= 200) return 'TIDAK SEHAT';
@@ -1951,8 +1954,8 @@ class Helpers {
     return 'BERBAHAYA';
   }
 
-  static String getAQIHealthMessage(int? aqi) {
-    if (aqi == null) {
+  static String getAQIHealthMessage(double? aqi) {
+    if (aqi == null || aqi.isNaN || aqi.isInfinite || aqi < 0) {
       return 'Belum ada data valid dari perangkat.';
     }
     if (aqi <= 50) return AppConstants.healthRecommendations['good']!;
@@ -1960,6 +1963,17 @@ class Helpers {
     if (aqi <= 200) return AppConstants.healthRecommendations['unhealthy']!;
     if (aqi <= 300) return AppConstants.healthRecommendations['very_unhealthy']!;
     return AppConstants.healthRecommendations['dangerous']!;
+  }
+
+  /// Format nilai AQI ringkas hingga maksimal 2 angka di belakang koma.
+  /// Contoh: 50.0 -> "50", 50.10 -> "50.1", 50.13 -> "50.13", null/<0 -> "-".
+  static String formatAQI(double? aqi) {
+    if (aqi == null || aqi.isNaN || aqi.isInfinite || aqi < 0) return '-';
+    final rounded = (aqi * 100).round() / 100;
+    if (rounded == rounded.truncateToDouble()) {
+      return rounded.toInt().toString();
+    }
+    return rounded.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
   }
 
 
@@ -2009,7 +2023,20 @@ class Helpers {
     [300, 500, 2260, 3000],
   ];
 
-  static int? _calculateISPUFromConcentration(
+  /// Pembulatan standar 2 desimal dengan proteksi batas kategori ISPU.
+  /// Selaras dengan `roundISPU` di backend `aqiCalculator.js`.
+  static double _roundISPU(double rawIspu, double segmentLowerBound) {
+    final clamped = rawIspu.clamp(0.0, 500.0).toDouble();
+    double rounded = ((clamped + 1e-12) * 100).round() / 100;
+    if (segmentLowerBound > 0 &&
+        clamped > segmentLowerBound &&
+        rounded <= segmentLowerBound) {
+      rounded = double.parse((segmentLowerBound + 0.01).toStringAsFixed(2));
+    }
+    return rounded;
+  }
+
+  static double? _calculateISPUFromConcentration(
     double? concentration,
     List<List<double>> breakpoints,
   ) {
@@ -2027,35 +2054,37 @@ class Helpers {
       final concHigh = bp[3];
 
       if (concentration <= concHigh) {
+        if (concentration == concLow) return ispuLow;
+        if (concentration == concHigh) return ispuHigh;
         final concRange = concHigh - concLow;
-        if (concRange == 0) return ispuHigh.round();
+        if (concRange == 0) return ispuHigh;
         final ispu =
             ((ispuHigh - ispuLow) / concRange) * (concentration - concLow) +
                 ispuLow;
-        return ispu.clamp(0.0, 500.0).round();
+        return _roundISPU(ispu, ispuLow);
       }
     }
-    return 500;
+    return 500.0;
   }
 
-  static int? calculateISPUFromPM25(double? v) =>
+  static double? calculateISPUFromPM25(double? v) =>
       _calculateISPUFromConcentration(v, _pm25Breakpoints);
-  static int? calculateISPUFromPM10(double? v) =>
+  static double? calculateISPUFromPM10(double? v) =>
       _calculateISPUFromConcentration(v, _pm10Breakpoints);
-  static int? calculateISPUFromCO(double? v) =>
+  static double? calculateISPUFromCO(double? v) =>
       _calculateISPUFromConcentration(v, _coBreakpoints);
-  static int? calculateISPUFromSO2(double? v) =>
+  static double? calculateISPUFromSO2(double? v) =>
       _calculateISPUFromConcentration(v, _so2Breakpoints);
-  static int? calculateISPUFromO3(double? v) =>
+  static double? calculateISPUFromO3(double? v) =>
       _calculateISPUFromConcentration(v, _o3Breakpoints);
-  static int? calculateISPUFromNO2(double? v) =>
+  static double? calculateISPUFromNO2(double? v) =>
       _calculateISPUFromConcentration(v, _no2Breakpoints);
 
-  /// Menentukan polutan dominan penentu ISPU dari 6 parameter polutan yang tersedia.
+  /// Menentukan polutan dominan penentu ISPU dari 6 parameter polutan yang valid (>= 0).
   /// Selaras dengan `aqiCalculator.js` (tie-breaker: CO -> SO2 -> O3 -> NO2 -> PM2.5 -> PM10).
   /// Mengembalikan salah satu: `'pm25'`, `'pm10'`, `'co'`, `'so2'`, `'o3'`, `'no2'`, atau `null`.
   static String? getDominantPollutant(RoomData data) {
-    final candidates = <MapEntry<String, int>>[];
+    final candidates = <MapEntry<String, double>>[];
 
     final ispuCO = calculateISPUFromCO(data.co);
     if (ispuCO != null) candidates.add(MapEntry('co', ispuCO));
@@ -2089,8 +2118,11 @@ class Helpers {
   /// Format nilai sensor persis seperti yang diterima tanpa pembulatan.
   /// Angka bulat (mis. 45.0) ditampilkan tanpa ".0" ("45"),
   /// sedangkan angka desimal (mis. 18.34) ditampilkan utuh ("18.34").
+  /// Nilai null atau negatif (< 0) ditampilkan sebagai "-".
   static String formatSensorValue(double? value) {
-    if (value == null) return '—';
+    if (value == null || value.isNaN || value.isInfinite || value < 0) {
+      return '-';
+    }
     if (value == value.truncateToDouble()) {
       return value.toInt().toString();
     }
@@ -2099,7 +2131,8 @@ class Helpers {
 
   // PM2.5 (Permen LHK P.14/2020)
   static String getPM25Status(double? v) {
-    if (v == null) return 'DATA TIDAK DITERIMA';
+    if (v == null || v.isNaN || v.isInfinite) return 'DATA TIDAK DITERIMA';
+    if (v < 0) return 'NILAI TIDAK VALID';
     if (v <= 15.5) return 'BAIK';
     if (v <= 55.4) return 'SEDANG';
     if (v <= 150.4) return 'TIDAK SEHAT';
@@ -2107,7 +2140,7 @@ class Helpers {
     return 'BERBAHAYA';
   }
   static Color getPM25Color(double? v) {
-    if (v == null) return AppColors.aqiNoData;
+    if (v == null || v.isNaN || v.isInfinite || v < 0) return AppColors.aqiNoData;
     if (v <= 15.5) return AppColors.aqiGood;
     if (v <= 55.4) return AppColors.aqiModerate;
     if (v <= 150.4) return AppColors.aqiUnhealthySensitive;
@@ -2117,7 +2150,8 @@ class Helpers {
 
   // PM10
   static String getPM10Status(double? v) {
-    if (v == null) return 'DATA TIDAK DITERIMA';
+    if (v == null || v.isNaN || v.isInfinite) return 'DATA TIDAK DITERIMA';
+    if (v < 0) return 'NILAI TIDAK VALID';
     if (v <= 50) return 'BAIK';
     if (v <= 150) return 'SEDANG';
     if (v <= 350) return 'TIDAK SEHAT';
@@ -2125,7 +2159,7 @@ class Helpers {
     return 'BERBAHAYA';
   }
   static Color getPM10Color(double? v) {
-    if (v == null) return AppColors.aqiNoData;
+    if (v == null || v.isNaN || v.isInfinite || v < 0) return AppColors.aqiNoData;
     if (v <= 50) return AppColors.aqiGood;
     if (v <= 150) return AppColors.aqiModerate;
     if (v <= 350) return AppColors.aqiUnhealthySensitive;
@@ -2135,7 +2169,8 @@ class Helpers {
 
   // CO
   static String getCOStatus(double? v) {
-    if (v == null) return 'DATA TIDAK DITERIMA';
+    if (v == null || v.isNaN || v.isInfinite) return 'DATA TIDAK DITERIMA';
+    if (v < 0) return 'NILAI TIDAK VALID';
     if (v <= 4000) return 'BAIK';
     if (v <= 8000) return 'SEDANG';
     if (v <= 15000) return 'TIDAK SEHAT';
@@ -2143,7 +2178,7 @@ class Helpers {
     return 'BERBAHAYA';
   }
   static Color getCOColor(double? v) {
-    if (v == null) return AppColors.aqiNoData;
+    if (v == null || v.isNaN || v.isInfinite || v < 0) return AppColors.aqiNoData;
     if (v <= 4000) return AppColors.aqiGood;
     if (v <= 8000) return AppColors.aqiModerate;
     if (v <= 15000) return AppColors.aqiUnhealthySensitive;
@@ -2153,7 +2188,8 @@ class Helpers {
 
   // SO2 (Permen LHK P.14/2020)
   static String getSO2Status(double? v) {
-    if (v == null) return 'DATA TIDAK DITERIMA';
+    if (v == null || v.isNaN || v.isInfinite) return 'DATA TIDAK DITERIMA';
+    if (v < 0) return 'NILAI TIDAK VALID';
     if (v <= 52) return 'BAIK';
     if (v <= 180) return 'SEDANG';
     if (v <= 400) return 'TIDAK SEHAT';
@@ -2161,7 +2197,7 @@ class Helpers {
     return 'BERBAHAYA';
   }
   static Color getSO2Color(double? v) {
-    if (v == null) return AppColors.aqiNoData;
+    if (v == null || v.isNaN || v.isInfinite || v < 0) return AppColors.aqiNoData;
     if (v <= 52) return AppColors.aqiGood;
     if (v <= 180) return AppColors.aqiModerate;
     if (v <= 400) return AppColors.aqiUnhealthySensitive;
@@ -2171,7 +2207,8 @@ class Helpers {
 
   // O3
   static String getO3Status(double? v) {
-    if (v == null) return 'DATA TIDAK DITERIMA';
+    if (v == null || v.isNaN || v.isInfinite) return 'DATA TIDAK DITERIMA';
+    if (v < 0) return 'NILAI TIDAK VALID';
     if (v <= 120) return 'BAIK';
     if (v <= 235) return 'SEDANG';
     if (v <= 400) return 'TIDAK SEHAT';
@@ -2179,7 +2216,7 @@ class Helpers {
     return 'BERBAHAYA';
   }
   static Color getO3Color(double? v) {
-    if (v == null) return AppColors.aqiNoData;
+    if (v == null || v.isNaN || v.isInfinite || v < 0) return AppColors.aqiNoData;
     if (v <= 120) return AppColors.aqiGood;
     if (v <= 235) return AppColors.aqiModerate;
     if (v <= 400) return AppColors.aqiUnhealthySensitive;
@@ -2189,7 +2226,8 @@ class Helpers {
 
   // NO2
   static String getNO2Status(double? v) {
-    if (v == null) return 'DATA TIDAK DITERIMA';
+    if (v == null || v.isNaN || v.isInfinite) return 'DATA TIDAK DITERIMA';
+    if (v < 0) return 'NILAI TIDAK VALID';
     if (v <= 80) return 'BAIK';
     if (v <= 200) return 'SEDANG';
     if (v <= 1130) return 'TIDAK SEHAT';
@@ -2197,7 +2235,7 @@ class Helpers {
     return 'BERBAHAYA';
   }
   static Color getNO2Color(double? v) {
-    if (v == null) return AppColors.aqiNoData;
+    if (v == null || v.isNaN || v.isInfinite || v < 0) return AppColors.aqiNoData;
     if (v <= 80) return AppColors.aqiGood;
     if (v <= 200) return AppColors.aqiModerate;
     if (v <= 1130) return AppColors.aqiUnhealthySensitive;
@@ -2207,7 +2245,8 @@ class Helpers {
 
   // Temperature
   static String getTemperatureStatus(double? v) {
-    if (v == null) return 'DATA TIDAK DITERIMA';
+    if (v == null || v.isNaN || v.isInfinite) return 'DATA TIDAK DITERIMA';
+    if (v < 0) return 'NILAI TIDAK VALID';
     if (v < 20.5) return 'DINGIN';
     if (v < 22.8) return 'SEJUK NYAMAN';
     if (v < 25.8) return 'NYAMAN OPTIMAL';
@@ -2216,8 +2255,8 @@ class Helpers {
   }
 
   static Color getTemperatureColor(double? v) {
-    if (v == null) return AppColors.aqiNoData;
-    if (v < 20.5) return AppColors.aqiUnhealthy; 
+    if (v == null || v.isNaN || v.isInfinite || v < 0) return AppColors.aqiNoData;
+    if (v < 20.5) return AppColors.aqiUnhealthy;
     if (v < 22.8) return AppColors.warning;
     if (v < 25.8) return AppColors.aqiGood;
     if (v <= 27.1) return AppColors.warning;
@@ -2226,14 +2265,15 @@ class Helpers {
 
   // Humidity
   static String getHumidityStatus(double? v) {
-    if (v == null) return 'DATA TIDAK DITERIMA';
+    if (v == null || v.isNaN || v.isInfinite) return 'DATA TIDAK DITERIMA';
+    if (v < 0) return 'NILAI TIDAK VALID';
     if (v < 40) return 'KURANG LEMBAB';
     if (v <= 60) return 'BAIK';
     return 'LEMBAB';
   }
 
   static Color getHumidityColor(double? v) {
-    if (v == null) return AppColors.aqiNoData;
+    if (v == null || v.isNaN || v.isInfinite || v < 0) return AppColors.aqiNoData;
     if (v < 40) return AppColors.aqiUnhealthy;
     if (v <= 60) return AppColors.aqiGood;
     return AppColors.aqiUnhealthy;
@@ -2506,7 +2546,7 @@ class Helpers {
     final aqi = room.currentAQI;
 
     // 0. NO DATA
-    if (aqi == null) {
+    if (aqi == null || aqi.isNaN || aqi.isInfinite || aqi < 0) {
       recommendations.add('BELUM ADA DATA');
       recommendations.add(
           'Perangkat belum mengirimkan data yang valid. Data akan muncul setelah polling berhasil.');
@@ -2536,7 +2576,9 @@ class Helpers {
     // 2. PM2.5 (Permen LHK P.14/2020)
     final pm25 = data.pm25;
     if (pm25 != null) {
-      if (pm25 <= 15.5) {
+      if (pm25 < 0) {
+        recommendations.add('PM2.5: Nilai tidak valid. Periksa kondisi atau kalibrasi sensor.');
+      } else if (pm25 <= 15.5) {
         recommendations.add('PM2.5: Aman untuk perkuliahan. Jaga kebersihan lantai dan meja.');
       } else if (pm25 <= 55.4) {
         recommendations.add(
@@ -2556,7 +2598,9 @@ class Helpers {
     // 3. PM10
     final pm10 = data.pm10;
     if (pm10 != null) {
-      if (pm10 <= 50) {
+      if (pm10 < 0) {
+        recommendations.add('PM10: Nilai tidak valid. Periksa kondisi atau kalibrasi sensor.');
+      } else if (pm10 <= 50) {
         recommendations.add('PM10: Aman. Jaga kebersihan lantai dan meja.');
       } else if (pm10 <= 150) {
         recommendations.add(
@@ -2576,7 +2620,9 @@ class Helpers {
     // 4. CO
     final co = data.co;
     if (co != null) {
-      if (co <= 4000) {
+      if (co < 0) {
+        recommendations.add('CO: Nilai tidak valid. Periksa kondisi atau kalibrasi sensor.');
+      } else if (co <= 4000) {
         recommendations.add('CO: Aman untuk perkuliahan normal.');
       } else if (co <= 8000) {
         recommendations.add(
@@ -2596,7 +2642,9 @@ class Helpers {
     // 5. SO2 (Permen LHK P.14/2020)
     final so2 = data.so2;
     if (so2 != null) {
-      if (so2 <= 52) {
+      if (so2 < 0) {
+        recommendations.add('SO2: Nilai tidak valid. Periksa kondisi atau kalibrasi sensor.');
+      } else if (so2 <= 52) {
         recommendations.add('SO2: Aman untuk perkuliahan normal.');
       } else if (so2 <= 180) {
         recommendations.add(
@@ -2616,7 +2664,9 @@ class Helpers {
     // 6. O3
     final o3 = data.o3;
     if (o3 != null) {
-      if (o3 <= 120) {
+      if (o3 < 0) {
+        recommendations.add('O3: Nilai tidak valid. Periksa kondisi atau kalibrasi sensor.');
+      } else if (o3 <= 120) {
         recommendations.add('O3: Aman untuk perkuliahan normal.');
       } else if (o3 <= 235) {
         recommendations.add(
@@ -2636,7 +2686,9 @@ class Helpers {
     // 7. NO2
     final no2 = data.no2;
     if (no2 != null) {
-      if (no2 <= 80) {
+      if (no2 < 0) {
+        recommendations.add('NO2: Nilai tidak valid. Periksa kondisi atau kalibrasi sensor.');
+      } else if (no2 <= 80) {
         recommendations.add('NO2: Aman untuk perkuliahan normal.');
       } else if (no2 <= 200) {
         recommendations.add(
@@ -2656,7 +2708,9 @@ class Helpers {
     // 8. Suhu
     final temp = data.temperature;
     if (temp != null) {
-      if (temp < 20.5) {
+      if (temp < 0) {
+        recommendations.add('Suhu: Nilai tidak valid. Periksa kondisi atau kalibrasi sensor.');
+      } else if (temp < 20.5) {
         recommendations.add(
             'Suhu: Terlalu dingin. Naikkan suhu AC atau matikan sementara, dan gunakan pakaian hangat.');
       } else if (temp < 22.8) {
@@ -2677,7 +2731,9 @@ class Helpers {
     // 9. Kelembaban
     final humidity = data.humidity;
     if (humidity != null) {
-      if (humidity < 40) {
+      if (humidity < 0) {
+        recommendations.add('Kelembaban: Nilai tidak valid. Periksa kondisi atau kalibrasi sensor.');
+      } else if (humidity < 40) {
         recommendations.add(
             'Kelembaban: Udara terlalu kering (kurang lembab). Gunakan humidifier, hindari AC terlalu dingin, dan perbanyak minum air.');
       } else if (humidity <= 60) {
@@ -3223,10 +3279,10 @@ class RoomRealtime {
     return (id != null && id.isNotEmpty) ? id : null;
   }
 
-  static int? _toInt(dynamic v) {
+  static double? _toDouble(dynamic v) {
     if (v == null) return null;
-    if (v is num) return v.toInt();
-    return int.tryParse(v.toString());
+    if (v is num) return v.toDouble();
+    return double.tryParse(v.toString());
   }
 
   static DateTime? _toDate(dynamic v) {
@@ -3254,7 +3310,7 @@ class RoomRealtime {
           ? snap['iotDeviceName']?.toString()
           : current?.iotDeviceName,
       currentAQI: snap.containsKey('currentAQI')
-          ? _toInt(snap['currentAQI'])
+          ? _toDouble(snap['currentAQI'])
           : current?.currentAQI,
       currentData: cdRaw is Map
           ? RoomData.fromJson(Map<String, dynamic>.from(cdRaw))
@@ -3277,7 +3333,7 @@ class Room {
   /// Nama device IoT yang dikaitkan (diresolve backend dari `iotDeviceId`).
   /// `null` = belum ada device / cache lama tanpa field ini.
   final String? iotDeviceName;
-  final int? currentAQI;   // ✅ nullable — null = no_data
+  final double? currentAQI; // ✅ nullable — null = no_data, mendukung desimal
   final RoomData currentData;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -3308,7 +3364,7 @@ class Room {
       iotDeviceName: json['iotDeviceName']?.toString(),
       currentAQI: json['currentAQI'] == null
           ? null
-          : (json['currentAQI'] as num).toInt(),
+          : (json['currentAQI'] as num).toDouble(),
       currentData: RoomData.fromJson(json['currentData'] ?? {}),
       createdAt: DateTime.parse(json['createdAt']),
       updatedAt: DateTime.parse(json['updatedAt']),
@@ -3438,7 +3494,7 @@ class SensorData {
   final String roomId;
   final String roomName;
   final String buildingName;
-  final int? aqi;
+  final double? aqi;
   final double? pm25;
   final double? pm10;
   final double? co;
@@ -3478,12 +3534,6 @@ class SensorData {
     return double.tryParse(v.toString());
   }
 
-  static int? _i(dynamic v) {
-    if (v == null) return null;
-    if (v is num) return v.toInt();
-    return int.tryParse(v.toString());
-  }
-
   factory SensorData.fromJson(Map<String, dynamic> json) {
     return SensorData(
       id: json['_id']?.toString() ??
@@ -3492,7 +3542,7 @@ class SensorData {
       roomId: json['roomId']?.toString() ?? '',
       roomName: json['roomName']?.toString() ?? '',
       buildingName: json['buildingName']?.toString() ?? '',
-      aqi: _i(json['aqi']),
+      aqi: _n(json['aqi']),
       pm25: _n(json['pm25']),
       pm10: _n(json['pm10']),
       co: _n(json['co']),
@@ -8460,7 +8510,7 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Text(
-                        aqi?.toString() ?? '—',
+                        Helpers.formatAQI(aqi),
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w800,
@@ -10705,7 +10755,6 @@ import '../../../data/repositories/aqi_info_repository.dart';
 import '../../../data/models/aqi_info.dart';
 import '../../../core/constants/colors.dart';
 
-
 class AQIInfoScreen extends StatefulWidget {
   const AQIInfoScreen({super.key});
 
@@ -10789,7 +10838,7 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
         const SizedBox(height: 20),
         _ExpandableSection(
           emoji: '📖',
-          title: 'Apa itu AQI/ISPU?',
+          title: 'Apa itu ISPU?',
           color: AppColors.primary,
           child: _buildWhatIsAQI(info),
         ),
@@ -10908,174 +10957,176 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _paragraph(
-          'Air Quality Index (AQI) atau ISPU (Indeks Standar Pencemar Udara) '
+          'ISPU (Indeks Standar Pencemar Udara) '
           'adalah angka tanpa satuan yang menunjukkan seberapa bersih atau '
           'tercemar udara pada suatu lokasi, serta dampak kesehatannya.',
         ),
         const SizedBox(height: 12),
         _paragraph(
-          'Aplikasi ini mengikuti standar PP No. 22 Tahun 2021 tentang '
-          'Penyelenggaraan Perlindungan dan Pengelolaan Lingkungan Hidup. '
-          'Nilai ISPU dikelompokkan menjadi 5 kategori: Baik, Sedang, '
-          'Tidak Sehat, Sangat Tidak Sehat, dan Berbahaya.',
+          'Aplikasi ini mengacu pada Peraturan Menteri Lingkungan Hidup dan '
+          'Kehutanan Republik Indonesia Nomor P.14 / MENLHK / SETJEN / KUM.1 / 7 / 2020 '
+          'tentang Indeks Standar Pencemar Udara. Nilai ISPU dikelompokkan '
+          'menjadi 5 kategori: Baik, Sedang, Tidak Sehat, Sangat Tidak Sehat, '
+          'dan Berbahaya.',
         ),
         const SizedBox(height: 12),
         _paragraph(
-          'ISPU dipengaruhi oleh konsentrasi partikel polusi di udara, yaitu PM2.5, PM10, '
-          'serta gas CO, SO2, O3, dan NO2. Semakin tinggi konsentrasi parameter tersebut, '
-          'semakin tinggi nilai ISPU, dan semakin besar risiko kesehatan bagi penghuni ruangan.',
+          'ISPU dihitung dari konsentrasi partikel (PM2.5, PM10) dan gas (CO, SO2, NO2, O3) '
+          'pencemar udara yang terukur oleh perangkat. Semakin tinggi '
+          'konsentrasi parameter tersebut, semakin tinggi nilai ISPU dan semakin '
+          'besar risiko kesehatan bagi penghuni ruangan.',
         ),
         const SizedBox(height: 12),
         _paragraph(
-          'Setiap parameter (PM2.5, PM10, CO, SO2, O3, dan NO2) dihitung '
-          'terpisah menggunakan interpolasi linear terhadap tabel breakpoint '
-          'PP 22/2021. Nilai ISPU ruangan adalah nilai MAX dari keenam parameter.',
+          'Setiap parameter yang tersedia dihitung terpisah menggunakan rumus '
+          'interpolasi linear terhadap tabel batas konsentrasi. '
+          'Nilai ISPU ruangan diambil '
+          'dari nilai tertinggi dari parameter yang terukur.',
         ),
         const SizedBox(height: 16),
         _subheading('Tabel Breakpoint PM2.5'),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         _breakpointTable(
-          headers: const ['ISPU Bawah', 'ISPU Atas', 'Kons. Bawah', 'Kons. Atas'],
+          headers: const ['ISPU (Ib)', 'ISPU (Ia)', 'Kons. (Xb)', 'Kons. (Xa)'],
           rows: const [
-            ['0', '50', '0', '55'],
-            ['51', '100', '56', '150'],
-            ['101', '200', '151', '250'],
-            ['201', '300', '251', '350'],
-            ['301', '500', '351', '500'],
+            ['0', '50', '0', '15,5'],
+            ['51', '100', '15,5', '55,4'],
+            ['101', '200', '55,4', '150,4'],
+            ['201', '300', '150,4', '250,4'],
+            ['301', '500', '250,4', '500'],
           ],
           unit: 'μg/m³',
         ),
         const SizedBox(height: 16),
         _subheading('Tabel Breakpoint PM10'),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         _breakpointTable(
-          headers: const ['ISPU Bawah', 'ISPU Atas', 'Kons. Bawah', 'Kons. Atas'],
+          headers: const ['ISPU (Ib)', 'ISPU (Ia)', 'Kons. (Xb)', 'Kons. (Xa)'],
           rows: const [
             ['0', '50', '0', '50'],
-            ['51', '100', '51', '150'],
-            ['101', '200', '151', '350'],
-            ['201', '300', '351', '420'],
-            ['301', '500', '421', '500'],
-          ],
-          unit: 'μg/m³',
-        ),
-        const SizedBox(height: 16),
-        _subheading('Tabel Breakpoint CO'),
-        const SizedBox(height: 16),
-        _breakpointTable(
-          headers: const ['ISPU Bawah', 'ISPU Atas', 'Kons. Bawah', 'Kons. Atas'],
-          rows: const [
-            ['0', '50', '0', '4.000'],
-            ['51', '100', '4.001', '8.000'],
-            ['101', '200', '8.001', '15.000'],
-            ['201', '300', '15.001', '30.000'],
-            ['301', '500', '30.001', '45.000'],
+            ['51', '100', '50', '150'],
+            ['101', '200', '150', '350'],
+            ['201', '300', '350', '420'],
+            ['301', '500', '420', '500'],
           ],
           unit: 'μg/m³',
         ),
         const SizedBox(height: 16),
         _subheading('Tabel Breakpoint SO2'),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         _breakpointTable(
-          headers: const ['ISPU Bawah', 'ISPU Atas', 'Kons. Bawah', 'Kons. Atas'],
+          headers: const ['ISPU (Ib)', 'ISPU (Ia)', 'Kons. (Xb)', 'Kons. (Xa)'],
           rows: const [
-            ['0', '50', '0', '80'],
-            ['51', '100', '81', '365'],
-            ['101', '200', '366', '800'],
-            ['201', '300', '801', '1.600'],
-            ['301', '500', '1.601', '3.000'],
+            ['0', '50', '0', '52'],
+            ['51', '100', '52', '180'],
+            ['101', '200', '180', '400'],
+            ['201', '300', '400', '800'],
+            ['301', '500', '800', '1.200'],
+          ],
+          unit: 'μg/m³',
+        ),
+        const SizedBox(height: 16),
+        _subheading('Tabel Breakpoint CO'),
+        const SizedBox(height: 12),
+        _breakpointTable(
+          headers: const ['ISPU (Ib)', 'ISPU (Ia)', 'Kons. (Xb)', 'Kons. (Xa)'],
+          rows: const [
+            ['0', '50', '0', '4.000'],
+            ['51', '100', '4.000', '8.000'],
+            ['101', '200', '8.000', '15.000'],
+            ['201', '300', '15.000', '30.000'],
+            ['301', '500', '30.000', '45.000'],
           ],
           unit: 'μg/m³',
         ),
         const SizedBox(height: 16),
         _subheading('Tabel Breakpoint O3'),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         _breakpointTable(
-          headers: const ['ISPU Bawah', 'ISPU Atas', 'Kons. Bawah', 'Kons. Atas'],
+          headers: const ['ISPU (Ib)', 'ISPU (Ia)', 'Kons. (Xb)', 'Kons. (Xa)'],
           rows: const [
             ['0', '50', '0', '120'],
-            ['51', '100', '121', '235'],
-            ['101', '200', '236', '400'],
-            ['201', '300', '401', '800'],
-            ['301', '500', '801', '1.000'],
+            ['51', '100', '120', '235'],
+            ['101', '200', '235', '400'],
+            ['201', '300', '400', '800'],
+            ['301', '500', '800', '1.000'],
           ],
           unit: 'μg/m³',
         ),
         const SizedBox(height: 16),
         _subheading('Tabel Breakpoint NO2'),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         _breakpointTable(
-          headers: const ['ISPU Bawah', 'ISPU Atas', 'Kons. Bawah', 'Kons. Atas'],
+          headers: const ['ISPU (Ib)', 'ISPU (Ia)', 'Kons. (Xb)', 'Kons. (Xa)'],
           rows: const [
             ['0', '50', '0', '80'],
-            ['51', '100', '81', '200'],
-            ['101', '200', '201', '1.130'],
-            ['201', '300', '1.131', '2.260'],
-            ['301', '500', '2.261', '3.000'],
+            ['51', '100', '80', '200'],
+            ['101', '200', '200', '1.130'],
+            ['201', '300', '1.130', '2.260'],
+            ['301', '500', '2.260', '3.000'],
           ],
           unit: 'μg/m³',
         ),
         const SizedBox(height: 16),
         _subheading('Rumus ISPU'),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         _codeBox(
-          'ISPU = ((ISPU_high − ISPU_low) / (C_high − C_low)) × (C − C_low) + ISPU_low'
+          'I = ((Ia − Ib) / (Xa − Xb)) × (Xx − Xb) + Ib',
         ),
         const SizedBox(height: 12),
-        _paragraph(
-          'Keterangan:',
-        ),
+        _paragraph('Keterangan:'),
+        const SizedBox(height: 8),
         _bulletList([
-          'C = konsentrasi partikel (μg/m³)',
-          'C_low =  batas bawah konsentrasi pada segmen',
-          'C_high = batas atas konsentrasi pada segmen',
-          'ISPU_low = batas bawah nilai ISPU pada segmen',
-          'ISPU_high = batas atas nilai ISPU pada segmen',
+          'I  = ISPU terhitung (dibulatkan ke bilangan bulat terdekat)',
+          'Ia = ISPU batas atas pada segmen',
+          'Ib = ISPU batas bawah pada segmen',
+          'Xa = Konsentrasi ambien batas atas (μg/m³)',
+          'Xb = Konsentrasi ambien batas bawah (μg/m³)',
+          'Xx = Konsentrasi ambien nyata hasil pengukuran (μg/m³)',
         ]),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         _subheading('Contoh Perhitungan'),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         _paragraph(
-          'Diketahui PM2.5 ruangan = 100 μg/m³. Nilai ini berada pada '
-          'segmen kedua, yaitu:',
+          'Diketahui pada suatu ruangan terdapat dua partikel pencemar udara yang dilakukan pengukuran, yaitu PM2.5 dan PM10. '
+          'PM2.5 pada ruangan tersebut adalah 31 μg/m³. Berdasarkan pada tabel breakpoint PM2.5, nilai ini berada pada segmen '
+          'kedua (15,5 sampai 55,4 μg/m³), sehingga:',
         ),
-
+        const SizedBox(height: 8),
         _bulletList([
-          'C_low = 56',
-          'C_high = 150',
-          'C_high = batas atas konsentrasi pada segmen',
-          'ISPU_low = 51',
-          'ISPU_high = 100',
+          'Xb = 15,5',
+          'Xa = 55,4',
+          'Ib = 51',
+          'Ia = 100',
         ]),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
         _codeBox(
-          'ISPU = ((100 − 51) / (150 − 56)) × (100 − 56) + 51\n'
-          '     = (49 / 94) × 44 + 51\n'
-          '     = 22.94 + 51\n'
-          '     ≈ 74',
+          'I = ((100 − 51) / (55,4 − 15,5)) × (31 − 15,5) + 51\n'
+          '  = (49 / 39,9) × 15,5 + 51\n'
+          '  = 19,04 + 51\n'
+          '  ≈ 70 (Kategori Sedang)',
         ),
         const SizedBox(height: 12),
-         _paragraph(
-          'Diketahui PM10 ruangan = 30 μg/m³. Nilai ini berada pada '
-          'segmen pertama, yaitu:',
-        ),
-        _bulletList([
-          'C_low = 0',
-          'C_high = 50',
-          'ISPU_low = 0',
-          'ISPU_high = 50',
-        ]),
-        const SizedBox(height: 12),
-        _codeBox(
-          'ISPU = ((30 − 0) / (50 − 0)) × (50 − 0) + 0\n'
-          '     = (30 / 50) × 50\n'
-          '     = 30',
-        ),
-        const SizedBox(height: 12), 
-
         _paragraph(
-          'Nilai ISPU dalam ruangan diambil dari partikel yang lebih dominan, yaitu PM2.5 yang memiliki nilai lebih tinggi dari PM10.\n'
-          'Maka, ISPU ruangan tersbeut adalah 74.',
+          'Sementara itu, nilai konsentrasi pada PM10 di ruangan tersebut adalah 30 μg/m³, pada tabel breakpoint PM10, nilai ini berada pada segmen pertama '
+          '(0 – 50 μg/m³):',
+        ),
+        const SizedBox(height: 8),
+        _bulletList([
+          'Xb = 0',
+          'Xa = 50',
+          'Ib = 0',
+          'Ia = 50',
+        ]),
+        const SizedBox(height: 8),
+        _codeBox(
+          'I = ((50 − 0) / (50 − 0)) × (30 − 0) + 0\n'
+          '  = 30 (Kategori Baik)',
+        ),
+        const SizedBox(height: 12),
+        _paragraph(
+          'Maka, nilai ISPU ruangan tersebut diambil dari nilai parameter kritis atau nilai tertinggi pada partikel (dan gas jika ada) yang dilakukan pengukuran, '
+          'yaitu PM2.5 dengan nilai 70. Maka, ISPU ruangan tersebut adalah 70 dengan kategori sedang'
         ),
       ],
     );
@@ -11090,8 +11141,8 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
         name: 'PM2.5',
         abbreviation: 'PM2.5',
         description:
-            'Partikel halus berukuran ≤ 2.5 mikrometer yang melayang di udara '
-            'ruangan. Di dalam ruangan, partikel ini berasal dari asap rokok, '
+            'Partikel halus berukuran ≤ 2,5 mikrometer yang melayang di udara '
+            'ruangan. Di dalam ruangan, ini berasal dari asap rokok, '
             'uap memasak, printer, lilin, dan debu halus yang tersuspensi. '
             'Ukurannya sangat kecil sehingga dapat menembus jauh ke dalam '
             'paru-paru dan masuk ke sistem peredaran darah.',
@@ -11102,7 +11153,7 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
         source:
             'Asap rokok, uap memasak, printer, lilin, debu furnitur, VOC '
             'dari cat/furnitur baru, partikel dari ventilasi.',
-        safeRange: '0 – 55 μg/m³ (ISPU ≤ 50)',
+        safeRange: '0 – 15,5 μg/m³ (ISPU ≤ 50)',
         icon: '🏗️',
       ),
       AQIParameter(
@@ -11111,14 +11162,14 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
         description:
             'Partikel berukuran ≤ 10 mikrometer yang tersuspensi di udara '
             'ruangan. Di dalam ruangan, partikel ini berasal dari debu lantai, '
-            'serat kain/sofa, spora jamur, dan partikel dari luar yang masuk '
+            'serat kain, spora jamur, dan partikel dari luar yang masuk '
             'melalui pintu/jendela/ventilasi.',
         unit: 'μg/m³',
         impact:
             'Iritasi mata, hidung, tenggorokan, dan saluran pernapasan bagian '
-            'atas; memperburuk alergi debu.',
+            'atas dan memperburuk individu dengan alergi debu.',
         source:
-            'Debu lantai/meja, serat kain & karpet, spora jamur, partikel '
+            'Debu lantai dan meja, serat kain, spora jamur, partikel '
             'masuk dari ventilasi.',
         safeRange: '0 – 50 μg/m³ (ISPU ≤ 50)',
         icon: '🏗️',
@@ -11152,27 +11203,8 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
         source:
             'Pembakaran bahan bakar fosil, asap kendaraan, kompor gas, '
             'pembakaran lilin, ventilasi dari luar.',
-        safeRange: '0 – 80 μg/m³ (ISPU ≤ 50)',
+        safeRange: '0 – 52 μg/m³ (ISPU ≤ 50)',
         icon: '🏭',
-      ),
-      AQIParameter(
-        name: 'Ozon',
-        abbreviation: 'O3',
-        description:
-            'Gas yang terbentuk dari reaksi fotokimia antara nitrogen oksida '
-            '(NOx) dan senyawa organik volatil (VOC) dengan bantuan sinar '
-            'matahari. Di dalam ruangan, O3 dapat berasal dari peralatan '
-            'elektronik seperti printer, mesin fotokopi, dan air purifier '
-            'yang menghasilkan ozon, atau masuk dari luar.',
-        unit: 'μg/m³',
-        impact:
-            'Iritasi saluran pernapasan, penurunan fungsi paru-paru, '
-            'memperburuk asma, nyeri dada saat bernapas dalam.',
-        source:
-            'Reaksi fotokimia di luar ruangan, peralatan elektronik '
-            '(printer, fotokopi), air purifier tipe ozon, ventilasi dari luar.',
-        safeRange: '0 – 120 μg/m³ (ISPU ≤ 50)',
-        icon: '⚡',
       ),
       AQIParameter(
         name: 'Nitrogen Dioksida',
@@ -11194,6 +11226,25 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
         icon: '🚗',
       ),
       AQIParameter(
+        name: 'Ozon',
+        abbreviation: 'O3',
+        description:
+            'Gas yang terbentuk dari reaksi fotokimia antara nitrogen oksida '
+            '(NOx) dan senyawa organik volatil (VOC) dengan bantuan sinar '
+            'matahari. Di dalam ruangan, O3 dapat berasal dari peralatan '
+            'elektronik seperti printer, mesin fotokopi, dan air purifier '
+            'yang menghasilkan ozon, atau masuk dari luar.',
+        unit: 'μg/m³',
+        impact:
+            'Iritasi saluran pernapasan, penurunan fungsi paru-paru, '
+            'memperburuk asma, nyeri dada saat bernapas dalam.',
+        source:
+            'Reaksi fotokimia di luar ruangan, peralatan elektronik '
+            '(printer, fotokopi), air purifier tipe ozon, ventilasi dari luar.',
+        safeRange: '0 – 120 μg/m³ (ISPU ≤ 50)',
+        icon: '⚡',
+      ),
+      AQIParameter(
         name: 'Suhu',
         abbreviation: 'T',
         description:
@@ -11202,11 +11253,11 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
             'saat belajar atau bekerja.',
         unit: '°C',
         impact:
-            'Ketidaknyamanan, dehidrasi, penurunan konsentrasi, gangguan tidur.',
+            'Ketidaknyamanan termal, dehidrasi, penurunan konsentrasi, kedinginan atau kepanasan.',
         source:
             'Cuaca eksternal, peralatan elektronik, jumlah orang dalam ruangan, '
-            'AC/kipas/pemanas.',
-        safeRange: '24 – 27 °C',
+            'AC / kipas / pemanas.',
+        safeRange: '22,8 – 25,7 °C (Nyaman Optimal)',
         icon: '🌡️',
       ),
       AQIParameter(
@@ -11218,11 +11269,10 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
             'dinding, plafon, atau unit AC.',
         unit: '%',
         impact:
-            'Pertumbuhan jamur & tungau, alergi, iritasi pernapasan, '
-            'ketidaknyamanan.',
+            'Pertumbuhan jamur & tungau (terlalu lembab), alergi, iritasi / kekeringan saluran pernapasan (terlalu kering).',
         source:
             'Aktivitas manusia (bernafas, berkeringat), AC, ventilasi, cuaca.',
-        safeRange: '40 – 60 %',
+        safeRange: '40 – 60 % (Baik)',
         icon: '💧',
       ),
     ];
@@ -11231,11 +11281,11 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _paragraph(
-          'Aplikasi memantau 8 parameter lingkungan di dalam ruangan. '
-          'Enam parameter polutan (PM2.5, PM10, CO, SO2, O3, dan NO2) '
-          'menentukan nilai AQI/ISPU ruangan (diambil nilai MAX dari '
-          'keenam parameter), sedangkan dua parameter lainnya (suhu dan '
-          'kelembaban) memberi konteks kenyamanan & ventilasi ruangan.',
+          'Aplikasi memantau delapan parameter lingkungan di dalam ruangan. '
+          'Dua parameter partikel yaitu PM2.5 dan PM10, dan '
+          'empat parameter gas yaitu CO, SO2, NO2, dan O3. '
+          'Parameter partikel dan gas tersebut menentukan nilai ISPU ruangan, sedangkan dua parameter lainnya yaitu suhu dan '
+          'kelembaban yang memberi konteks kenyamanan ruangan.',
         ),
         const SizedBox(height: 16),
         ...indoorParams.map(_buildParameterCard),
@@ -11312,10 +11362,12 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _paragraph(
-          'Kategori kualitas udara menggunakan indikator warna menentukan cara membaca angka AQI. '
+          'Kategori kualitas udara menggunakan indikator warna sesuai '
+          'Permen LHK Nomor P.14 / MENLHK / SETJEN / KUM.1/7 / 2020 untuk memudahkan '
+          'pembacaan status udara dan kenyamanan ruangan.',
         ),
         const SizedBox(height: 16),
-        _subheading('Kategori AQI/ISPU'),
+        _subheading('Kategori ISPU'),
         const SizedBox(height: 8),
         ...info.categories.map(_buildCategoryRow),
         const SizedBox(height: 20),
@@ -11324,79 +11376,79 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
         _parameterCategoryTable(
           title: 'PM2.5 (μg/m³)',
           rows: const [
-            {'range': '0 – 55', 'label': 'Baik', 'color': AppColors.aqiGood},
-            {'range': '56 – 150', 'label': 'Sedang', 'color': AppColors.aqiModerate},
-            {'range': '151 – 250', 'label': 'Tidak Sehat', 'color': AppColors.aqiUnhealthySensitive},
-            {'range': '251 – 350', 'label': 'Sangat Tidak Sehat', 'color': AppColors.aqiUnhealthy},
-            {'range': '351 – 500', 'label': 'Berbahaya', 'color': AppColors.aqiHazardous},
+            {'range': '0 – 15,5', 'label': 'Baik', 'color': AppColors.aqiGood},
+            {'range': '>15,5 – 55,4', 'label': 'Sedang', 'color': AppColors.aqiModerate},
+            {'range': '>55,4 – 150,4', 'label': 'Tidak Sehat', 'color': AppColors.aqiUnhealthySensitive},
+            {'range': '>150,4 – 250,4', 'label': 'Sangat Tidak Sehat', 'color': AppColors.aqiUnhealthy},
+            {'range': '>250,4 – 500', 'label': 'Berbahaya', 'color': AppColors.aqiHazardous},
           ],
         ),
         _parameterCategoryTable(
           title: 'PM10 (μg/m³)',
           rows: const [
             {'range': '0 – 50', 'label': 'Baik', 'color': AppColors.aqiGood},
-            {'range': '51 – 150', 'label': 'Sedang', 'color': AppColors.aqiModerate},
-            {'range': '151 – 350', 'label': 'Tidak Sehat', 'color': AppColors.aqiUnhealthySensitive},
-            {'range': '351 – 420', 'label': 'Sangat Tidak Sehat', 'color': AppColors.aqiUnhealthy},
-            {'range': '421 – 500', 'label': 'Berbahaya', 'color': AppColors.aqiHazardous},
+            {'range': '>50 – 150', 'label': 'Sedang', 'color': AppColors.aqiModerate},
+            {'range': '>150 – 350', 'label': 'Tidak Sehat', 'color': AppColors.aqiUnhealthySensitive},
+            {'range': '>350 – 420', 'label': 'Sangat Tidak Sehat', 'color': AppColors.aqiUnhealthy},
+            {'range': '>420 – 500', 'label': 'Berbahaya', 'color': AppColors.aqiHazardous},
           ],
         ),
         _parameterCategoryTable(
-          title: 'CO (µg/m³)', 
+          title: 'CO (µg/m³)',
           rows: const [
             {'range': '0 – 4.000', 'label': 'Baik', 'color': AppColors.aqiGood},
-            {'range': '4.001 – 8.000', 'label': 'Sedang', 'color': AppColors.aqiModerate},
-            {'range': '8.001 – 15.000', 'label': 'Tidak Sehat', 'color': AppColors.aqiUnhealthySensitive},
-            {'range': '15.001 – 30.000', 'label': 'Sangat Tidak Sehat', 'color': AppColors.aqiUnhealthy},
-            {'range': '> 30.000', 'label': 'Berbahaya', 'color': AppColors.aqiHazardous},
+            {'range': '>4.000 – 8.000', 'label': 'Sedang', 'color': AppColors.aqiModerate},
+            {'range': '>8.000 – 15.000', 'label': 'Tidak Sehat', 'color': AppColors.aqiUnhealthySensitive},
+            {'range': '>15.000 – 30.000', 'label': 'Sangat Tidak Sehat', 'color': AppColors.aqiUnhealthy},
+            {'range': '>30.000 – 45.000', 'label': 'Berbahaya', 'color': AppColors.aqiHazardous},
           ],
         ),
         _parameterCategoryTable(
           title: 'SO2 (μg/m³)',
           rows: const [
-            {'range': '0 – 80', 'label': 'Baik', 'color': AppColors.aqiGood},
-            {'range': '81 – 365', 'label': 'Sedang', 'color': AppColors.aqiModerate},
-            {'range': '366 – 800', 'label': 'Tidak Sehat', 'color': AppColors.aqiUnhealthySensitive},
-            {'range': '801 – 1.600', 'label': 'Sangat Tidak Sehat', 'color': AppColors.aqiUnhealthy},
-            {'range': '1.601 – 3.000', 'label': 'Berbahaya', 'color': AppColors.aqiHazardous},
+            {'range': '0 – 52', 'label': 'Baik', 'color': AppColors.aqiGood},
+            {'range': '>52 – 180', 'label': 'Sedang', 'color': AppColors.aqiModerate},
+            {'range': '>180 – 400', 'label': 'Tidak Sehat', 'color': AppColors.aqiUnhealthySensitive},
+            {'range': '>400 – 800', 'label': 'Sangat Tidak Sehat', 'color': AppColors.aqiUnhealthy},
+            {'range': '>800 – 1.200', 'label': 'Berbahaya', 'color': AppColors.aqiHazardous},
           ],
         ),
         _parameterCategoryTable(
           title: 'O3 (μg/m³)',
           rows: const [
             {'range': '0 – 120', 'label': 'Baik', 'color': AppColors.aqiGood},
-            {'range': '121 – 235', 'label': 'Sedang', 'color': AppColors.aqiModerate},
-            {'range': '236 – 400', 'label': 'Tidak Sehat', 'color': AppColors.aqiUnhealthySensitive},
-            {'range': '401 – 800', 'label': 'Sangat Tidak Sehat', 'color': AppColors.aqiUnhealthy},
-            {'range': '801 – 1.000', 'label': 'Berbahaya', 'color': AppColors.aqiHazardous},
+            {'range': '>120 – 235', 'label': 'Sedang', 'color': AppColors.aqiModerate},
+            {'range': '>235 – 400', 'label': 'Tidak Sehat', 'color': AppColors.aqiUnhealthySensitive},
+            {'range': '>400 – 800', 'label': 'Sangat Tidak Sehat', 'color': AppColors.aqiUnhealthy},
+            {'range': '>800 – 1.000', 'label': 'Berbahaya', 'color': AppColors.aqiHazardous},
           ],
         ),
         _parameterCategoryTable(
           title: 'NO2 (μg/m³)',
           rows: const [
             {'range': '0 – 80', 'label': 'Baik', 'color': AppColors.aqiGood},
-            {'range': '81 – 200', 'label': 'Sedang', 'color': AppColors.aqiModerate},
-            {'range': '201 – 1.130', 'label': 'Tidak Sehat', 'color': AppColors.aqiUnhealthySensitive},
-            {'range': '1.131 – 2.260', 'label': 'Sangat Tidak Sehat', 'color': AppColors.aqiUnhealthy},
-            {'range': '2.261 – 3.000', 'label': 'Berbahaya', 'color': AppColors.aqiHazardous},
+            {'range': '>80 – 200', 'label': 'Sedang', 'color': AppColors.aqiModerate},
+            {'range': '>200 – 1.130', 'label': 'Tidak Sehat', 'color': AppColors.aqiUnhealthySensitive},
+            {'range': '>1.130 – 2.260', 'label': 'Sangat Tidak Sehat', 'color': AppColors.aqiUnhealthy},
+            {'range': '>2.260 – 3.000', 'label': 'Berbahaya', 'color': AppColors.aqiHazardous},
           ],
         ),
         _parameterCategoryTable(
           title: 'Suhu (°C)',
           rows: const [
-            {'range': '< 24', 'label': 'Dingin', 'color': Colors.blue},
-            {'range': '24 – 27', 'label': 'Ideal', 'color': AppColors.aqiGood},
-            {'range': '28 – 30', 'label': 'Hangat', 'color': AppColors.warning},
-            {'range': '> 30', 'label': 'Panas', 'color': AppColors.error},
+            {'range': '< 20,5', 'label': 'Dingin', 'color': AppColors.aqiUnhealthy},
+            {'range': '20,5 – 22,7', 'label': 'Sejuk Nyaman', 'color': AppColors.warning},
+            {'range': '22,8 – 25,7', 'label': 'Nyaman Optimal', 'color': AppColors.aqiGood},
+            {'range': '25,8 – 27,1', 'label': 'Hangat Nyaman', 'color': AppColors.warning},
+            {'range': '> 27,1', 'label': 'Panas', 'color': AppColors.aqiUnhealthy},
           ],
         ),
         _parameterCategoryTable(
           title: 'Kelembaban (%)',
           rows: const [
-            {'range': '< 40', 'label': 'Kering', 'color': AppColors.aqiUnhealthySensitive},
-            {'range': '40 – 60', 'label': 'Ideal', 'color': AppColors.aqiGood},
-            {'range': '61 – 70', 'label': 'Lembab', 'color': AppColors.aqiModerate},
-            {'range': '> 70', 'label': 'Tidak Nyaman', 'color': AppColors.aqiUnhealthy},
+            {'range': '< 40', 'label': 'Kurang Lembab', 'color': AppColors.aqiUnhealthy},
+            {'range': '40 – 60', 'label': 'Baik', 'color': AppColors.aqiGood},
+            {'range': '> 60', 'label': 'Lembab', 'color': AppColors.aqiUnhealthy},
           ],
         ),
       ],
@@ -11595,19 +11647,19 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
   }
 
   // ============================================================
-  // 5. DAMPAK KESEHATAN & REKOMENDASI
+  // 5. DAMPAK KESEHATAN & REKOMENDASI (diselaraskan dengan helpers.dart)
   // ============================================================
   Widget _buildHealth(AQIInfo info) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _paragraph(
-          'Semakin tinggi nilai AQI/ISPU, semakin besar risiko kesehatan bagi '
+          'Semakin tinggi nilai ISPU, semakin besar risiko kesehatan bagi '
           'seluruh penghuni ruangan, terutama kelompok sensitif (anak-anak, '
           'lansia, ibu hamil, dan penderita gangguan pernapasan).',
         ),
         const SizedBox(height: 16),
-        _subheading('Dampak AQI/ISPU pada Ruangan'),
+        _subheading('Dampak ISPU pada Ruangan'),
         const SizedBox(height: 8),
         ...info.categories.map(
           (c) => Container(
@@ -11664,37 +11716,33 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
           title: 'PM2.5 (μg/m³)',
           rows: const [
             {
-              'range': '0 – 55',
+              'range': '0 – 15,5',
               'color': AppColors.aqiGood,
               'rec': 'Aman untuk perkuliahan. Jaga kebersihan lantai dan meja.',
             },
             {
-              'range': '56 – 150',
+              'range': '>15,5 – 55,4',
               'color': AppColors.aqiModerate,
               'rec':
-                  'Nyalakan air purifier bila ada. Hindari aktivitas berdebu '
-                      '(menyapu kering, buka jendela saat lalu lintas padat).',
+                  'Nyalakan air purifier bila ada. Hindari aktivitas berdebu.',
             },
             {
-              'range': '151 – 250',
+              'range': '>55,4 – 150,4',
               'color': AppColors.aqiUnhealthySensitive,
               'rec':
-                  'Wajib nyalakan air purifier. Masker disarankan. Tutup jendela. '
-                      'Bersihkan filter AC/purifier.',
+                  'Wajib nyalakan air purifier. Masker disarankan. Tutup jendela.',
             },
             {
-              'range': '251 – 350',
+              'range': '>150,4 – 250,4',
               'color': AppColors.aqiUnhealthy,
               'rec':
-                  'Masker wajib (surgical/N95). Air purifier kecepatan maksimum. '
-                      'Pertimbangkan relokasi kelas atau daring.',
+                  'Masker wajib (surgical/N95). Air purifier kecepatan maksimum.',
             },
             {
-              'range': '351 – 500',
+              'range': '> 250,4',
               'color': AppColors.aqiHazardous,
               'rec':
-                  'Tidak ada aktivitas tatap muka. Evakuasi ruangan bila perlu. '
-                      'Air purifier 24 jam. Investigasi sumber polusi.',
+                  'Tidak ada aktivitas tatap muka. Evakuasi ruangan bila perlu.',
             },
           ],
         ),
@@ -11707,70 +11755,61 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
               'rec': 'Aman. Jaga kebersihan lantai dan meja.',
             },
             {
-              'range': '51 – 150',
+              'range': '>50 – 150',
               'color': AppColors.aqiModerate,
               'rec':
-                  'Bersihkan kelas secara basah (pel basah) sebelum perkuliahan. '
-                      'Hindari menyapu kering. Pastikan filter AC bersih.',
+                  'Bersihkan kelas secara basah (pel basah) sebelum perkuliahan.',
             },
             {
-              'range': '151 – 350',
+              'range': '>150 – 350',
               'color': AppColors.aqiUnhealthySensitive,
               'rec':
-                  'Masker disarankan. Nyalakan air purifier. Tutup jendela. '
-                      'Pel basah lebih sering.',
+                  'Masker disarankan. Nyalakan air purifier. Tutup jendela.',
             },
             {
-              'range': '351 – 420',
+              'range': '>350 – 420',
               'color': AppColors.aqiUnhealthy,
               'rec':
-                  'Masker wajib. Air purifier kecepatan maksimum. Batasi '
-                      'aktivitas fisik. Pertimbangkan daring.',
+                  'Masker wajib. Air purifier kecepatan maksimum. Batasi aktivitas fisik.',
             },
             {
-              'range': '421 – 500',
+              'range': '> 420',
               'color': AppColors.aqiHazardous,
               'rec':
-                  'Tidak ada aktivitas tatap muka. Evakuasi. Investigasi sumber '
-                      'debu (renovasi/jalan raya/gudang).',
+                  'Tidak ada aktivitas tatap muka. Evakuasi. Investigasi sumber debu.',
             },
           ],
         ),
         _buildParameterRecommendationCard(
-          title: 'CO (µg/m³)', 
+          title: 'CO (µg/m³)',
           rows: const [
             {
               'range': '0 – 4.000',
               'color': AppColors.aqiGood,
-              'rec': 'Ventilasi sangat baik. Aman untuk perkuliahan normal.',
+              'rec': 'Aman untuk perkuliahan normal.',
             },
             {
-              'range': '4.001 – 8.000',
+              'range': '>4.000 – 8.000',
               'color': AppColors.aqiModerate,
-              'rec':
-                  'Pastikan ventilasi mekanis/AC fresh air berjalan. Bila '
-                      'memungkinkan buka pintu/jendela sesaat.',
+              'rec': 'Pastikan ventilasi mekanis/AC fresh air berjalan.',
             },
             {
-              'range': '8.001 – 15.000',
+              'range': '>8.000 – 15.000',
               'color': AppColors.aqiUnhealthySensitive,
               'rec':
-                  'Buka jendela/pintu untuk ventilasi silang. Nyalakan exhaust '
-                      'fan. Kurangi kapasitas mahasiswa di ruangan.',
+                  'Buka jendela/pintu untuk ventilasi silang. Nyalakan exhaust fan.',
             },
             {
-              'range': '15.001 – 30.000',
+              'range': '>15.000 – 30.000',
               'color': AppColors.aqiUnhealthy,
               'rec':
-                  'Ventilasi darurat — buka semua akses udara, exhaust maksimum. '
-                      'Pertimbangkan mengosongkan ruangan sementara.',
+                  'Ventilasi darurat — buka semua akses udara, exhaust maksimum.',
             },
             {
               'range': '> 30.000',
               'color': AppColors.aqiHazardous,
               'rec':
-                  'Evakuasi ruangan. Investigasi segera (sistem HVAC, '
-                      'kebocoran, ruangan tertutup terlalu lama).',
+                  'Evakuasi ruangan. Investigasi segera (sistem HVAC, kebocoran).',
             },
           ],
         ),
@@ -11778,37 +11817,32 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
           title: 'SO2 (μg/m³)',
           rows: const [
             {
-              'range': '0 – 80',
+              'range': '0 – 52',
               'color': AppColors.aqiGood,
               'rec': 'Aman untuk perkuliahan normal.',
             },
             {
-              'range': '81 – 365',
+              'range': '>52 – 180',
               'color': AppColors.aqiModerate,
               'rec':
-                  'Pastikan ventilasi ruangan baik. Hindari sumber pembakaran '
-                      'di sekitar ruangan (kompor gas, lilin, asap kendaraan).',
+                  'Pastikan ventilasi ruangan baik. Hindari sumber pembakaran di sekitar ruangan.',
             },
             {
-              'range': '366 – 800',
+              'range': '>180 – 400',
               'color': AppColors.aqiUnhealthySensitive,
               'rec':
-                  'Nyalakan ventilasi/exhaust. Masker disarankan. Kurangi '
-                      'aktivitas fisik berat dan tutup jendela bila luar berasap.',
+                  'Nyalakan ventilasi/exhaust. Masker disarankan. Kurangi aktivitas fisik berat.',
             },
             {
-              'range': '801 – 1.600',
+              'range': '>400 – 800',
               'color': AppColors.aqiUnhealthy,
               'rec':
-                  'Masker wajib. Ventilasi maksimum. Pertimbangkan relokasi '
-                      'kelas atau alihkan ke daring sampai kadar SO2 turun.',
+                  'Masker wajib. Ventilasi maksimum. Pertimbangkan relokasi kelas atau daring.',
             },
             {
-              'range': '1.601 – 3.000',
+              'range': '> 800',
               'color': AppColors.aqiHazardous,
-              'rec':
-                  'Evakuasi ruangan. Investigasi sumber gas sulfur segera '
-                      '(kompor, pemanas, kebocoran gas, ventilasi luar).',
+              'rec': 'Evakuasi ruangan. Investigasi sumber gas sulfur segera.',
             },
           ],
         ),
@@ -11821,36 +11855,28 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
               'rec': 'Aman untuk perkuliahan normal.',
             },
             {
-              'range': '121 – 235',
+              'range': '>120 – 235',
               'color': AppColors.aqiModerate,
               'rec':
-                  'Kelompok sensitif (asma, lansia) sebaiknya mengurangi '
-                      'aktivitas fisik berat. Matikan printer/fotokopi yang tidak '
-                      'terpakai bila memungkinkan.',
+                  'Kelompok sensitif sebaiknya mengurangi aktivitas fisik berat.',
             },
             {
-              'range': '236 – 400',
+              'range': '>235 – 400',
               'color': AppColors.aqiUnhealthySensitive,
               'rec':
-                  'Kurangi aktivitas fisik berat. Masker disarankan. Nyalakan '
-                      'air purifier bila ada. Batasi penggunaan peralatan '
-                      'elektronik yang menghasilkan ozon.',
+                  'Kurangi aktivitas fisik berat. Masker disarankan. Nyalakan air purifier bila ada.',
             },
             {
-              'range': '401 – 800',
+              'range': '>400 – 800',
               'color': AppColors.aqiUnhealthy,
               'rec':
-                  'Masker wajib. Batasi durasi tatap muka. Pertimbangkan '
-                      'daring. Matikan sumber ozon (printer, fotokopi, air '
-                      'purifier tipe ozon).',
+                  'Masker wajib. Batasi durasi tatap muka. Pertimbangkan daring.',
             },
             {
-              'range': '801 – 1.000',
+              'range': '> 800',
               'color': AppColors.aqiHazardous,
               'rec':
-                  'Tidak ada aktivitas tatap muka. Evakuasi ruangan. '
-                      'Investigasi sumber ozon segera (peralatan elektronik, '
-                      'ventilasi dari luar).',
+                  'Tidak ada aktivitas tatap muka. Evakuasi ruangan. Investigasi sumber ozon.',
             },
           ],
         ),
@@ -11863,34 +11889,28 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
               'rec': 'Aman untuk perkuliahan normal.',
             },
             {
-              'range': '81 – 200',
+              'range': '>80 – 200',
               'color': AppColors.aqiModerate,
               'rec':
-                  'Pastikan ventilasi baik. Hindari sumber pembakaran di dalam '
-                      'ruangan (kompor gas, pemanas, asap rokok).',
+                  'Pastikan ventilasi baik. Hindari sumber pembakaran di dalam ruangan.',
             },
             {
-              'range': '201 – 1.130',
+              'range': '>200 – 1.130',
               'color': AppColors.aqiUnhealthySensitive,
               'rec':
-                  'Nyalakan exhaust/ventilasi. Masker disarankan. Kurangi '
-                      'kapasitas ruangan dan hindari penggunaan kompor gas '
-                      'di dalam ruangan.',
+                  'Nyalakan exhaust/ventilasi. Masker disarankan. Kurangi kapasitas ruangan.',
             },
             {
-              'range': '1.131 – 2.260',
+              'range': '>1.130 – 2.260',
               'color': AppColors.aqiUnhealthy,
               'rec':
-                  'Masker wajib. Ventilasi darurat — buka semua akses udara, '
-                      'exhaust maksimum. Pertimbangkan mengosongkan ruangan '
-                      'sementara.',
+                  'Masker wajib. Ventilasi darurat. Pertimbangkan mengosongkan ruangan sementara.',
             },
             {
-              'range': '2.261 – 3.000',
+              'range': '> 2.260',
               'color': AppColors.aqiHazardous,
               'rec':
-                  'Evakuasi ruangan. Investigasi kebocoran gas / sistem HVAC / '
-                      'sumber pembakaran dalam ruangan segera. Hubungi teknisi.',
+                  'Evakuasi ruangan. Investigasi kebocoran gas/sistem HVAC segera.',
             },
           ],
         ),
@@ -11898,31 +11918,34 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
           title: 'Suhu (°C)',
           rows: const [
             {
-              'range': '< 24',
-              'color': Colors.blue,
+              'range': '< 20,5 (Dingin)',
+              'color': AppColors.aqiUnhealthy,
               'rec':
-                  'Nyalakan pemanas ruangan bila tersedia. Pakai pakaian hangat. '
-                      'Hindari duduk dekat AC/ventilasi dingin.',
+                  'Terlalu dingin. Naikkan suhu AC atau matikan sementara, dan gunakan pakaian hangat.',
             },
             {
-              'range': '24 – 27',
-              'color': AppColors.aqiGood,
-              'rec': 'Kondisi optimal untuk belajar. Tidak perlu tindakan.',
-            },
-            {
-              'range': '28 – 30',
+              'range': '20,5 – 22,7 (Sejuk Nyaman)',
               'color': AppColors.warning,
               'rec':
-                  'Nyalakan AC atau kipas. Pastikan sirkulasi udara baik. '
-                      'Sediakan air minum.',
+                  'Sejuk nyaman. Aktivitas belajar tetap aman, sesuaikan suhu AC bila terasa terlalu sejuk.',
             },
             {
-              'range': '> 30',
-              'color': AppColors.error,
+              'range': '22,8 – 25,7 (Nyaman Optimal)',
+              'color': AppColors.aqiGood,
               'rec':
-                  'AC/kipas wajib. Buka ventilasi bila AC tidak tersedia. '
-                      'Sediakan air minum. Pertimbangkan relokasi ke ruangan '
-                      'ber-AC.',
+                  'Nyaman optimal untuk belajar dan beraktivitas. Tidak perlu tindakan.',
+            },
+            {
+              'range': '25,8 – 27,1 (Hangat Nyaman)',
+              'color': AppColors.warning,
+              'rec':
+                  'Hangat nyaman. Pastikan sirkulasi udara baik atau nyalakan AC/kipas secukupnya.',
+            },
+            {
+              'range': '> 27,1 (Panas)',
+              'color': AppColors.aqiUnhealthy,
+              'rec':
+                  'Panas. Nyalakan AC/kipas, buka ventilasi bila AC tidak tersedia, dan sediakan air minum.',
             },
           ],
         ),
@@ -11930,30 +11953,21 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
           title: 'Kelembaban (%)',
           rows: const [
             {
-              'range': '< 40',
-              'color': AppColors.aqiUnhealthySensitive,
-              'rec':
-                  'Gunakan humidifier. Sediakan air minum. Hindari AC terlalu '
-                      'dingin yang mengeringkan udara.',
-            },
-            {
-              'range': '40 – 60',
-              'color': AppColors.aqiGood,
-              'rec': 'Kondisi optimal. Tidak perlu tindakan.',
-            },
-            {
-              'range': '61 – 70',
-              'color': AppColors.aqiModerate,
-              'rec':
-                  'Nyalakan dehumidifier atau AC mode dry. Pastikan ventilasi '
-                      'baik. Waspada jamur pada dinding/AC.',
-            },
-            {
-              'range': '> 70',
+              'range': '< 40 (Kurang Lembab)',
               'color': AppColors.aqiUnhealthy,
               'rec':
-                  'Dehumidifier wajib. Tingkatkan ventilasi. Periksa kebocoran/'
-                      'kelembaban dinding. Risiko jamur & tungau meningkat.',
+                  'Udara terlalu kering (kurang lembab). Gunakan humidifier, hindari AC terlalu dingin, dan perbanyak minum air.',
+            },
+            {
+              'range': '40 – 60 (Baik)',
+              'color': AppColors.aqiGood,
+              'rec': 'Kondisi baik dan optimal. Tidak perlu tindakan.',
+            },
+            {
+              'range': '> 60 (Lembab)',
+              'color': AppColors.aqiUnhealthy,
+              'rec':
+                  'Udara terlalu lembab. Nyalakan dehumidifier atau AC mode dry dan tingkatkan ventilasi untuk mencegah jamur.',
             },
           ],
         ),
@@ -11968,19 +11982,19 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
     }
     if (max <= 100) {
       return 'Perkuliahan tatap muka tetap aman. Pastikan ruangan bebas debu '
-          'berlebih. Kelompok sensitif sebaiknya tidak duduk dekat jendela.';
+          'berlebih. Kelompok sensitif sebaiknya tidak duduk dekat '
+          'jendela/sumber polusi.';
     }
     if (max <= 200) {
       return 'Kurangi aktivitas fisik berat di ruangan. Nyalakan air purifier '
-          'bila tersedia. Masker disarankan untuk mahasiswa dengan riwayat '
-          'pernapasan.';
+          'bila tersedia. Pertimbangkan memindahkan kelas ke ruangan dengan '
+          'ventilasi lebih baik.';
     }
     if (max <= 300) {
       return 'Wajib memakai masker di dalam ruangan. Nyalakan air purifier '
           'kecepatan maksimum. Batasi durasi tatap muka.';
     }
-    return 'Tidak ada aktivitas akademik tatap muka. Alihkan ke daring. '
-        'Tim gedung pantau AQI setiap jam.';
+    return 'Tidak ada aktivitas akademik tatap muka. Alihkan seluruhnya ke daring.';
   }
 
   Widget _buildParameterRecommendationCard({
@@ -12080,95 +12094,111 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
         _miniHeading('Struktur Dashboard'),
         const SizedBox(height: 6),
         _paragraph(
-          'Halaman dashboard tersusun dari card ruangan yang disusun di dalam gedungnya masing-masing. '
-          'setiap card ruangan menampilkan informasi berupa indeks kualitas udara, parameter lingkungan, dan waktu update terakhir. '
+          'Halaman dashboard tersusun dari kartu ruangan yang dikelompokkan '
+          'di dalam gedungnya masing-masing. Setiap kartu ruangan menampilkan '
+          'nilai ISPU, parameter lingkungan yang dikirim perangkat, dan '
+          'waktu pembaruan terakhir.',
         ),
-         const SizedBox(height: 14),
+        const SizedBox(height: 14),
         _miniHeading('Filter, Pencarian & Urutan'),
         const SizedBox(height: 6),
         _paragraph(
-          'Di bagian atas pada halaman dashboard tersedia kotak pencarian, filter gedung, dan opsi '
-          'urutan (Terbaru, A-Z, AQI Terbaik, AQI Terburuk). Kombinasi filter '
-          'dapat dipakai bersamaan, jika hasil kosong, coba reset filter '
-          'dengan tombol "Reset Filter & Pencarian".',
+          'Di bagian atas halaman dashboard tersedia kotak pencarian, filter '
+          'gedung, dan opsi urutan (A-Z, Z-A, ISPU terbaik, ISPU Terburuk). '
+          'Kombinasi filter dapat dipakai bersamaan; jika hasil kosong, gunakan '
+          'tombol "Reset Filter & Pencarian".',
         ),
-        const SizedBox(height: 16),
-        _miniHeading('Angka AQI & Warna'),
+        const SizedBox(height: 14),
+        _miniHeading('Angka ISPU & Warna'),
         const SizedBox(height: 6),
         _paragraph(
-          'Angka besar di dalam kotak berwarna adalah nilai AQI. Warna kotak '
-          'mengikuti kategori AQI (hijau = Baik, biru = Sedang, kuning = Tidak '
-          'Sehat, merah = Sangat Tidak Sehat, hitam = Berbahaya). Label di bawah dan di atas '
-          'angka memberi tahu kategori secara tertulis.',
+          'Angka besar di dalam kotak berwarna adalah nilai ISPU. Warna '
+          'kotak mengikuti kategori (hijau = Baik, biru = Sedang, kuning = '
+          'Tidak Sehat, merah = Sangat Tidak Sehat, abu-abu gelap = Berbahaya, '
+          'abu-abu = Tidak Ada Data). Label di kartu memberi tahu kategori '
+          'secara tertulis.',
         ),
         const SizedBox(height: 14),
         _miniHeading('Kartu Parameter'),
         const SizedBox(height: 6),
         _paragraph(
-          'Kartu PM2.5, PM10, CO, SO2, O3, NO2, Suhu, dan Kelembaban menampilkan nilai '
-          'terkini beserta warna kategori masing-masing parameter. Angka di '
-          'kartu ini adalah nilai mentah dari sensor, bukan AQI.',
+          'Kartu PM2.5, PM10, CO, SO2, O3, NO2, Suhu, dan Kelembaban menampilkan '
+          'nilai terkini beserta status dan warna kategorinya. Hanya parameter '
+          'yang dikirim oleh perangkat (tidak null) yang ditampilkan pada kartu.',
         ),
         const SizedBox(height: 14),
         _miniHeading('Waktu Update'),
         const SizedBox(height: 6),
         _paragraph(
           'Di kartu ruangan tampil label seperti "UPDATE 14:30" atau '
-          '"KEMARIN 18:05". Ini waktu terakhir data ruangan tersebut diperbarui. '
-          'Jika data lebih dari beberapa jam, ruangan mungkin tidak aktif atau '
-          'perangkat sedang offline.',
+          '"KEMARIN 18:05". Ini waktu terakhir data ruangan tersebut diperbarui '
+          'secara real-time. Jika tidak diperbarui cukup lama, perangkat IoT '
+          'mungkin sedang offline atau data belum berubah.',
         ),
-         const SizedBox(height: 14),
+        const SizedBox(height: 14),
         _miniHeading('Rekomendasi & Dampak Kesehatan'),
         const SizedBox(height: 6),
         _paragraph(
-          'Pada halaman detail ruangan, terdapat kartu berisi rekomendasi dan dampak kesehatan berdasarkan kategori AQI. '
-          'setiap partikel juga memiliki rekomendasi tersendiri. Ketika nilai parameter berada di luar rentang aman '
-          'akan muncul warning berwarna kuning atau merah yang akan menyesuaikan dengan tingkat di luar rentang amannya.'
+          'Pada halaman detail ruangan terdapat kartu Rekomendasi Kesehatan '
+          'berdasarkan nilai ISPU dan setiap parameter yang tersedia. Ikon '
+          'peringatan kuning atau merah akan muncul otomatis saat nilai '
+          'parameter berada di luar rentang optimal.',
         ),
         const SizedBox(height: 14),
-        _miniHeading('Grafik Historis'),
+        _miniHeading('Grafik Historis & Trend Bulanan'),
         const SizedBox(height: 6),
         _paragraph(
-          'Grafik di halaman detail ruangan menampilkan data 24 jam terakhir '
-          'per interval 30 menit. Ketuk titik pada grafik untuk melihat '
-          'informasi berisi nilai lengkap. Gunakan tombol parameter untuk '
-          'mengganti metrik, dan ikon kalender untuk memilih tanggal lain.',
+          'Grafik Historis menampilkan data harian per interval 30 menit (WIB) '
+          'yang dapat digeser dan diketuk untuk melihat detail nilai. Di '
+          'bawahnya tersedia Trend Harian Bulanan yang merangkum nilai '
+          'tertinggi, rata-rata, dan terendah per hari (Senin–Minggu) dalam '
+          'satu bulan (data anomali dikecualikan pada trend bulanan).',
         ),
         const SizedBox(height: 14),
         _miniHeading('Indikator Server'),
         const SizedBox(height: 6),
         _paragraph(
-          'Di pojok kanan bilah status terdapat titik kecil berwarna hijau atau merah. '
-          'Hijau berarti server dapat dihubungi, sedangkan merah berarti perangkat tidak memiliki data internet atau server sedang tidak tersedia. '
+          'Di pojok kanan bilah atas terdapat titik indikator berwarna hijau '
+          'atau merah. Hijau berarti server dapat dihubungi, sedangkan merah '
+          'berarti perangkat tidak memiliki akses internet atau server sedang '
+          'tidak tersedia.',
         ),
       ],
     );
   }
 
   // ============================================================
-  // 8. FAQ / TROUBLESHOOTING
+  // 7. FAQ / TROUBLESHOOTING
   // ============================================================
   Widget _buildFAQ() {
     final faqs = <Map<String, String>>[
       {
-        'q': 'Kenapa nilai AQI tidak berubah-ubah?',
-        'a': 'Dahboard memperbarui data secara otomatis setiap 60 detik atau saat Anda menekan tombol refresh. '
-            'Ketika tidak ada perubahan data yang terjadi, bisa jadi karena memang data belum berubah, atau disebabkan karena sumber pengambil data partikel ssedang tidak aktif, '
-            'perangkat sedang tidak memiliki akses internet, atau server yang sedang tidak tersedia.'
+        'q': 'Kenapa nilai ISPU tidak berubah-ubah?',
+        'a': 'Aplikasi memperbarui data secara real-time saat perangkat IoT '
+            'mengirimkan perubahan data baru ke server. Jika nilai tidak '
+            'berubah, kemungkinan data sensor memang belum berubah, perangkat '
+            'IoT sedang tidak aktif, perangkat Anda tidak terhubung internet, '
+            'atau server sedang tidak tersedia.',
+      },
+      {
+        'q': 'Kenapa sebagian kartu parameter tidak muncul?',
+        'a': 'Sistem hanya menampilkan parameter yang dikirimkan oleh sensor '
+            'pada ruangan tersebut. Jika suatu parameter bernilai null (tidak '
+            'dikirim oleh perangkat), kartunya otomatis disembunyikan dan tidak '
+            'ikut dihitung dalam nilai ISPU.',
       },
       {
         'q': 'Kenapa grafik kosong?',
-        'a': 'Ada beberapa kemungkinan, (1) tanggal yang dipilih belum memiliki '
-            'data historis, (2) server sedang offline, cek indikator titik di '
-            'pojok kanan bilah status, (3) cache lokal belum terisi, coba refresh atau '
-            'pilih tanggal hari ini.',
+        'a': 'Ada beberapa kemungkinan: (1) tanggal atau bulan yang dipilih '
+            'belum memiliki data historis, (2) server sedang offline — cek '
+            'indikator titik di pojok kanan atas, (3) coba tekan tombol refresh '
+            'atau pilih tanggal hari ini.',
       },
       {
         'q': 'Kenapa muncul notifikasi "Server tidak dapat dihubungi"?',
         'a': 'Aplikasi gagal melakukan request ke backend. Periksa koneksi '
             'internet Anda, lalu cek indikator server (titik hijau/merah) di '
-            'bilah status. Jika merah, kemungkinan backend sedang mati atau tidak '
+            'bilah atas. Jika merah, kemungkinan backend sedang mati atau tidak '
             'dapat dijangkau.',
       },
       {
@@ -12180,7 +12210,8 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
       {
         'q': 'Kenapa badge berubah dari "UPDATE" menjadi "KEMARIN"?',
         'a': 'Artinya data terakhir dari ruangan tersebut bukan dari hari ini. '
-            'Silahkan laporkan ke kontak administrator jika terdapat ruangan yang tidak aktif lebih dari 24 jam.',
+            'Silakan laporkan ke kontak administrator jika terdapat ruangan yang '
+            'tidak aktif lebih dari 24 jam.',
       },
     ];
 
@@ -12233,7 +12264,7 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
   }
 
   // ============================================================
-  // 9. TENTANG APLIKASI
+  // 8. TENTANG APLIKASI
   // ============================================================
   Widget _buildAbout() {
     return Column(
@@ -12241,13 +12272,18 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
       children: [
         _paragraph(
           'UNILA Air Quality Index adalah sistem monitoring kualitas udara '
-          'dalam ruangan yang dikembangkan untuk lingkungan dalam ruagnan Universitas Lampung.',
+          'dalam ruangan yang dikembangkan untuk lingkungan dalam ruangan '
+          'Universitas Lampung dengan mengacu pada Peraturan Menteri Lingkungan '
+          'Hidup dan Kehutanan Republik Indonesia Nomor '
+          'P.14/MENLHK/SETJEN/KUM.1/7/2020 tentang Indeks Standar Pencemar Udara.',
         ),
         const SizedBox(height: 16),
         _aboutRow(
             Icons.apps_rounded, 'Nama Aplikasi', 'UNILA Air Quality Index'),
         _aboutRow(Icons.tag_rounded, 'Versi', '1.0.0'),
         _aboutRow(Icons.school_rounded, 'Institusi', 'Universitas Lampung'),
+        _aboutRow(Icons.gavel_rounded, 'Acuan Standar',
+            'Permen LHK No. P.14/MENLHK/SETJEN/KUM.1/7/2020'),
         _aboutRow(Icons.email_outlined, 'Email',
             'fathannursidiq01@gmail.com'),
         const SizedBox(height: 16),
@@ -12377,7 +12413,7 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
     );
   }
 
-   Widget _paragraph(String text) {
+  Widget _paragraph(String text) {
     return Text(
       text,
       textAlign: TextAlign.justify,
@@ -12970,12 +13006,18 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
           const SizedBox(height: 8),
           Row(
             children: [
-              Text(
-                aqi?.toString() ?? '—',
-                style: const TextStyle(
-                  fontSize: 32,
-                  fontWeight: FontWeight.w800,
-                  color: Colors.white,
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    Helpers.formatAQI(aqi),
+                    style: const TextStyle(
+                      fontSize: 32,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(width: 12),
@@ -13127,10 +13169,16 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     final dominantPollutant = Helpers.getDominantPollutant(data);
     final cells = <Widget>[];
 
+    String formatCardValue(double? v, String suffix, {bool newline = false}) {
+      if (v == null || v.isNaN || v.isInfinite || v < 0) return '-';
+      final formatted = Helpers.formatSensorValue(v);
+      return newline ? '$formatted\n$suffix' : '$formatted$suffix';
+    }
+
     if (data.hasPM25) {
       cells.add(_buildParameterCard(
         'PM2.5',
-        '${Helpers.formatSensorValue(data.pm25)}\nμg/m³',
+        formatCardValue(data.pm25, 'μg/m³', newline: true),
         Helpers.getPM25Status(data.pm25),
         Helpers.getPM25Color(data.pm25),
         isDominant: dominantPollutant == 'pm25',
@@ -13139,7 +13187,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     if (data.hasPM10) {
       cells.add(_buildParameterCard(
         'PM10',
-        '${Helpers.formatSensorValue(data.pm10)}\nμg/m³',
+        formatCardValue(data.pm10, 'μg/m³', newline: true),
         Helpers.getPM10Status(data.pm10),
         Helpers.getPM10Color(data.pm10),
         isDominant: dominantPollutant == 'pm10',
@@ -13148,7 +13196,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     if (data.hasCO) {
       cells.add(_buildParameterCard(
         'CO',
-        '${Helpers.formatSensorValue(data.co)}\nµg/m³',
+        formatCardValue(data.co, 'µg/m³', newline: true),
         Helpers.getCOStatus(data.co),
         Helpers.getCOColor(data.co),
         isDominant: dominantPollutant == 'co',
@@ -13157,7 +13205,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     if (data.hasSO2) {
       cells.add(_buildParameterCard(
         'SO2',
-        '${Helpers.formatSensorValue(data.so2)}\nµg/m³',
+        formatCardValue(data.so2, 'µg/m³', newline: true),
         Helpers.getSO2Status(data.so2),
         Helpers.getSO2Color(data.so2),
         isDominant: dominantPollutant == 'so2',
@@ -13166,7 +13214,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     if (data.hasO3) {
       cells.add(_buildParameterCard(
         'O3',
-        '${Helpers.formatSensorValue(data.o3)}\nµg/m³',
+        formatCardValue(data.o3, 'µg/m³', newline: true),
         Helpers.getO3Status(data.o3),
         Helpers.getO3Color(data.o3),
         isDominant: dominantPollutant == 'o3',
@@ -13175,7 +13223,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     if (data.hasNO2) {
       cells.add(_buildParameterCard(
         'NO2',
-        '${Helpers.formatSensorValue(data.no2)}\nµg/m³',
+        formatCardValue(data.no2, 'µg/m³', newline: true),
         Helpers.getNO2Status(data.no2),
         Helpers.getNO2Color(data.no2),
         isDominant: dominantPollutant == 'no2',
@@ -13184,7 +13232,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     if (data.hasTemperature) {
       cells.add(_buildParameterCard(
         'SUHU',
-        '${Helpers.formatSensorValue(data.temperature)}°C',
+        formatCardValue(data.temperature, '°C'),
         Helpers.getTemperatureStatus(data.temperature),
         Helpers.getTemperatureColor(data.temperature),
       ));
@@ -13192,7 +13240,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     if (data.hasHumidity) {
       cells.add(_buildParameterCard(
         'KELEMBABAN',
-        '${Helpers.formatSensorValue(data.humidity)}%',
+        formatCardValue(data.humidity, '%'),
         Helpers.getHumidityStatus(data.humidity),
         Helpers.getHumidityColor(data.humidity),
       ));
@@ -13276,7 +13324,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
 
       // --- AQI ---
       if (text.startsWith('AQI:')) {
-        if (aqi == null) return _RecSeverity.warning;
+        if (aqi == null || aqi < 0) return _RecSeverity.warning;
         if (aqi <= 50) return _RecSeverity.normal;
         if (aqi <= 100) return _RecSeverity.warning;
         return _RecSeverity.danger;
@@ -13286,6 +13334,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       if (text.startsWith('PM2.5:')) {
         final v = data.pm25;
         if (v == null) return _RecSeverity.normal;
+        if (v < 0) return _RecSeverity.warning;
         if (v <= 15.5) return _RecSeverity.normal;
         if (v <= 55.4) return _RecSeverity.warning;
         return _RecSeverity.danger;
@@ -13295,6 +13344,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       if (text.startsWith('PM10:')) {
         final v = data.pm10;
         if (v == null) return _RecSeverity.normal;
+        if (v < 0) return _RecSeverity.warning;
         if (v <= 50) return _RecSeverity.normal;
         if (v <= 150) return _RecSeverity.warning;
         return _RecSeverity.danger;
@@ -13304,6 +13354,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       if (text.startsWith('CO:')) {
         final v = data.co;
         if (v == null) return _RecSeverity.normal;
+        if (v < 0) return _RecSeverity.warning;
         if (v <= 4000) return _RecSeverity.normal;
         if (v <= 8000) return _RecSeverity.warning;
         return _RecSeverity.danger;
@@ -13313,6 +13364,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       if (text.startsWith('SO2:')) {
         final v = data.so2;
         if (v == null) return _RecSeverity.normal;
+        if (v < 0) return _RecSeverity.warning;
         if (v <= 52) return _RecSeverity.normal;
         if (v <= 180) return _RecSeverity.warning;
         return _RecSeverity.danger;
@@ -13322,6 +13374,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       if (text.startsWith('O3:')) {
         final v = data.o3;
         if (v == null) return _RecSeverity.normal;
+        if (v < 0) return _RecSeverity.warning;
         if (v <= 120) return _RecSeverity.normal;
         if (v <= 235) return _RecSeverity.warning;
         return _RecSeverity.danger;
@@ -13331,6 +13384,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       if (text.startsWith('NO2:')) {
         final v = data.no2;
         if (v == null) return _RecSeverity.normal;
+        if (v < 0) return _RecSeverity.warning;
         if (v <= 80) return _RecSeverity.normal;
         if (v <= 200) return _RecSeverity.warning;
         return _RecSeverity.danger;
@@ -13340,6 +13394,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       if (text.startsWith('Suhu:')) {
         final t = data.temperature;
         if (t == null) return _RecSeverity.normal;
+        if (t < 0) return _RecSeverity.warning;
         if (t < 20.5) return _RecSeverity.danger;
         if (t < 22.8) return _RecSeverity.warning;
         if (t < 25.8) return _RecSeverity.normal;
@@ -13351,6 +13406,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       if (text.startsWith('Kelembaban:')) {
         final h = data.humidity;
         if (h == null) return _RecSeverity.normal;
+        if (h < 0) return _RecSeverity.warning;
         if (h < 40) return _RecSeverity.danger;
         if (h <= 60) return _RecSeverity.normal;
         return _RecSeverity.danger;
@@ -15057,7 +15113,7 @@ class _DailyHistoryBarChartState extends State<_DailyHistoryBarChart> {
   }
 
   static String _formatValue(double v, String parameter) {
-    if (parameter == 'aqi') return v.round().toString();
+    if (parameter == 'aqi') return Helpers.formatAQI(v);
     return Helpers.formatSensorValue(v);
   }
 }
@@ -15169,7 +15225,7 @@ class HistoryChartState extends State<HistoryChart> {
 
   double? _valueFor(SensorData data, String parameter) {
     switch (parameter) {
-      case 'aqi':         return data.aqi?.toDouble();
+      case 'aqi':         return data.aqi;
       case 'pm25':        return data.pm25;
       case 'pm10':        return data.pm10;
       case 'co':          return data.co;
@@ -15184,8 +15240,8 @@ class HistoryChartState extends State<HistoryChart> {
 
   String _formatDotLabel(SensorData data, String parameter) {
     final val = _valueFor(data, parameter);
-    if (val == null || val < 0) return '—';
-    if (parameter == 'aqi') return val.round().toString();
+    if (val == null || val < 0) return '-';
+    if (parameter == 'aqi') return Helpers.formatAQI(val);
     return Helpers.formatSensorValue(val);
   }
 
@@ -15602,7 +15658,7 @@ class HistoryChartState extends State<HistoryChart> {
                             // Breakdown: hanya field valid (non-null DAN >= 0)
                             final values = <String, String>{
                               if (data.aqi != null && data.aqi! >= 0)
-                                'AQI': '${data.aqi}',
+                                'AQI': Helpers.formatAQI(data.aqi),
                               if (data.pm25 != null && data.pm25! >= 0)
                                 'PM2.5':
                                     '${Helpers.formatSensorValue(data.pm25)} μg/m³',
@@ -16551,7 +16607,7 @@ class _MonthlyBarChart extends StatelessWidget {
   }
 
   static String _formatValue(double v, String parameter) {
-    if (parameter == 'aqi') return v.round().toString();
+    if (parameter == 'aqi') return Helpers.formatAQI(v);
     return Helpers.formatSensorValue(v);
   }
 
@@ -17017,13 +17073,16 @@ class RoomCard extends StatelessWidget {
                 ),
                 child: Column(
                   children: [
-                    Text(
-                      aqi?.toString() ?? '—',
-                      style: const TextStyle(
-                        fontSize: 64,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
-                        height: 0.9,
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        Helpers.formatAQI(aqi),
+                        style: const TextStyle(
+                          fontSize: 64,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                          height: 0.9,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -21793,9 +21852,9 @@ describe('calculateISPUFromPM25 — Permen LHK P.14/2020', () => {
     assert.strictEqual(calculateISPUFromPM25(15.5), 50);
   });
 
-  test('PM2.5 = 31 → ISPU 69 (contoh resmi segmen Sedang 15.5–55.4)', () => {
-    // ((100 - 50) / (55.4 - 15.5)) * (31 - 15.5) + 50 = 69.42 → 69
-    assert.strictEqual(calculateISPUFromPM25(31), 69);
+  test('PM2.5 = 31 → ISPU 69.42 (segmen Sedang 15.5–55.4, 2 desimal)', () => {
+    // ((100 - 50) / (55.4 - 15.5)) * (31 - 15.5) + 50 = 69.4235... → 69.42
+    assert.strictEqual(calculateISPUFromPM25(31), 69.42);
   });
 
   test('PM2.5 = 55.4 → ISPU 100 (batas atas Sedang)', () => {
@@ -21825,14 +21884,32 @@ describe('calculateISPUFromPM25 — Permen LHK P.14/2020', () => {
   });
 });
 
-describe('calculateISPUFromPM10 — Permen LHK P.14/2020 (kontinu untuk desimal)', () => {
-  test('PM10 = 50 → ISPU 50', () => {
+describe('calculateISPUFromPM10 — pembulatan 2 desimal & proteksi batas kategori', () => {
+  test('PM10 = 50 → ISPU 50 (Baik)', () => {
     assert.strictEqual(calculateISPUFromPM10(50), 50);
   });
 
-  test('PM10 = 50.4 → ISPU 50 (tidak minus/error di celah desimal)', () => {
-    // ((100 - 50) / (150 - 50)) * (50.4 - 50) + 50 = 50.2 → 50
-    assert.strictEqual(calculateISPUFromPM10(50.4), 50);
+  test('PM10 = 50.25 → ISPU 50.13 (50.125 dibulatkan standar menjadi 50.13)', () => {
+    // ((100 - 50) / (150 - 50)) * (50.25 - 50) + 50 = 50.125 → 50.13
+    assert.strictEqual(calculateISPUFromPM10(50.25), 50.13);
+  });
+
+  test('PM10 = 50.008 → ISPU 50.01 (50.004 dinaikkan ke 50.01 agar tetap Sedang)', () => {
+    // ((100 - 50) / (150 - 50)) * (50.008 - 50) + 50 = 50.004 → 50.01
+    const ispu = calculateISPUFromPM10(50.008);
+    assert.strictEqual(ispu, 50.01);
+    assert.strictEqual(getAQICategory(ispu).category, 'sedang');
+  });
+
+  test('PM10 = 50.4 → ISPU 50.2 (Sedang, tidak turun ke 50)', () => {
+    // ((100 - 50) / (150 - 50)) * (50.4 - 50) + 50 = 50.2
+    assert.strictEqual(calculateISPUFromPM10(50.4), 50.2);
+  });
+
+  test('PM10 = 150.008 → ISPU 100.01 (proteksi batas Sedang → Tidak Sehat)', () => {
+    const ispu = calculateISPUFromPM10(150.008);
+    assert.strictEqual(ispu, 100.01);
+    assert.strictEqual(getAQICategory(ispu).category, 'tidak_sehat');
   });
 
   test('PM10 = 150 → ISPU 100', () => {
@@ -21882,10 +21959,10 @@ describe('calculateISPUFromSO2, CO, O3, NO2 — Permen LHK P.14/2020', () => {
   });
 });
 
-describe('calculateAQI — AQI = MAX dari parameter tersedia', () => {
-  test('PM2.5 dominan: PM2.5=31, PM10=30 → AQI 69, dominant "pm25"', () => {
+describe('calculateAQI — AQI = MAX dari parameter valid (non-null & >= 0)', () => {
+  test('PM2.5 dominan: PM2.5=31, PM10=30 → AQI 69.42, dominant "pm25"', () => {
     const r = calculateAQI(31, 30);
-    assert.strictEqual(r.aqi, 69);
+    assert.strictEqual(r.aqi, 69.42);
     assert.strictEqual(r.dominant, 'pm25');
     assert.strictEqual(r.category, 'sedang');
   });
@@ -21896,6 +21973,22 @@ describe('calculateAQI — AQI = MAX dari parameter tersedia', () => {
     assert.strictEqual(r.aqi, 150);
     assert.strictEqual(r.dominant, 'so2');
     assert.strictEqual(r.category, 'tidak_sehat');
+  });
+
+  test('Polutan negatif diabaikan, AQI tetap dihitung dari polutan lain yang valid', () => {
+    const r = calculateAQI(-10, 50.25, -500, null, null, null);
+    assert.strictEqual(r.ispuPM25, null);
+    assert.strictEqual(r.ispuCO, null);
+    assert.strictEqual(r.aqi, 50.13);
+    assert.strictEqual(r.dominant, 'pm10');
+    assert.strictEqual(r.category, 'sedang');
+  });
+
+  test('Semua polutan negatif → aqi null, category "no_data" (bukan 0)', () => {
+    const r = calculateAQI(-5, -10, -1, -2, -3, -4);
+    assert.strictEqual(r.aqi, null);
+    assert.strictEqual(r.category, 'no_data');
+    assert.strictEqual(r.dominant, null);
   });
 
   test('Semua null → aqi null, category "no_data"', () => {
@@ -21912,17 +22005,18 @@ describe('calculateAQI — AQI = MAX dari parameter tersedia', () => {
   });
 });
 
-describe('getAQICategory — batas kategori Permen LHK P.14/2020', () => {
-  test('Batas antar kategori: 50/51, 100/101, 200/201, 300/301, 500', () => {
+describe('getAQICategory — batas kategori Permen LHK P.14/2020 (mendukung desimal)', () => {
+  test('Batas antar kategori: 50/50.01, 100/100.01, 200/200.01, 300/300.01, 500', () => {
     assert.strictEqual(getAQICategory(50).category, 'baik');
-    assert.strictEqual(getAQICategory(51).category, 'sedang');
+    assert.strictEqual(getAQICategory(50.01).category, 'sedang');
     assert.strictEqual(getAQICategory(100).category, 'sedang');
-    assert.strictEqual(getAQICategory(101).category, 'tidak_sehat');
+    assert.strictEqual(getAQICategory(100.01).category, 'tidak_sehat');
     assert.strictEqual(getAQICategory(200).category, 'tidak_sehat');
-    assert.strictEqual(getAQICategory(201).category, 'sangat_tidak_sehat');
+    assert.strictEqual(getAQICategory(200.01).category, 'sangat_tidak_sehat');
     assert.strictEqual(getAQICategory(300).category, 'sangat_tidak_sehat');
-    assert.strictEqual(getAQICategory(301).category, 'berbahaya');
+    assert.strictEqual(getAQICategory(300.01).category, 'berbahaya');
     assert.strictEqual(getAQICategory(500).category, 'berbahaya');
+    assert.strictEqual(getAQICategory(-1).category, 'no_data');
   });
 });
 
@@ -21932,8 +22026,10 @@ C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\utils\aqiCalculator.js
 /**
  * ISPU Calculator — Permen LHK No. P.14/MENLHK/SETJEN/KUM.1/7/2020
  * Breakpoint kontinu (tanpa celah desimal antar segmen).
- * AQI = MAX dari semua parameter yang TERSEDIA (non-null).
- * Jika semua null → aqi = null, category = 'no_data'.
+ * Nilai ISPU dipertahankan hingga 2 angka di belakang koma (pembulatan standar),
+ * dengan proteksi batas kategori (mis. 50.004 -> 50.01 agar tetap di kategori Sedang).
+ * AQI = MAX dari semua parameter polutan yang VALID (non-null dan >= 0).
+ * Jika semua null atau negatif → aqi = null, category = 'no_data'.
  */
 
 const PM25_BREAKPOINTS = [
@@ -21982,18 +22078,35 @@ const NO2_BREAKPOINTS = [
 const isValidNumber = (v) =>
   typeof v === 'number' && Number.isFinite(v) && !Number.isNaN(v);
 
+/**
+ * Pembulatan standar 2 desimal dengan proteksi batas kategori ISPU.
+ * Jika nilai eksak berada di atas batas bawah segmen (50, 100, 200, 300)
+ * namun pembulatan standar menurunkannya ke batas tersebut (mis. 50.004 -> 50),
+ * maka dinaikkan menjadi batas + 0.01 (mis. 50.01) agar kategori tidak turun.
+ */
+function roundISPU(rawIspu, segmentLowerBound = 0) {
+  const clamped = Math.max(0, Math.min(500, rawIspu));
+  let rounded = Math.round((clamped + Number.EPSILON) * 100) / 100;
+  if (segmentLowerBound > 0 && clamped > segmentLowerBound && rounded <= segmentLowerBound) {
+    rounded = Number((segmentLowerBound + 0.01).toFixed(2));
+  }
+  return rounded;
+}
+
 function calculateISPUFromConcentration(concentration, breakpoints) {
   if (!isValidNumber(concentration) || concentration < 0) return null;
 
   for (const bp of breakpoints) {
     if (concentration <= bp.concHigh) {
+      if (concentration === bp.concLow) return bp.ispuLow;
+      if (concentration === bp.concHigh) return bp.ispuHigh;
       const concRange = bp.concHigh - bp.concLow;
       if (concRange === 0) return bp.ispuHigh;
       const ispu =
         ((bp.ispuHigh - bp.ispuLow) / concRange) *
           (concentration - bp.concLow) +
         bp.ispuLow;
-      return Math.round(Math.max(0, Math.min(500, ispu)));
+      return roundISPU(ispu, bp.ispuLow);
     }
   }
   return 500;
@@ -22007,19 +22120,30 @@ const calculateISPUFromO3   = (v) => calculateISPUFromConcentration(v, O3_BREAKP
 const calculateISPUFromNO2  = (v) => calculateISPUFromConcentration(v, NO2_BREAKPOINTS);
 
 /**
- * AQI = MAX dari parameter yang tersedia.
- * Semua parameter nullable. Bila SEMUA null → aqi: null, category: 'no_data'.
+ * Hitung AQI (ISPU) = MAX dari semua polutan yang VALID (non-null dan >= 0).
+ * Parameter bernilai negatif diabaikan dari perhitungan ISPU sehingga polutan
+ * lain yang valid tetap menentukan nilai AQI.
+ * Bila SEMUA null atau tidak valid (< 0) → aqi: null, category: 'no_data'.
  * Tie-breaker: CO → SO2 → O3 → NO2 → PM2.5 → PM10
  */
 function calculateAQI(pm25 = null, pm10 = null, co = null, so2 = null, o3 = null, no2 = null) {
-  const hasPM25 = isValidNumber(pm25);
-  const hasPM10 = isValidNumber(pm10);
-  const hasCO   = isValidNumber(co);
-  const hasSO2  = isValidNumber(so2);
-  const hasO3   = isValidNumber(o3);
-  const hasNO2  = isValidNumber(no2);
+  const ispuPM25 = calculateISPUFromPM25(pm25);
+  const ispuPM10 = calculateISPUFromPM10(pm10);
+  const ispuCO   = calculateISPUFromCO(co);
+  const ispuSO2  = calculateISPUFromSO2(so2);
+  const ispuO3   = calculateISPUFromO3(o3);
+  const ispuNO2  = calculateISPUFromNO2(no2);
 
-  if (!hasPM25 && !hasPM10 && !hasCO && !hasSO2 && !hasO3 && !hasNO2) {
+  const ordered = [
+    ...(ispuCO   !== null ? [{ name: 'co',   value: ispuCO   }] : []),
+    ...(ispuSO2  !== null ? [{ name: 'so2',  value: ispuSO2  }] : []),
+    ...(ispuO3   !== null ? [{ name: 'o3',   value: ispuO3   }] : []),
+    ...(ispuNO2  !== null ? [{ name: 'no2',  value: ispuNO2  }] : []),
+    ...(ispuPM25 !== null ? [{ name: 'pm25', value: ispuPM25 }] : []),
+    ...(ispuPM10 !== null ? [{ name: 'pm10', value: ispuPM10 }] : []),
+  ];
+
+  if (ordered.length === 0) {
     const cat = getAQICategory(null);
     return {
       aqi: null,
@@ -22031,22 +22155,6 @@ function calculateAQI(pm25 = null, pm10 = null, co = null, so2 = null, o3 = null
       label: cat.label,
     };
   }
-
-  const ispuPM25 = hasPM25 ? calculateISPUFromPM25(pm25) : null;
-  const ispuPM10 = hasPM10 ? calculateISPUFromPM10(pm10) : null;
-  const ispuCO   = hasCO   ? calculateISPUFromCO(co)     : null;
-  const ispuSO2  = hasSO2  ? calculateISPUFromSO2(so2)   : null;
-  const ispuO3   = hasO3   ? calculateISPUFromO3(o3)     : null;
-  const ispuNO2  = hasNO2  ? calculateISPUFromNO2(no2)   : null;
-
-  const ordered = [
-    ...(hasCO   ? [{ name: 'co',   value: ispuCO   }] : []),
-    ...(hasSO2  ? [{ name: 'so2',  value: ispuSO2  }] : []),
-    ...(hasO3   ? [{ name: 'o3',   value: ispuO3   }] : []),
-    ...(hasNO2  ? [{ name: 'no2',  value: ispuNO2  }] : []),
-    ...(hasPM25 ? [{ name: 'pm25', value: ispuPM25 }] : []),
-    ...(hasPM10 ? [{ name: 'pm10', value: ispuPM10 }] : []),
-  ];
 
   const aqi = Math.max(...ordered.map((c) => c.value));
   const dominant = ordered.find((c) => c.value === aqi)?.name || null;
@@ -22064,7 +22172,7 @@ function calculateAQI(pm25 = null, pm10 = null, co = null, so2 = null, o3 = null
 }
 
 function getAQICategory(aqi) {
-  if (aqi == null || Number.isNaN(aqi)) {
+  if (!isValidNumber(aqi) || aqi < 0) {
     return { category: 'no_data', color: '#BDBDBD', label: 'Tidak Ada Data' };
   }
   if (aqi <= 50)  return { category: 'baik',               color: '#00E400', label: 'Baik' };
@@ -22103,14 +22211,14 @@ const evaluateParameter = (type, value) => {
     case 'o3':   { const i = calculateISPUFromO3(value);   const c = catFor(i); return { status: c.category, color: c.color, ispu: i }; }
     case 'no2':  { const i = calculateISPUFromNO2(value);  const c = catFor(i); return { status: c.category, color: c.color, ispu: i }; }
     case 'temperature':
-      if (value == null) return { status: 'unknown', color: '#CCCCCC' };
+      if (!isValidNumber(value) || value < 0) return { status: 'invalid', color: '#BDBDBD' };
       if (value < 20.5) return { status: 'dingin', color: '#2196F3' };
       if (value < 22.8) return { status: 'sejuk_nyaman', color: '#FFC107' };
       if (value < 25.8) return { status: 'nyaman_optimal', color: '#28A745' };
       if (value <= 27.1) return { status: 'hangat_nyaman', color: '#FFC107' };
       return { status: 'panas', color: '#DC3545' };
     case 'humidity':
-      if (value == null) return { status: 'unknown', color: '#CCCCCC' };
+      if (!isValidNumber(value) || value < 0) return { status: 'invalid', color: '#BDBDBD' };
       if (value < 40) return { status: 'kurang_lembab', color: '#DC3545' };
       if (value <= 60) return { status: 'baik', color: '#28A745' };
       return { status: 'lembab', color: '#DC3545' };
@@ -23151,7 +23259,13 @@ C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\package.json
     "test-socket": "node src/testSocket.js",
     "test": "node --test"
   },
-  "keywords": ["aqi", "unila", "air-quality", "iot", "mongodb"],
+  "keywords": [
+    "aqi",
+    "unila",
+    "air-quality",
+    "iot",
+    "mongodb"
+  ],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
@@ -23172,9 +23286,10 @@ C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\package.json
     "socket.io": "^4.8.1"
   },
   "devDependencies": {
-    "nodemon": "^1.14.10"
+    "nodemon": "^3.1.11"
   }
 }
+
 
 ================================================================================================================================================================================================
 
@@ -23200,7 +23315,7 @@ const PUSH_TIMEOUT_MS = 8000;
 const FREEZE_PROBABILITY = 0.05;   // 5% peluang data tidak di-generate (freeze) pada siklus 5 detik
 
 const ANOMALY_CHECK_SECONDS = 60;     // Cek anomali setiap 1 menit
-const ANOMALY_DURATION_SECONDS = 400; // Durasi anomali aktif 400 detik
+const ANOMALY_DURATION_SECONDS = 500; // Durasi anomali aktif 400 detik
 
 const INGEST_URL = process.env.INGEST_URL || '';
 const INGEST_SECRET = process.env.INGEST_SECRET || '';
@@ -23856,7 +23971,7 @@ const PUSH_TIMEOUT_MS = 8000;
 const FREEZE_PROBABILITY = 0.05;   // 5% peluang data tidak di-generate (freeze) pada siklus 5 detik
 
 const ANOMALY_CHECK_SECONDS = 60;     // Cek anomali setiap 1 menit
-const ANOMALY_DURATION_SECONDS = 400; // Durasi anomali aktif 400 detik
+const ANOMALY_DURATION_SECONDS = 500; // Durasi anomali aktif 400 detik
 
 const INGEST_URL = process.env.INGEST_URL || '';
 const INGEST_SECRET = process.env.INGEST_SECRET || '';
@@ -24512,7 +24627,7 @@ const PUSH_TIMEOUT_MS = 8000;
 const FREEZE_PROBABILITY = 0.05;   // 5% peluang data tidak di-generate (freeze) pada siklus 5 detik
 
 const ANOMALY_CHECK_SECONDS = 60;     // Cek anomali setiap 1 menit
-const ANOMALY_DURATION_SECONDS = 400; // Durasi anomali aktif 400 detik
+const ANOMALY_DURATION_SECONDS = 500; // Durasi anomali aktif 400 detik
 
 const INGEST_URL = process.env.INGEST_URL || '';
 const INGEST_SECRET = process.env.INGEST_SECRET || '';
@@ -25168,7 +25283,7 @@ const PUSH_TIMEOUT_MS = 8000;
 const FREEZE_PROBABILITY = 0.05;   // 5% peluang data tidak di-generate (freeze) pada siklus 5 detik
 
 const ANOMALY_CHECK_SECONDS = 60;     // Cek anomali setiap 1 menit
-const ANOMALY_DURATION_SECONDS = 400; // Durasi anomali aktif 400 detik
+const ANOMALY_DURATION_SECONDS = 500; // Durasi anomali aktif 400 detik
 
 const INGEST_URL = process.env.INGEST_URL || '';
 const INGEST_SECRET = process.env.INGEST_SECRET || '';
@@ -25824,7 +25939,7 @@ const PUSH_TIMEOUT_MS = 8000;
 const FREEZE_PROBABILITY = 0.05;   // 5% peluang data tidak di-generate (freeze) pada siklus 5 detik
 
 const ANOMALY_CHECK_SECONDS = 60;     // Cek anomali setiap 1 menit
-const ANOMALY_DURATION_SECONDS = 400; // Durasi anomali aktif 400 detik
+const ANOMALY_DURATION_SECONDS = 500; // Durasi anomali aktif 400 detik
 
 const INGEST_URL = process.env.INGEST_URL || '';
 const INGEST_SECRET = process.env.INGEST_SECRET || '';
@@ -26480,7 +26595,7 @@ const PUSH_TIMEOUT_MS = 8000;
 const FREEZE_PROBABILITY = 0.05;   // 5% peluang data tidak di-generate (freeze) pada siklus 5 detik
 
 const ANOMALY_CHECK_SECONDS = 60;     // Cek anomali setiap 1 menit
-const ANOMALY_DURATION_SECONDS = 400; // Durasi anomali aktif 400 detik
+const ANOMALY_DURATION_SECONDS = 500; // Durasi anomali aktif 400 detik
 
 const INGEST_URL = process.env.INGEST_URL || '';
 const INGEST_SECRET = process.env.INGEST_SECRET || '';

@@ -345,12 +345,18 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
           const SizedBox(height: 8),
           Row(
             children: [
-              Text(
-                aqi?.toString() ?? '—',
-                style: const TextStyle(
-                  fontSize: 32,
-                  fontWeight: FontWeight.w800,
-                  color: Colors.white,
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    Helpers.formatAQI(aqi),
+                    style: const TextStyle(
+                      fontSize: 32,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(width: 12),
@@ -502,10 +508,16 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     final dominantPollutant = Helpers.getDominantPollutant(data);
     final cells = <Widget>[];
 
+    String formatCardValue(double? v, String suffix, {bool newline = false}) {
+      if (v == null || v.isNaN || v.isInfinite || v < 0) return '-';
+      final formatted = Helpers.formatSensorValue(v);
+      return newline ? '$formatted\n$suffix' : '$formatted$suffix';
+    }
+
     if (data.hasPM25) {
       cells.add(_buildParameterCard(
         'PM2.5',
-        '${Helpers.formatSensorValue(data.pm25)}\nμg/m³',
+        formatCardValue(data.pm25, 'μg/m³', newline: true),
         Helpers.getPM25Status(data.pm25),
         Helpers.getPM25Color(data.pm25),
         isDominant: dominantPollutant == 'pm25',
@@ -514,7 +526,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     if (data.hasPM10) {
       cells.add(_buildParameterCard(
         'PM10',
-        '${Helpers.formatSensorValue(data.pm10)}\nμg/m³',
+        formatCardValue(data.pm10, 'μg/m³', newline: true),
         Helpers.getPM10Status(data.pm10),
         Helpers.getPM10Color(data.pm10),
         isDominant: dominantPollutant == 'pm10',
@@ -523,7 +535,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     if (data.hasCO) {
       cells.add(_buildParameterCard(
         'CO',
-        '${Helpers.formatSensorValue(data.co)}\nµg/m³',
+        formatCardValue(data.co, 'µg/m³', newline: true),
         Helpers.getCOStatus(data.co),
         Helpers.getCOColor(data.co),
         isDominant: dominantPollutant == 'co',
@@ -532,7 +544,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     if (data.hasSO2) {
       cells.add(_buildParameterCard(
         'SO2',
-        '${Helpers.formatSensorValue(data.so2)}\nµg/m³',
+        formatCardValue(data.so2, 'µg/m³', newline: true),
         Helpers.getSO2Status(data.so2),
         Helpers.getSO2Color(data.so2),
         isDominant: dominantPollutant == 'so2',
@@ -541,7 +553,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     if (data.hasO3) {
       cells.add(_buildParameterCard(
         'O3',
-        '${Helpers.formatSensorValue(data.o3)}\nµg/m³',
+        formatCardValue(data.o3, 'µg/m³', newline: true),
         Helpers.getO3Status(data.o3),
         Helpers.getO3Color(data.o3),
         isDominant: dominantPollutant == 'o3',
@@ -550,7 +562,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     if (data.hasNO2) {
       cells.add(_buildParameterCard(
         'NO2',
-        '${Helpers.formatSensorValue(data.no2)}\nµg/m³',
+        formatCardValue(data.no2, 'µg/m³', newline: true),
         Helpers.getNO2Status(data.no2),
         Helpers.getNO2Color(data.no2),
         isDominant: dominantPollutant == 'no2',
@@ -559,7 +571,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     if (data.hasTemperature) {
       cells.add(_buildParameterCard(
         'SUHU',
-        '${Helpers.formatSensorValue(data.temperature)}°C',
+        formatCardValue(data.temperature, '°C'),
         Helpers.getTemperatureStatus(data.temperature),
         Helpers.getTemperatureColor(data.temperature),
       ));
@@ -567,7 +579,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     if (data.hasHumidity) {
       cells.add(_buildParameterCard(
         'KELEMBABAN',
-        '${Helpers.formatSensorValue(data.humidity)}%',
+        formatCardValue(data.humidity, '%'),
         Helpers.getHumidityStatus(data.humidity),
         Helpers.getHumidityColor(data.humidity),
       ));
@@ -651,7 +663,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
 
       // --- AQI ---
       if (text.startsWith('AQI:')) {
-        if (aqi == null) return _RecSeverity.warning;
+        if (aqi == null || aqi < 0) return _RecSeverity.warning;
         if (aqi <= 50) return _RecSeverity.normal;
         if (aqi <= 100) return _RecSeverity.warning;
         return _RecSeverity.danger;
@@ -661,6 +673,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       if (text.startsWith('PM2.5:')) {
         final v = data.pm25;
         if (v == null) return _RecSeverity.normal;
+        if (v < 0) return _RecSeverity.warning;
         if (v <= 15.5) return _RecSeverity.normal;
         if (v <= 55.4) return _RecSeverity.warning;
         return _RecSeverity.danger;
@@ -670,6 +683,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       if (text.startsWith('PM10:')) {
         final v = data.pm10;
         if (v == null) return _RecSeverity.normal;
+        if (v < 0) return _RecSeverity.warning;
         if (v <= 50) return _RecSeverity.normal;
         if (v <= 150) return _RecSeverity.warning;
         return _RecSeverity.danger;
@@ -679,6 +693,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       if (text.startsWith('CO:')) {
         final v = data.co;
         if (v == null) return _RecSeverity.normal;
+        if (v < 0) return _RecSeverity.warning;
         if (v <= 4000) return _RecSeverity.normal;
         if (v <= 8000) return _RecSeverity.warning;
         return _RecSeverity.danger;
@@ -688,6 +703,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       if (text.startsWith('SO2:')) {
         final v = data.so2;
         if (v == null) return _RecSeverity.normal;
+        if (v < 0) return _RecSeverity.warning;
         if (v <= 52) return _RecSeverity.normal;
         if (v <= 180) return _RecSeverity.warning;
         return _RecSeverity.danger;
@@ -697,6 +713,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       if (text.startsWith('O3:')) {
         final v = data.o3;
         if (v == null) return _RecSeverity.normal;
+        if (v < 0) return _RecSeverity.warning;
         if (v <= 120) return _RecSeverity.normal;
         if (v <= 235) return _RecSeverity.warning;
         return _RecSeverity.danger;
@@ -706,6 +723,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       if (text.startsWith('NO2:')) {
         final v = data.no2;
         if (v == null) return _RecSeverity.normal;
+        if (v < 0) return _RecSeverity.warning;
         if (v <= 80) return _RecSeverity.normal;
         if (v <= 200) return _RecSeverity.warning;
         return _RecSeverity.danger;
@@ -715,6 +733,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       if (text.startsWith('Suhu:')) {
         final t = data.temperature;
         if (t == null) return _RecSeverity.normal;
+        if (t < 0) return _RecSeverity.warning;
         if (t < 20.5) return _RecSeverity.danger;
         if (t < 22.8) return _RecSeverity.warning;
         if (t < 25.8) return _RecSeverity.normal;
@@ -726,6 +745,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       if (text.startsWith('Kelembaban:')) {
         final h = data.humidity;
         if (h == null) return _RecSeverity.normal;
+        if (h < 0) return _RecSeverity.warning;
         if (h < 40) return _RecSeverity.danger;
         if (h <= 60) return _RecSeverity.normal;
         return _RecSeverity.danger;

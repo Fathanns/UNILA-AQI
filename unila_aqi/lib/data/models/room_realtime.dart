@@ -24,10 +24,10 @@ class RoomRealtime {
     return (id != null && id.isNotEmpty) ? id : null;
   }
 
-  static int? _toInt(dynamic v) {
+  static double? _toDouble(dynamic v) {
     if (v == null) return null;
-    if (v is num) return v.toInt();
-    return int.tryParse(v.toString());
+    if (v is num) return v.toDouble();
+    return double.tryParse(v.toString());
   }
 
   static DateTime? _toDate(dynamic v) {
@@ -55,7 +55,7 @@ class RoomRealtime {
           ? snap['iotDeviceName']?.toString()
           : current?.iotDeviceName,
       currentAQI: snap.containsKey('currentAQI')
-          ? _toInt(snap['currentAQI'])
+          ? _toDouble(snap['currentAQI'])
           : current?.currentAQI,
       currentData: cdRaw is Map
           ? RoomData.fromJson(Map<String, dynamic>.from(cdRaw))

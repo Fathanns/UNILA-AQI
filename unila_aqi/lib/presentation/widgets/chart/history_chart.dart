@@ -102,7 +102,7 @@ class HistoryChartState extends State<HistoryChart> {
 
   double? _valueFor(SensorData data, String parameter) {
     switch (parameter) {
-      case 'aqi':         return data.aqi?.toDouble();
+      case 'aqi':         return data.aqi;
       case 'pm25':        return data.pm25;
       case 'pm10':        return data.pm10;
       case 'co':          return data.co;
@@ -117,8 +117,8 @@ class HistoryChartState extends State<HistoryChart> {
 
   String _formatDotLabel(SensorData data, String parameter) {
     final val = _valueFor(data, parameter);
-    if (val == null || val < 0) return '—';
-    if (parameter == 'aqi') return val.round().toString();
+    if (val == null || val < 0) return '-';
+    if (parameter == 'aqi') return Helpers.formatAQI(val);
     return Helpers.formatSensorValue(val);
   }
 
@@ -535,7 +535,7 @@ class HistoryChartState extends State<HistoryChart> {
                             // Breakdown: hanya field valid (non-null DAN >= 0)
                             final values = <String, String>{
                               if (data.aqi != null && data.aqi! >= 0)
-                                'AQI': '${data.aqi}',
+                                'AQI': Helpers.formatAQI(data.aqi),
                               if (data.pm25 != null && data.pm25! >= 0)
                                 'PM2.5':
                                     '${Helpers.formatSensorValue(data.pm25)} μg/m³',

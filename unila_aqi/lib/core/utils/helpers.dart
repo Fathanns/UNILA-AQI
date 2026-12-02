@@ -80,8 +80,10 @@ class Helpers {
   // ============================================================
   // AQI HELPERS — Permen LHK No. P.14/MENLHK/SETJEN/KUM.1/7/2020
   // ============================================================
-   static Color getAQIColor(int? aqi) {
-    if (aqi == null) return AppColors.aqiNoData;
+  static Color getAQIColor(double? aqi) {
+    if (aqi == null || aqi.isNaN || aqi.isInfinite || aqi < 0) {
+      return AppColors.aqiNoData;
+    }
     if (aqi <= 50) return AppColors.aqiGood;
     if (aqi <= 100) return AppColors.aqiModerate;
     if (aqi <= 200) return AppColors.aqiUnhealthySensitive;
@@ -89,8 +91,9 @@ class Helpers {
     return AppColors.aqiHazardous;
   }
 
-  static String getAQILabel(int? aqi) {
-    if (aqi == null) return 'TIDAK ADA DATA';
+  static String getAQILabel(double? aqi) {
+    if (aqi == null || aqi.isNaN || aqi.isInfinite) return 'TIDAK ADA DATA';
+    if (aqi < 0) return 'NILAI TIDAK VALID';
     if (aqi <= 50) return 'BAIK';
     if (aqi <= 100) return 'SEDANG';
     if (aqi <= 200) return 'TIDAK SEHAT';
@@ -98,8 +101,8 @@ class Helpers {
     return 'BERBAHAYA';
   }
 
-  static String getAQIHealthMessage(int? aqi) {
-    if (aqi == null) {
+  static String getAQIHealthMessage(double? aqi) {
+    if (aqi == null || aqi.isNaN || aqi.isInfinite || aqi < 0) {
       return 'Belum ada data valid dari perangkat.';
     }
     if (aqi <= 50) return AppConstants.healthRecommendations['good']!;
@@ -107,6 +110,17 @@ class Helpers {
     if (aqi <= 200) return AppConstants.healthRecommendations['unhealthy']!;
     if (aqi <= 300) return AppConstants.healthRecommendations['very_unhealthy']!;
     return AppConstants.healthRecommendations['dangerous']!;
+  }
+
+  /// Format nilai AQI ringkas hingga maksimal 2 angka di belakang koma.
+  /// Contoh: 50.0 -> "50", 50.10 -> "50.1", 50.13 -> "50.13", null/<0 -> "-".
+  static String formatAQI(double? aqi) {
+    if (aqi == null || aqi.isNaN || aqi.isInfinite || aqi < 0) return '-';
+    final rounded = (aqi * 100).round() / 100;
+    if (rounded == rounded.truncateToDouble()) {
+      return rounded.toInt().toString();
+    }
+    return rounded.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
   }
 
 
@@ -156,7 +170,20 @@ class Helpers {
     [300, 500, 2260, 3000],
   ];
 
-  static int? _calculateISPUFromConcentration(
+  /// Pembulatan standar 2 desimal dengan proteksi batas kategori ISPU.
+  /// Selaras dengan `roundISPU` di backend `aqiCalculator.js`.
+  static double _roundISPU(double rawIspu, double segmentLowerBound) {
+    final clamped = rawIspu.clamp(0.0, 500.0).toDouble();
+    double rounded = ((clamped + 1e-12) * 100).round() / 100;
+    if (segmentLowerBound > 0 &&
+        clamped > segmentLowerBound &&
+        rounded <= segmentLowerBound) {
+      rounded = double.parse((segmentLowerBound + 0.01).toStringAsFixed(2));
+    }
+    return rounded;
+  }
+
+  static double? _calculateISPUFromConcentration(
     double? concentration,
     List<List<double>> breakpoints,
   ) {
@@ -174,35 +201,37 @@ class Helpers {
       final concHigh = bp[3];
 
       if (concentration <= concHigh) {
+        if (concentration == concLow) return ispuLow;
+        if (concentration == concHigh) return ispuHigh;
         final concRange = concHigh - concLow;
-        if (concRange == 0) return ispuHigh.round();
+        if (concRange == 0) return ispuHigh;
         final ispu =
             ((ispuHigh - ispuLow) / concRange) * (concentration - concLow) +
                 ispuLow;
-        return ispu.clamp(0.0, 500.0).round();
+        return _roundISPU(ispu, ispuLow);
       }
     }
-    return 500;
+    return 500.0;
   }
 
-  static int? calculateISPUFromPM25(double? v) =>
+  static double? calculateISPUFromPM25(double? v) =>
       _calculateISPUFromConcentration(v, _pm25Breakpoints);
-  static int? calculateISPUFromPM10(double? v) =>
+  static double? calculateISPUFromPM10(double? v) =>
       _calculateISPUFromConcentration(v, _pm10Breakpoints);
-  static int? calculateISPUFromCO(double? v) =>
+  static double? calculateISPUFromCO(double? v) =>
       _calculateISPUFromConcentration(v, _coBreakpoints);
-  static int? calculateISPUFromSO2(double? v) =>
+  static double? calculateISPUFromSO2(double? v) =>
       _calculateISPUFromConcentration(v, _so2Breakpoints);
-  static int? calculateISPUFromO3(double? v) =>
+  static double? calculateISPUFromO3(double? v) =>
       _calculateISPUFromConcentration(v, _o3Breakpoints);
-  static int? calculateISPUFromNO2(double? v) =>
+  static double? calculateISPUFromNO2(double? v) =>
       _calculateISPUFromConcentration(v, _no2Breakpoints);
 
-  /// Menentukan polutan dominan penentu ISPU dari 6 parameter polutan yang tersedia.
+  /// Menentukan polutan dominan penentu ISPU dari 6 parameter polutan yang valid (>= 0).
   /// Selaras dengan `aqiCalculator.js` (tie-breaker: CO -> SO2 -> O3 -> NO2 -> PM2.5 -> PM10).
   /// Mengembalikan salah satu: `'pm25'`, `'pm10'`, `'co'`, `'so2'`, `'o3'`, `'no2'`, atau `null`.
   static String? getDominantPollutant(RoomData data) {
-    final candidates = <MapEntry<String, int>>[];
+    final candidates = <MapEntry<String, double>>[];
 
     final ispuCO = calculateISPUFromCO(data.co);
     if (ispuCO != null) candidates.add(MapEntry('co', ispuCO));
@@ -236,8 +265,11 @@ class Helpers {
   /// Format nilai sensor persis seperti yang diterima tanpa pembulatan.
   /// Angka bulat (mis. 45.0) ditampilkan tanpa ".0" ("45"),
   /// sedangkan angka desimal (mis. 18.34) ditampilkan utuh ("18.34").
+  /// Nilai null atau negatif (< 0) ditampilkan sebagai "-".
   static String formatSensorValue(double? value) {
-    if (value == null) return '—';
+    if (value == null || value.isNaN || value.isInfinite || value < 0) {
+      return '-';
+    }
     if (value == value.truncateToDouble()) {
       return value.toInt().toString();
     }
@@ -246,7 +278,8 @@ class Helpers {
 
   // PM2.5 (Permen LHK P.14/2020)
   static String getPM25Status(double? v) {
-    if (v == null) return 'DATA TIDAK DITERIMA';
+    if (v == null || v.isNaN || v.isInfinite) return 'DATA TIDAK DITERIMA';
+    if (v < 0) return 'NILAI TIDAK VALID';
     if (v <= 15.5) return 'BAIK';
     if (v <= 55.4) return 'SEDANG';
     if (v <= 150.4) return 'TIDAK SEHAT';
@@ -254,7 +287,7 @@ class Helpers {
     return 'BERBAHAYA';
   }
   static Color getPM25Color(double? v) {
-    if (v == null) return AppColors.aqiNoData;
+    if (v == null || v.isNaN || v.isInfinite || v < 0) return AppColors.aqiNoData;
     if (v <= 15.5) return AppColors.aqiGood;
     if (v <= 55.4) return AppColors.aqiModerate;
     if (v <= 150.4) return AppColors.aqiUnhealthySensitive;
@@ -264,7 +297,8 @@ class Helpers {
 
   // PM10
   static String getPM10Status(double? v) {
-    if (v == null) return 'DATA TIDAK DITERIMA';
+    if (v == null || v.isNaN || v.isInfinite) return 'DATA TIDAK DITERIMA';
+    if (v < 0) return 'NILAI TIDAK VALID';
     if (v <= 50) return 'BAIK';
     if (v <= 150) return 'SEDANG';
     if (v <= 350) return 'TIDAK SEHAT';
@@ -272,7 +306,7 @@ class Helpers {
     return 'BERBAHAYA';
   }
   static Color getPM10Color(double? v) {
-    if (v == null) return AppColors.aqiNoData;
+    if (v == null || v.isNaN || v.isInfinite || v < 0) return AppColors.aqiNoData;
     if (v <= 50) return AppColors.aqiGood;
     if (v <= 150) return AppColors.aqiModerate;
     if (v <= 350) return AppColors.aqiUnhealthySensitive;
@@ -282,7 +316,8 @@ class Helpers {
 
   // CO
   static String getCOStatus(double? v) {
-    if (v == null) return 'DATA TIDAK DITERIMA';
+    if (v == null || v.isNaN || v.isInfinite) return 'DATA TIDAK DITERIMA';
+    if (v < 0) return 'NILAI TIDAK VALID';
     if (v <= 4000) return 'BAIK';
     if (v <= 8000) return 'SEDANG';
     if (v <= 15000) return 'TIDAK SEHAT';
@@ -290,7 +325,7 @@ class Helpers {
     return 'BERBAHAYA';
   }
   static Color getCOColor(double? v) {
-    if (v == null) return AppColors.aqiNoData;
+    if (v == null || v.isNaN || v.isInfinite || v < 0) return AppColors.aqiNoData;
     if (v <= 4000) return AppColors.aqiGood;
     if (v <= 8000) return AppColors.aqiModerate;
     if (v <= 15000) return AppColors.aqiUnhealthySensitive;
@@ -300,7 +335,8 @@ class Helpers {
 
   // SO2 (Permen LHK P.14/2020)
   static String getSO2Status(double? v) {
-    if (v == null) return 'DATA TIDAK DITERIMA';
+    if (v == null || v.isNaN || v.isInfinite) return 'DATA TIDAK DITERIMA';
+    if (v < 0) return 'NILAI TIDAK VALID';
     if (v <= 52) return 'BAIK';
     if (v <= 180) return 'SEDANG';
     if (v <= 400) return 'TIDAK SEHAT';
@@ -308,7 +344,7 @@ class Helpers {
     return 'BERBAHAYA';
   }
   static Color getSO2Color(double? v) {
-    if (v == null) return AppColors.aqiNoData;
+    if (v == null || v.isNaN || v.isInfinite || v < 0) return AppColors.aqiNoData;
     if (v <= 52) return AppColors.aqiGood;
     if (v <= 180) return AppColors.aqiModerate;
     if (v <= 400) return AppColors.aqiUnhealthySensitive;
@@ -318,7 +354,8 @@ class Helpers {
 
   // O3
   static String getO3Status(double? v) {
-    if (v == null) return 'DATA TIDAK DITERIMA';
+    if (v == null || v.isNaN || v.isInfinite) return 'DATA TIDAK DITERIMA';
+    if (v < 0) return 'NILAI TIDAK VALID';
     if (v <= 120) return 'BAIK';
     if (v <= 235) return 'SEDANG';
     if (v <= 400) return 'TIDAK SEHAT';
@@ -326,7 +363,7 @@ class Helpers {
     return 'BERBAHAYA';
   }
   static Color getO3Color(double? v) {
-    if (v == null) return AppColors.aqiNoData;
+    if (v == null || v.isNaN || v.isInfinite || v < 0) return AppColors.aqiNoData;
     if (v <= 120) return AppColors.aqiGood;
     if (v <= 235) return AppColors.aqiModerate;
     if (v <= 400) return AppColors.aqiUnhealthySensitive;
@@ -336,7 +373,8 @@ class Helpers {
 
   // NO2
   static String getNO2Status(double? v) {
-    if (v == null) return 'DATA TIDAK DITERIMA';
+    if (v == null || v.isNaN || v.isInfinite) return 'DATA TIDAK DITERIMA';
+    if (v < 0) return 'NILAI TIDAK VALID';
     if (v <= 80) return 'BAIK';
     if (v <= 200) return 'SEDANG';
     if (v <= 1130) return 'TIDAK SEHAT';
@@ -344,7 +382,7 @@ class Helpers {
     return 'BERBAHAYA';
   }
   static Color getNO2Color(double? v) {
-    if (v == null) return AppColors.aqiNoData;
+    if (v == null || v.isNaN || v.isInfinite || v < 0) return AppColors.aqiNoData;
     if (v <= 80) return AppColors.aqiGood;
     if (v <= 200) return AppColors.aqiModerate;
     if (v <= 1130) return AppColors.aqiUnhealthySensitive;
@@ -354,7 +392,8 @@ class Helpers {
 
   // Temperature
   static String getTemperatureStatus(double? v) {
-    if (v == null) return 'DATA TIDAK DITERIMA';
+    if (v == null || v.isNaN || v.isInfinite) return 'DATA TIDAK DITERIMA';
+    if (v < 0) return 'NILAI TIDAK VALID';
     if (v < 20.5) return 'DINGIN';
     if (v < 22.8) return 'SEJUK NYAMAN';
     if (v < 25.8) return 'NYAMAN OPTIMAL';
@@ -363,8 +402,8 @@ class Helpers {
   }
 
   static Color getTemperatureColor(double? v) {
-    if (v == null) return AppColors.aqiNoData;
-    if (v < 20.5) return AppColors.aqiUnhealthy; 
+    if (v == null || v.isNaN || v.isInfinite || v < 0) return AppColors.aqiNoData;
+    if (v < 20.5) return AppColors.aqiUnhealthy;
     if (v < 22.8) return AppColors.warning;
     if (v < 25.8) return AppColors.aqiGood;
     if (v <= 27.1) return AppColors.warning;
@@ -373,14 +412,15 @@ class Helpers {
 
   // Humidity
   static String getHumidityStatus(double? v) {
-    if (v == null) return 'DATA TIDAK DITERIMA';
+    if (v == null || v.isNaN || v.isInfinite) return 'DATA TIDAK DITERIMA';
+    if (v < 0) return 'NILAI TIDAK VALID';
     if (v < 40) return 'KURANG LEMBAB';
     if (v <= 60) return 'BAIK';
     return 'LEMBAB';
   }
 
   static Color getHumidityColor(double? v) {
-    if (v == null) return AppColors.aqiNoData;
+    if (v == null || v.isNaN || v.isInfinite || v < 0) return AppColors.aqiNoData;
     if (v < 40) return AppColors.aqiUnhealthy;
     if (v <= 60) return AppColors.aqiGood;
     return AppColors.aqiUnhealthy;
@@ -653,7 +693,7 @@ class Helpers {
     final aqi = room.currentAQI;
 
     // 0. NO DATA
-    if (aqi == null) {
+    if (aqi == null || aqi.isNaN || aqi.isInfinite || aqi < 0) {
       recommendations.add('BELUM ADA DATA');
       recommendations.add(
           'Perangkat belum mengirimkan data yang valid. Data akan muncul setelah polling berhasil.');
@@ -683,7 +723,9 @@ class Helpers {
     // 2. PM2.5 (Permen LHK P.14/2020)
     final pm25 = data.pm25;
     if (pm25 != null) {
-      if (pm25 <= 15.5) {
+      if (pm25 < 0) {
+        recommendations.add('PM2.5: Nilai tidak valid. Periksa kondisi atau kalibrasi sensor.');
+      } else if (pm25 <= 15.5) {
         recommendations.add('PM2.5: Aman untuk perkuliahan. Jaga kebersihan lantai dan meja.');
       } else if (pm25 <= 55.4) {
         recommendations.add(
@@ -703,7 +745,9 @@ class Helpers {
     // 3. PM10
     final pm10 = data.pm10;
     if (pm10 != null) {
-      if (pm10 <= 50) {
+      if (pm10 < 0) {
+        recommendations.add('PM10: Nilai tidak valid. Periksa kondisi atau kalibrasi sensor.');
+      } else if (pm10 <= 50) {
         recommendations.add('PM10: Aman. Jaga kebersihan lantai dan meja.');
       } else if (pm10 <= 150) {
         recommendations.add(
@@ -723,7 +767,9 @@ class Helpers {
     // 4. CO
     final co = data.co;
     if (co != null) {
-      if (co <= 4000) {
+      if (co < 0) {
+        recommendations.add('CO: Nilai tidak valid. Periksa kondisi atau kalibrasi sensor.');
+      } else if (co <= 4000) {
         recommendations.add('CO: Aman untuk perkuliahan normal.');
       } else if (co <= 8000) {
         recommendations.add(
@@ -743,7 +789,9 @@ class Helpers {
     // 5. SO2 (Permen LHK P.14/2020)
     final so2 = data.so2;
     if (so2 != null) {
-      if (so2 <= 52) {
+      if (so2 < 0) {
+        recommendations.add('SO2: Nilai tidak valid. Periksa kondisi atau kalibrasi sensor.');
+      } else if (so2 <= 52) {
         recommendations.add('SO2: Aman untuk perkuliahan normal.');
       } else if (so2 <= 180) {
         recommendations.add(
@@ -763,7 +811,9 @@ class Helpers {
     // 6. O3
     final o3 = data.o3;
     if (o3 != null) {
-      if (o3 <= 120) {
+      if (o3 < 0) {
+        recommendations.add('O3: Nilai tidak valid. Periksa kondisi atau kalibrasi sensor.');
+      } else if (o3 <= 120) {
         recommendations.add('O3: Aman untuk perkuliahan normal.');
       } else if (o3 <= 235) {
         recommendations.add(
@@ -783,7 +833,9 @@ class Helpers {
     // 7. NO2
     final no2 = data.no2;
     if (no2 != null) {
-      if (no2 <= 80) {
+      if (no2 < 0) {
+        recommendations.add('NO2: Nilai tidak valid. Periksa kondisi atau kalibrasi sensor.');
+      } else if (no2 <= 80) {
         recommendations.add('NO2: Aman untuk perkuliahan normal.');
       } else if (no2 <= 200) {
         recommendations.add(
@@ -803,7 +855,9 @@ class Helpers {
     // 8. Suhu
     final temp = data.temperature;
     if (temp != null) {
-      if (temp < 20.5) {
+      if (temp < 0) {
+        recommendations.add('Suhu: Nilai tidak valid. Periksa kondisi atau kalibrasi sensor.');
+      } else if (temp < 20.5) {
         recommendations.add(
             'Suhu: Terlalu dingin. Naikkan suhu AC atau matikan sementara, dan gunakan pakaian hangat.');
       } else if (temp < 22.8) {
@@ -824,7 +878,9 @@ class Helpers {
     // 9. Kelembaban
     final humidity = data.humidity;
     if (humidity != null) {
-      if (humidity < 40) {
+      if (humidity < 0) {
+        recommendations.add('Kelembaban: Nilai tidak valid. Periksa kondisi atau kalibrasi sensor.');
+      } else if (humidity < 40) {
         recommendations.add(
             'Kelembaban: Udara terlalu kering (kurang lembab). Gunakan humidifier, hindari AC terlalu dingin, dan perbanyak minum air.');
       } else if (humidity <= 60) {

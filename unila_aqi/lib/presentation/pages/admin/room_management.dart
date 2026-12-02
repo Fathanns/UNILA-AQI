@@ -630,7 +630,7 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Text(
-                        aqi?.toString() ?? '—',
+                        Helpers.formatAQI(aqi),
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w800,

@@ -1,8 +1,10 @@
 /**
  * ISPU Calculator — Permen LHK No. P.14/MENLHK/SETJEN/KUM.1/7/2020
  * Breakpoint kontinu (tanpa celah desimal antar segmen).
- * AQI = MAX dari semua parameter yang TERSEDIA (non-null).
- * Jika semua null → aqi = null, category = 'no_data'.
+ * Nilai ISPU dipertahankan hingga 2 angka di belakang koma (pembulatan standar),
+ * dengan proteksi batas kategori (mis. 50.004 -> 50.01 agar tetap di kategori Sedang).
+ * AQI = MAX dari semua parameter polutan yang VALID (non-null dan >= 0).
+ * Jika semua null atau negatif → aqi = null, category = 'no_data'.
  */
 
 const PM25_BREAKPOINTS = [
@@ -51,18 +53,35 @@ const NO2_BREAKPOINTS = [
 const isValidNumber = (v) =>
   typeof v === 'number' && Number.isFinite(v) && !Number.isNaN(v);
 
+/**
+ * Pembulatan standar 2 desimal dengan proteksi batas kategori ISPU.
+ * Jika nilai eksak berada di atas batas bawah segmen (50, 100, 200, 300)
+ * namun pembulatan standar menurunkannya ke batas tersebut (mis. 50.004 -> 50),
+ * maka dinaikkan menjadi batas + 0.01 (mis. 50.01) agar kategori tidak turun.
+ */
+function roundISPU(rawIspu, segmentLowerBound = 0) {
+  const clamped = Math.max(0, Math.min(500, rawIspu));
+  let rounded = Math.round((clamped + Number.EPSILON) * 100) / 100;
+  if (segmentLowerBound > 0 && clamped > segmentLowerBound && rounded <= segmentLowerBound) {
+    rounded = Number((segmentLowerBound + 0.01).toFixed(2));
+  }
+  return rounded;
+}
+
 function calculateISPUFromConcentration(concentration, breakpoints) {
   if (!isValidNumber(concentration) || concentration < 0) return null;
 
   for (const bp of breakpoints) {
     if (concentration <= bp.concHigh) {
+      if (concentration === bp.concLow) return bp.ispuLow;
+      if (concentration === bp.concHigh) return bp.ispuHigh;
       const concRange = bp.concHigh - bp.concLow;
       if (concRange === 0) return bp.ispuHigh;
       const ispu =
         ((bp.ispuHigh - bp.ispuLow) / concRange) *
           (concentration - bp.concLow) +
         bp.ispuLow;
-      return Math.round(Math.max(0, Math.min(500, ispu)));
+      return roundISPU(ispu, bp.ispuLow);
     }
   }
   return 500;
@@ -76,19 +95,30 @@ const calculateISPUFromO3   = (v) => calculateISPUFromConcentration(v, O3_BREAKP
 const calculateISPUFromNO2  = (v) => calculateISPUFromConcentration(v, NO2_BREAKPOINTS);
 
 /**
- * AQI = MAX dari parameter yang tersedia.
- * Semua parameter nullable. Bila SEMUA null → aqi: null, category: 'no_data'.
+ * Hitung AQI (ISPU) = MAX dari semua polutan yang VALID (non-null dan >= 0).
+ * Parameter bernilai negatif diabaikan dari perhitungan ISPU sehingga polutan
+ * lain yang valid tetap menentukan nilai AQI.
+ * Bila SEMUA null atau tidak valid (< 0) → aqi: null, category: 'no_data'.
  * Tie-breaker: CO → SO2 → O3 → NO2 → PM2.5 → PM10
  */
 function calculateAQI(pm25 = null, pm10 = null, co = null, so2 = null, o3 = null, no2 = null) {
-  const hasPM25 = isValidNumber(pm25);
-  const hasPM10 = isValidNumber(pm10);
-  const hasCO   = isValidNumber(co);
-  const hasSO2  = isValidNumber(so2);
-  const hasO3   = isValidNumber(o3);
-  const hasNO2  = isValidNumber(no2);
+  const ispuPM25 = calculateISPUFromPM25(pm25);
+  const ispuPM10 = calculateISPUFromPM10(pm10);
+  const ispuCO   = calculateISPUFromCO(co);
+  const ispuSO2  = calculateISPUFromSO2(so2);
+  const ispuO3   = calculateISPUFromO3(o3);
+  const ispuNO2  = calculateISPUFromNO2(no2);
 
-  if (!hasPM25 && !hasPM10 && !hasCO && !hasSO2 && !hasO3 && !hasNO2) {
+  const ordered = [
+    ...(ispuCO   !== null ? [{ name: 'co',   value: ispuCO   }] : []),
+    ...(ispuSO2  !== null ? [{ name: 'so2',  value: ispuSO2  }] : []),
+    ...(ispuO3   !== null ? [{ name: 'o3',   value: ispuO3   }] : []),
+    ...(ispuNO2  !== null ? [{ name: 'no2',  value: ispuNO2  }] : []),
+    ...(ispuPM25 !== null ? [{ name: 'pm25', value: ispuPM25 }] : []),
+    ...(ispuPM10 !== null ? [{ name: 'pm10', value: ispuPM10 }] : []),
+  ];
+
+  if (ordered.length === 0) {
     const cat = getAQICategory(null);
     return {
       aqi: null,
@@ -100,22 +130,6 @@ function calculateAQI(pm25 = null, pm10 = null, co = null, so2 = null, o3 = null
       label: cat.label,
     };
   }
-
-  const ispuPM25 = hasPM25 ? calculateISPUFromPM25(pm25) : null;
-  const ispuPM10 = hasPM10 ? calculateISPUFromPM10(pm10) : null;
-  const ispuCO   = hasCO   ? calculateISPUFromCO(co)     : null;
-  const ispuSO2  = hasSO2  ? calculateISPUFromSO2(so2)   : null;
-  const ispuO3   = hasO3   ? calculateISPUFromO3(o3)     : null;
-  const ispuNO2  = hasNO2  ? calculateISPUFromNO2(no2)   : null;
-
-  const ordered = [
-    ...(hasCO   ? [{ name: 'co',   value: ispuCO   }] : []),
-    ...(hasSO2  ? [{ name: 'so2',  value: ispuSO2  }] : []),
-    ...(hasO3   ? [{ name: 'o3',   value: ispuO3   }] : []),
-    ...(hasNO2  ? [{ name: 'no2',  value: ispuNO2  }] : []),
-    ...(hasPM25 ? [{ name: 'pm25', value: ispuPM25 }] : []),
-    ...(hasPM10 ? [{ name: 'pm10', value: ispuPM10 }] : []),
-  ];
 
   const aqi = Math.max(...ordered.map((c) => c.value));
   const dominant = ordered.find((c) => c.value === aqi)?.name || null;
@@ -133,7 +147,7 @@ function calculateAQI(pm25 = null, pm10 = null, co = null, so2 = null, o3 = null
 }
 
 function getAQICategory(aqi) {
-  if (aqi == null || Number.isNaN(aqi)) {
+  if (!isValidNumber(aqi) || aqi < 0) {
     return { category: 'no_data', color: '#BDBDBD', label: 'Tidak Ada Data' };
   }
   if (aqi <= 50)  return { category: 'baik',               color: '#00E400', label: 'Baik' };
@@ -172,14 +186,14 @@ const evaluateParameter = (type, value) => {
     case 'o3':   { const i = calculateISPUFromO3(value);   const c = catFor(i); return { status: c.category, color: c.color, ispu: i }; }
     case 'no2':  { const i = calculateISPUFromNO2(value);  const c = catFor(i); return { status: c.category, color: c.color, ispu: i }; }
     case 'temperature':
-      if (value == null) return { status: 'unknown', color: '#CCCCCC' };
+      if (!isValidNumber(value) || value < 0) return { status: 'invalid', color: '#BDBDBD' };
       if (value < 20.5) return { status: 'dingin', color: '#2196F3' };
       if (value < 22.8) return { status: 'sejuk_nyaman', color: '#FFC107' };
       if (value < 25.8) return { status: 'nyaman_optimal', color: '#28A745' };
       if (value <= 27.1) return { status: 'hangat_nyaman', color: '#FFC107' };
       return { status: 'panas', color: '#DC3545' };
     case 'humidity':
-      if (value == null) return { status: 'unknown', color: '#CCCCCC' };
+      if (!isValidNumber(value) || value < 0) return { status: 'invalid', color: '#BDBDBD' };
       if (value < 40) return { status: 'kurang_lembab', color: '#DC3545' };
       if (value <= 60) return { status: 'baik', color: '#28A745' };
       return { status: 'lembab', color: '#DC3545' };

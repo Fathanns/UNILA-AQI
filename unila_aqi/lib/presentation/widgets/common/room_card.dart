@@ -93,13 +93,16 @@ class RoomCard extends StatelessWidget {
                 ),
                 child: Column(
                   children: [
-                    Text(
-                      aqi?.toString() ?? '—',
-                      style: const TextStyle(
-                        fontSize: 64,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
-                        height: 0.9,
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        Helpers.formatAQI(aqi),
+                        style: const TextStyle(
+                          fontSize: 64,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                          height: 0.9,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 4),

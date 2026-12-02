@@ -649,7 +649,7 @@ class _MonthlyBarChart extends StatelessWidget {
   }
 
   static String _formatValue(double v, String parameter) {
-    if (parameter == 'aqi') return v.round().toString();
+    if (parameter == 'aqi') return Helpers.formatAQI(v);
     return Helpers.formatSensorValue(v);
   }
 

@@ -3,7 +3,7 @@ class SensorData {
   final String roomId;
   final String roomName;
   final String buildingName;
-  final int? aqi;
+  final double? aqi;
   final double? pm25;
   final double? pm10;
   final double? co;
@@ -43,12 +43,6 @@ class SensorData {
     return double.tryParse(v.toString());
   }
 
-  static int? _i(dynamic v) {
-    if (v == null) return null;
-    if (v is num) return v.toInt();
-    return int.tryParse(v.toString());
-  }
-
   factory SensorData.fromJson(Map<String, dynamic> json) {
     return SensorData(
       id: json['_id']?.toString() ??
@@ -57,7 +51,7 @@ class SensorData {
       roomId: json['roomId']?.toString() ?? '',
       roomName: json['roomName']?.toString() ?? '',
       buildingName: json['buildingName']?.toString() ?? '',
-      aqi: _i(json['aqi']),
+      aqi: _n(json['aqi']),
       pm25: _n(json['pm25']),
       pm10: _n(json['pm10']),
       co: _n(json['co']),
