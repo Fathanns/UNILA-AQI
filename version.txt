@@ -2,7 +2,7 @@ UNILA AQI
 
 FRONTEND
 
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\core\constants\app_constants.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\core\constants\app_constants.dart
 
 class AppConstants {
   // API Configuration
@@ -98,7 +98,7 @@ class AppConstants {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\core\constants\assets.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\core\constants\assets.dart
 
 class AppAssets {
   // Images
@@ -123,7 +123,7 @@ class AppAssets {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\core\constants\colors.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\core\constants\colors.dart
 
 import 'package:flutter/material.dart';
 
@@ -173,7 +173,7 @@ class AppColors {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\core\constants\parameter_colors.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\core\constants\parameter_colors.dart
 
 import 'package:flutter/material.dart';
 import 'colors.dart';
@@ -198,7 +198,7 @@ class ParameterColors {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\core\services\api_service.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\core\services\api_service.dart
 
 import 'dart:convert';
 import 'package:http/http.dart' as http;
@@ -597,7 +597,8 @@ class ApiService {
   void dispose() {
     _client.close();
   }
-    Future<dynamic> getMonthlyTrend(
+
+  Future<dynamic> getMonthlyTrend(
     String roomId, {
     required int year,
     required int month,
@@ -626,10 +627,40 @@ class ApiService {
       };
     }
   }
+
+  Future<dynamic> getDailyHistory(
+    String roomId, {
+    required int year,
+    required int month,
+  }) async {
+    try {
+      final headers = await _getHeaders();
+
+      final response = await http.get(
+        Uri.parse('$baseUrl/sensor-data/$roomId/daily?year=$year&month=$month'),
+        headers: headers,
+      );
+
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body);
+      } else {
+        return {
+          'success': false,
+          'error': 'Daily history request failed: ${response.statusCode}',
+          'statusCode': response.statusCode,
+        };
+      }
+    } catch (e) {
+      return {
+        'success': false,
+        'error': e.toString(),
+      };
+    }
+  }
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\core\services\auth_service.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\core\services\auth_service.dart
 
 import 'package:shared_preferences/shared_preferences.dart';
 import 'api_service.dart';
@@ -735,7 +766,7 @@ class AuthService {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\core\services\server_status_service.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\core\services\server_status_service.dart
 
 import 'package:flutter/foundation.dart';
 import 'api_service.dart';
@@ -783,7 +814,7 @@ class ServerStatusService {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\core\services\socket_service.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\core\services\socket_service.dart
 
 import 'dart:async';
 
@@ -1420,7 +1451,7 @@ class SocketService {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\core\services\storage_service.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\core\services\storage_service.dart
 
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1557,7 +1588,7 @@ class StorageService {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\core\themes\app_theme.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\core\themes\app_theme.dart
 
 import 'package:flutter/material.dart';
 import '../constants/colors.dart';
@@ -1780,7 +1811,7 @@ class AppTheme {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\core\utils\date_formatter.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\core\utils\date_formatter.dart
 
 import 'package:intl/intl.dart';
 
@@ -1818,7 +1849,7 @@ class DateFormatter {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\core\utils\helpers.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\core\utils\helpers.dart
 
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -2663,7 +2694,7 @@ class Helpers {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\core\utils\validators.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\core\utils\validators.dart
 
 class Validators {
   static String? validateEmail(String? value) {
@@ -2756,7 +2787,7 @@ class Validators {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\data\models\aqi_info.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\data\models\aqi_info.dart
 
 import 'dart:ui';
 
@@ -2835,7 +2866,7 @@ class UnitInfo {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\data\models\building.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\data\models\building.dart
 
 class Building {
   final String id;
@@ -2886,7 +2917,103 @@ class Building {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\data\models\iot_device.dart
+C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\data\models\daily_history.dart
+
+import 'package:unila_aqi/data/models/monthly_trend.dart';
+
+class DailyHistoryResponse {
+  final int year;
+  final int month;
+  final List<DailyHistoryDayData> days;
+
+  DailyHistoryResponse({
+    required this.year,
+    required this.month,
+    required this.days,
+  });
+
+  factory DailyHistoryResponse.fromJson(Map<String, dynamic> json) {
+    final daysRaw = json['days'] as List? ?? const [];
+    return DailyHistoryResponse(
+      year: (json['year'] as num?)?.toInt() ?? DateTime.now().year,
+      month: (json['month'] as num?)?.toInt() ?? DateTime.now().month,
+      days: daysRaw
+          .whereType<Map>()
+          .map((e) => DailyHistoryDayData.fromJson(Map<String, dynamic>.from(e)))
+          .toList(),
+    );
+  }
+
+  bool get hasAnyData => days.any((d) => d.hasData);
+}
+
+class DailyHistoryDayData {
+  final int date;        // 1..31
+  final String dateStr;  // YYYY-MM-DD
+  final int dayOfWeek;   // 1=Senin .. 7=Minggu
+  final String dayName;  // Senin .. Minggu
+  final String label;    // Misal: "Sel, 01"
+  final bool hasData;
+  final int count;
+  final Map<String, ParamStats> values;
+
+  DailyHistoryDayData({
+    required this.date,
+    required this.dateStr,
+    required this.dayOfWeek,
+    required this.dayName,
+    required this.label,
+    required this.hasData,
+    required this.count,
+    required this.values,
+  });
+
+  factory DailyHistoryDayData.fromJson(Map<String, dynamic> json) {
+    final rawValues = json['values'];
+    final map = <String, ParamStats>{};
+    if (rawValues is Map) {
+      rawValues.forEach((k, v) {
+        if (v is Map) {
+          map[k.toString()] =
+              ParamStats.fromJson(Map<String, dynamic>.from(v));
+        }
+      });
+    }
+
+    final date = (json['date'] as num?)?.toInt() ?? 0;
+    final dayName = json['dayName']?.toString() ?? '';
+    final rawLabel = json['label']?.toString() ?? '';
+
+    return DailyHistoryDayData(
+      date: date,
+      dateStr: json['dateStr']?.toString() ?? '',
+      dayOfWeek: (json['dayOfWeek'] as num?)?.toInt() ?? 0,
+      dayName: dayName,
+      label: rawLabel.isNotEmpty
+          ? rawLabel
+          : '${_dayShort(dayName)}, ${date.toString().padLeft(2, '0')}',
+      hasData: json['hasData'] == true,
+      count: (json['count'] as num?)?.toInt() ?? 0,
+      values: map,
+    );
+  }
+
+  static String _dayShort(String dayName) {
+    const map = {
+      'Senin': 'Sen',
+      'Selasa': 'Sel',
+      'Rabu': 'Rab',
+      'Kamis': 'Kam',
+      'Jumat': 'Jum',
+      'Sabtu': 'Sab',
+      'Minggu': 'Min',
+    };
+    return map[dayName] ?? dayName;
+  }
+}
+
+================================================================================================================================================================================================
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\data\models\iot_device.dart
 
 import 'package:flutter/material.dart';
 
@@ -2974,7 +3101,7 @@ class IoTDevice {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\data\models\monthly_trend.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\data\models\monthly_trend.dart
 
 class MonthlyTrendResponse {
   final int year;
@@ -3068,7 +3195,7 @@ class ParamStats {
   }
 }
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\data\models\room_realtime.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\data\models\room_realtime.dart
 
 import 'room.dart';
 
@@ -3139,7 +3266,7 @@ class RoomRealtime {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\data\models\room.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\data\models\room.dart
 
 class Room {
   final String id;
@@ -3304,7 +3431,7 @@ class RoomData {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\data\models\sensor_data.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\data\models\sensor_data.dart
 
 class SensorData {
   final String id;
@@ -3407,7 +3534,7 @@ class SensorData {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\data\models\user.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\data\models\user.dart
 
 class User {
   final String id;
@@ -3456,7 +3583,7 @@ class User {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\data\repositories\aqi_info_repository.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\data\repositories\aqi_info_repository.dart
 
 import 'package:unila_aqi/core/constants/colors.dart';
 import 'package:unila_aqi/data/models/aqi_info.dart';
@@ -3655,7 +3782,7 @@ class AQIInfoRepository {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\data\repositories\building_repository.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\data\repositories\building_repository.dart
 
 // File: lib/data/repositories/building_repository.dart
 
@@ -3877,7 +4004,7 @@ class BuildingRepository {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\data\repositories\history_repository.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\data\repositories\history_repository.dart
 
 import 'dart:convert';
 import 'package:http/http.dart' as http;
@@ -4048,7 +4175,7 @@ class HistoryDataResponse {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\data\repositories\iot_device_repository.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\data\repositories\iot_device_repository.dart
 
 import 'dart:convert';
 import 'package:http/http.dart' as http;
@@ -4218,7 +4345,7 @@ class IoTDeviceRepository {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\data\repositories\profile_repository.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\data\repositories\profile_repository.dart
 
 import 'dart:convert';
 import 'package:http/http.dart' as http;
@@ -4317,7 +4444,7 @@ class ProfileRepository {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\data\repositories\room_repository.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\data\repositories\room_repository.dart
 
 import 'dart:convert';
 import 'package:http/http.dart' as http;
@@ -4518,7 +4645,7 @@ class RoomRepository {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\admin\building_management.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\admin\building_management.dart
 
 import 'package:flutter/material.dart';
 import '../../../data/repositories/building_repository.dart';
@@ -5393,7 +5520,7 @@ class _AddEditBuildingScreenState extends State<AddEditBuildingScreen> {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\admin\iot_management.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\admin\iot_management.dart
 
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -6492,7 +6619,7 @@ class _AddEditIoTDeviceScreenState extends State<AddEditIoTDeviceScreen> {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\admin\profile_management.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\admin\profile_management.dart
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -7699,7 +7826,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\admin\room_management.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\admin\room_management.dart
 
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -7711,7 +7838,7 @@ import '../../../data/models/building.dart';
 import '../../../core/utils/helpers.dart';
 import '../../../core/constants/colors.dart';
 import '../../../core/services/storage_service.dart';
-import '../../../core/services/socket_service.dart';C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\dashboard\dashboard_screen.dart
+import '../../../core/services/socket_service.dart';
 import '../../../core/services/api_service.dart';
 import '../../../data/repositories/iot_device_repository.dart';
 import '../../../data/models/iot_device.dart';
@@ -8998,7 +9125,7 @@ class _AddEditRoomScreenState extends State<AddEditRoomScreen> {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\auth\admin_login_screen.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\auth\admin_login_screen.dart
 
 import 'package:flutter/material.dart';
 import '../../../core/constants/colors.dart';
@@ -9191,7 +9318,7 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\auth\forgot_password_screen.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\auth\forgot_password_screen.dart
 
 import 'package:flutter/material.dart';
 import '../../../core/constants/colors.dart';
@@ -9347,7 +9474,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\auth\mode_selection_screen.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\auth\mode_selection_screen.dart
 
 import 'package:flutter/material.dart';
 import 'package:unila_aqi/presentation/pages/auth/admin_login_screen.dart';
@@ -9492,7 +9619,7 @@ class ModeSelectionScreen extends StatelessWidget {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\auth\reset_password_screen.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\auth\reset_password_screen.dart
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10018,7 +10145,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\dashboard\dashboard_screen.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\dashboard\dashboard_screen.dart
 
 import 'dart:async';
 
@@ -10571,7 +10698,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\info\aqi_info_screen.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\info\aqi_info_screen.dart
 
 import 'package:flutter/material.dart';
 import '../../../data/repositories/aqi_info_repository.dart';
@@ -12494,7 +12621,7 @@ class _ExpandableSectionState extends State<_ExpandableSection>
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\room\room_detail_screen.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\room\room_detail_screen.dart
 
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -12505,6 +12632,7 @@ import 'package:unila_aqi/core/utils/helpers.dart';
 import 'package:unila_aqi/data/models/room.dart';
 import 'package:unila_aqi/data/models/room_realtime.dart';
 import 'package:unila_aqi/data/repositories/room_repository.dart';
+import 'package:unila_aqi/presentation/widgets/chart/daily_history_chart.dart';
 import 'package:unila_aqi/presentation/widgets/chart/history_chart.dart';
 import '../../widgets/common/server_status_indicator.dart';
 import 'package:unila_aqi/presentation/widgets/chart/monthly_trend_chart.dart';
@@ -13448,7 +13576,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                       const Icon(Icons.timeline, color: Colors.blue, size: 18),
                       const SizedBox(width: 6),
                       const Text(
-                        'GRAFIK HISTORIS',
+                        'GRAFIK HISTORIS 24 JAM',
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
@@ -13476,6 +13604,8 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
               ),
             ),
             const SizedBox(height: 16),
+            DailyHistoryChart(roomId: _currentRoomData.id),
+            const SizedBox(height: 16),
             MonthlyTrendChart(roomId: _currentRoomData.id),
             const SizedBox(height: 16),
           ],
@@ -13486,7 +13616,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\presentation\providers\auth_provider.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\providers\auth_provider.dart
 
 import 'package:flutter/material.dart';
 import '../../core/services/auth_service.dart';
@@ -13581,7 +13711,7 @@ class AuthProvider with ChangeNotifier {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\presentation\providers\building_provider.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\providers\building_provider.dart
 
 import 'package:flutter/material.dart';
 import '../../data/models/building.dart';
@@ -13721,7 +13851,7 @@ class BuildingProvider with ChangeNotifier {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\presentation\providers\room_provider.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\providers\room_provider.dart
 
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -14182,9 +14312,680 @@ class RoomProvider with ChangeNotifier {
     super.dispose();
   }
 }
+================================================================================================================================================================================================
+C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\widgets\chart\daily_history_chart.dart
+
+import 'package:flutter/material.dart';
+import 'package:unila_aqi/core/constants/colors.dart';
+import 'package:unila_aqi/core/constants/parameter_colors.dart';
+import 'package:unila_aqi/core/services/api_service.dart';
+import 'package:unila_aqi/core/utils/helpers.dart';
+import 'package:unila_aqi/data/models/daily_history.dart';
+
+class DailyHistoryChart extends StatefulWidget {
+  final String roomId;
+
+  const DailyHistoryChart({super.key, required this.roomId});
+
+  @override
+  State<DailyHistoryChart> createState() => _DailyHistoryChartState();
+}
+
+class _DailyHistoryChartState extends State<DailyHistoryChart> {
+  late int _year;
+  late int _month;
+  String _parameter = 'aqi';
+
+  bool _isLoading = false;
+  String _error = '';
+  DailyHistoryResponse? _response;
+  int _scrollTrigger = 0;
+
+  static const Map<String, String> _paramLabels = {
+    'aqi': 'AQI',
+    'pm25': 'PM2.5',
+    'pm10': 'PM10',
+    'co': 'CO',
+    'so2': 'SO2',
+    'o3': 'O3',
+    'no2': 'NO2',
+    'temperature': 'Suhu',
+    'humidity': 'Kelembaban',
+  };
+
+  static const Map<String, String> _paramUnits = {
+    'aqi': '',
+    'pm25': 'μg/m³',
+    'pm10': 'μg/m³',
+    'co': 'μg/m³',
+    'so2': 'μg/m³',
+    'o3': 'μg/m³',
+    'no2': 'μg/m³',
+    'temperature': '°C',
+    'humidity': '%',
+  };
+
+  static const List<String> _paramOrder = [
+    'aqi', 'pm25', 'pm10', 'co', 'so2', 'o3', 'no2',
+    'temperature', 'humidity',
+  ];
+
+  static const List<String> _monthNames = [
+    'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+    'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+  ];
+
+  List<String> get _availableParameters {
+    final resp = _response;
+    if (resp == null) return const [];
+    return _paramOrder.where((p) {
+      return resp.days.any((d) {
+        final stats = d.values[p];
+        return stats != null &&
+            (stats.max != null || stats.avg != null || stats.min != null);
+      });
+    }).toList();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final now = DateTime.now();
+    _year = now.year;
+    _month = now.month;
+    _loadData();
+  }
+
+  Future<void> _loadData() async {
+    if (!mounted) return;
+    final hadData = _response != null && _response!.hasAnyData;
+
+    setState(() {
+      _isLoading = !hadData;
+      _error = '';
+    });
+
+    final result = await ApiService()
+        .getDailyHistory(widget.roomId, year: _year, month: _month);
+
+    if (!mounted) return;
+
+    if (result is Map && result['success'] == true) {
+      setState(() {
+        _response = DailyHistoryResponse.fromJson(
+          Map<String, dynamic>.from(result),
+        );
+        final available = _availableParameters;
+        if (!available.contains(_parameter)) {
+          _parameter = available.isNotEmpty ? available.first : 'aqi';
+        }
+        _scrollTrigger++;
+        _isLoading = false;
+      });
+    } else {
+      final errStr = (result is Map) ? result['error']?.toString() ?? '' : '';
+      setState(() {
+        _isLoading = false;
+        _error = Helpers.isNetworkError(errStr)
+            ? 'Tidak dapat memuat grafik historis harian karena server tidak dapat dihubungi.'
+            : 'Gagal memuat grafik historis harian.';
+      });
+      if (Helpers.isNetworkError(errStr)) {
+        Helpers.showServerError(context);
+      } else {
+        Helpers.showSnackBar(context, 'Gagal memuat grafik historis harian',
+            isError: true);
+      }
+    }
+  }
+
+  Future<void> _changeMonth(int delta) async {
+    final now = DateTime.now();
+    int newMonth = _month + delta;
+    int newYear = _year;
+
+    if (newMonth < 1) {
+      newMonth = 12;
+      newYear -= 1;
+    } else if (newMonth > 12) {
+      newMonth = 1;
+      newYear += 1;
+    }
+
+    final candidate = DateTime(newYear, newMonth);
+    final current = DateTime(now.year, now.month);
+    if (candidate.isAfter(current)) return;
+
+    setState(() {
+      _year = newYear;
+      _month = newMonth;
+    });
+    await _loadData();
+  }
+
+  Future<void> _pickMonthYear(BuildContext context) async {
+    final now = DateTime.now();
+
+    final DateTime? picked = await showDatePicker(
+      context: context,
+      initialDate: DateTime(_year, _month),
+      firstDate: DateTime(now.year - 5, 1),
+      lastDate: now,
+      helpText: 'Pilih Bulan & Tahun',
+      initialDatePickerMode: DatePickerMode.year,
+    );
+
+    if (picked != null) {
+      if (picked.year == _year && picked.month == _month) return;
+
+      setState(() {
+        _year = picked.year;
+        _month = picked.month;
+      });
+      await _loadData();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.bar_chart_rounded,
+                  color: Colors.blue, size: 18),
+              const SizedBox(width: 6),
+              const Expanded(
+                child: Text(
+                  'GRAFIK HISTORIS HARIAN',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              IconButton(
+                onPressed: _isLoading ? null : _loadData,
+                icon: const Icon(Icons.refresh, size: 20),
+                tooltip: 'Refresh grafik historis harian',
+                splashRadius: 20,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          _buildMonthYearSelector(),
+          const SizedBox(height: 10),
+          _buildParameterChips(),
+          const SizedBox(height: 12),
+          if (_isLoading)
+            const SizedBox(
+              height: 350,
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (_error.isNotEmpty)
+            _buildErrorState()
+          else if (_response == null ||
+              !_response!.hasAnyData ||
+              _availableParameters.isEmpty)
+            _buildEmptyState()
+          else
+            ..._buildAllCharts(),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMonthYearSelector() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        children: [
+          IconButton(
+            icon: const Icon(Icons.chevron_left),
+            onPressed: () => _changeMonth(-1),
+            tooltip: 'Bulan sebelumnya',
+          ),
+          Expanded(
+            child: InkWell(
+              onTap: () => _pickMonthYear(context),
+              borderRadius: BorderRadius.circular(8),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Column(
+                  children: [
+                    Text(
+                      '${_monthNames[_month - 1]} $_year',
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        fontFamily: 'Inter',
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.chevron_right),
+            onPressed: () => _changeMonth(1),
+            tooltip: 'Bulan berikutnya',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildParameterChips() {
+    final available = _availableParameters;
+    if (available.isEmpty) return const SizedBox(height: 40);
+
+    return SizedBox(
+      height: 40,
+      child: ListView.builder(
+        scrollDirection: Axis.horizontal,
+        itemCount: available.length,
+        itemBuilder: (context, index) {
+          final p = available[index];
+          final isSelected = _parameter == p;
+          final color = ParameterColors.of(p);
+
+          return GestureDetector(
+            onTap: () => setState(() => _parameter = p),
+            child: Container(
+              margin: const EdgeInsets.only(right: 6),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: isSelected
+                    ? color
+                    : AppColors.primary.withOpacity(0.08),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: isSelected ? Colors.white : color,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Center(
+                    child: Text(
+                      _paramLabels[p] ?? p,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: isSelected ? Colors.white : color,
+                        fontFamily: 'Inter',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  List<Widget> _buildAllCharts() {
+    final resp = _response!;
+    final unit = _paramUnits[_parameter] ?? '';
+    final label = _paramLabels[_parameter] ?? _parameter;
+    final baseColor = ParameterColors.of(_parameter);
+
+    return [
+      _DailyHistoryBarChart(
+        title: 'Tertinggi',
+        subtitle: 'Nilai $label tertinggi per hari dalam bulan ini',
+        days: resp.days,
+        parameter: _parameter,
+        metric: 'max',
+        unit: unit,
+        color: baseColor,
+        scrollTrigger: _scrollTrigger,
+      ),
+      const SizedBox(height: 12),
+      _DailyHistoryBarChart(
+        title: 'Rata-rata',
+        subtitle: 'Rata-rata nilai $label per hari dalam bulan ini',
+        days: resp.days,
+        parameter: _parameter,
+        metric: 'avg',
+        unit: unit,
+        color: baseColor,
+        scrollTrigger: _scrollTrigger,
+      ),
+      const SizedBox(height: 12),
+      _DailyHistoryBarChart(
+        title: 'Terendah',
+        subtitle: 'Nilai $label terendah per hari dalam bulan ini',
+        days: resp.days,
+        parameter: _parameter,
+        metric: 'min',
+        unit: unit,
+        color: baseColor,
+        scrollTrigger: _scrollTrigger,
+      ),
+    ];
+  }
+
+  Widget _buildErrorState() {
+    return SizedBox(
+      height: 350,
+      child: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.error_outline, size: 48, color: AppColors.textHint),
+            const SizedBox(height: 12),
+            Text(
+              _error,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 12.5,
+                color: AppColors.textSecondary,
+                fontFamily: 'Inter',
+              ),
+            ),
+            const SizedBox(height: 12),
+            ElevatedButton.icon(
+              onPressed: _loadData,
+              icon: const Icon(Icons.refresh, size: 16),
+              label: const Text('Coba Lagi'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEmptyState() {
+    return SizedBox(
+      height: 350,
+      child: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.bar_chart_outlined,
+                size: 48, color: AppColors.textHint),
+            const SizedBox(height: 12),
+            Text(
+              'Tidak ada data di ${_monthNames[_month - 1]} $_year',
+              style: const TextStyle(color: AppColors.textHint),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ============================================================
+// BAR CHART PER METRIK (SCROLL HORIZONTAL 7 HARI PER LAYAR)
+// ============================================================
+class _DailyHistoryBarChart extends StatefulWidget {
+  final String title;
+  final String subtitle;
+  final List<DailyHistoryDayData> days;
+  final String parameter;
+  final String metric;
+  final String unit;
+  final Color color;
+  final int scrollTrigger;
+
+  const _DailyHistoryBarChart({
+    required this.title,
+    required this.subtitle,
+    required this.days,
+    required this.parameter,
+    required this.metric,
+    required this.unit,
+    required this.color,
+    required this.scrollTrigger,
+  });
+
+  @override
+  State<_DailyHistoryBarChart> createState() => _DailyHistoryBarChartState();
+}
+
+class _DailyHistoryBarChartState extends State<_DailyHistoryBarChart> {
+  static const int _visibleDaysPerScreen = 7;
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollToLatest();
+  }
+
+  @override
+  void didUpdateWidget(covariant _DailyHistoryBarChart oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.scrollTrigger != widget.scrollTrigger ||
+        oldWidget.days.length != widget.days.length) {
+      _scrollToLatest();
+    }
+  }
+
+  void _scrollToLatest() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) return;
+      final maxExtent = _scrollController.position.maxScrollExtent;
+      if (maxExtent > 0) {
+        _scrollController.jumpTo(maxExtent);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final values = widget.days
+        .map((d) => d.values[widget.parameter]?.byMetric(widget.metric))
+        .toList(growable: false);
+
+    final maxVal = values
+        .whereType<double>()
+        .fold<double>(0.0, (a, b) => b > a ? b : a);
+    final chartMax = maxVal > 0 ? maxVal * 1.15 : 1.0;
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
+      decoration: BoxDecoration(
+        color: widget.color.withOpacity(0.04),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: widget.color.withOpacity(0.25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration:
+                    BoxDecoration(color: widget.color, shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                widget.title,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: widget.color,
+                  fontFamily: 'Inter',
+                ),
+              ),
+              if (widget.unit.isNotEmpty) ...[
+                const SizedBox(width: 4),
+                Text(
+                  '(${widget.unit})',
+                  style: const TextStyle(
+                    fontSize: 10,
+                    color: AppColors.textHint,
+                    fontFamily: 'Inter',
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 2),
+          Text(
+            widget.subtitle,
+            style: const TextStyle(
+              fontSize: 10.5,
+              color: AppColors.textSecondary,
+              fontFamily: 'Inter',
+            ),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 140,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                const labelSpace = 30.0;
+                final barAreaHeight = constraints.maxHeight - labelSpace;
+                final slotWidth =
+                    constraints.maxWidth / _visibleDaysPerScreen;
+                final totalWidth = slotWidth * widget.days.length;
+
+                return SingleChildScrollView(
+                  controller: _scrollController,
+                  scrollDirection: Axis.horizontal,
+                  child: SizedBox(
+                    width: totalWidth < constraints.maxWidth
+                        ? constraints.maxWidth
+                        : totalWidth,
+                    height: constraints.maxHeight,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: List.generate(widget.days.length, (i) {
+                        final day = widget.days[i];
+                        final value = values[i];
+                        final hasData = value != null;
+
+                        final barHeight = hasData
+                            ? (value / chartMax) * barAreaHeight
+                            : 0.0;
+
+                        return SizedBox(
+                          width: slotWidth,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 2),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: [
+                                SizedBox(
+                                  height: 14,
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      hasData
+                                          ? _formatValue(
+                                              value, widget.parameter)
+                                          : '—',
+                                      style: TextStyle(
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: hasData
+                                            ? AppColors.textPrimary
+                                            : AppColors.textHint,
+                                        fontFamily: 'Inter',
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Container(
+                                  height: hasData && barHeight > 4
+                                      ? barHeight
+                                      : 4,
+                                  width: double.infinity,
+                                  decoration: BoxDecoration(
+                                    color: hasData
+                                        ? widget.color
+                                        : Colors.grey.withOpacity(0.3),
+                                    borderRadius: const BorderRadius.vertical(
+                                      top: Radius.circular(4),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                SizedBox(
+                                  height: 12,
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      day.label,
+                                      style: const TextStyle(
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.textSecondary,
+                                        fontFamily: 'Inter',
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      }),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static String _formatValue(double v, String parameter) {
+    if (parameter == 'aqi') return v.round().toString();
+    return Helpers.formatSensorValue(v);
+  }
+}
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\presentation\widgets\chart\history_chart.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\widgets\chart\history_chart.dart
 
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
@@ -14975,7 +15776,7 @@ class _LabeledDotPainter extends FlDotCirclePainter {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\presentation\widgets\chart\monthly_trend_chart.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\widgets\chart\monthly_trend_chart.dart
 
 import 'package:flutter/material.dart';
 import 'package:unila_aqi/core/constants/colors.dart';
@@ -15036,6 +15837,18 @@ class _MonthlyTrendChartState extends State<MonthlyTrendChart> {
     'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
   ];
 
+  List<String> get _availableParameters {
+    final resp = _response;
+    if (resp == null) return const [];
+    return _paramOrder.where((p) {
+      return resp.days.any((d) {
+        final stats = d.values[p];
+        return stats != null &&
+            (stats.max != null || stats.avg != null || stats.min != null);
+      });
+    }).toList();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -15064,6 +15877,10 @@ class _MonthlyTrendChartState extends State<MonthlyTrendChart> {
         _response = MonthlyTrendResponse.fromJson(
           Map<String, dynamic>.from(result),
         );
+        final available = _availableParameters;
+        if (!available.contains(_parameter)) {
+          _parameter = available.isNotEmpty ? available.first : 'aqi';
+        }
         _isLoading = false;
       });
     } else {
@@ -15107,24 +15924,21 @@ class _MonthlyTrendChartState extends State<MonthlyTrendChart> {
     await _loadData();
   }
 
-  // ✅ BARU: Menggunakan DatePicker untuk memilih bulan/tahun
   Future<void> _pickMonthYear(BuildContext context) async {
     final now = DateTime.now();
-    
-    // Kita gunakan showDatePicker tapi kita sembunyikan harinya (hanya ambil bulan & tahun)
+
     final DateTime? picked = await showDatePicker(
       context: context,
       initialDate: DateTime(_year, _month),
-      firstDate: DateTime(now.year - 5, 1), // Batas 5 tahun ke belakang
-      lastDate: now, // Batas maksimal hari ini
+      firstDate: DateTime(now.year - 5, 1),
+      lastDate: now,
       helpText: 'Pilih Bulan & Tahun',
-      initialDatePickerMode: DatePickerMode.year, // Langsung buka mode pilih tahun
+      initialDatePickerMode: DatePickerMode.year,
     );
 
     if (picked != null) {
-      // Cek jika user memilih bulan/tahun yang sama, tidak perlu load ulang
       if (picked.year == _year && picked.month == _month) return;
-      
+
       setState(() {
         _year = picked.year;
         _month = picked.month;
@@ -15188,7 +16002,9 @@ class _MonthlyTrendChartState extends State<MonthlyTrendChart> {
             )
           else if (_error.isNotEmpty)
             _buildErrorState()
-          else if (_response == null || !_response!.hasAnyData)
+          else if (_response == null ||
+              !_response!.hasAnyData ||
+              _availableParameters.isEmpty)
             _buildEmptyState()
           else
             ..._buildAllCharts(),
@@ -15197,7 +16013,6 @@ class _MonthlyTrendChartState extends State<MonthlyTrendChart> {
     );
   }
 
-  // ✅ DIUBAH: Tampilan selector dibuat persis seperti di HistoryChart
   Widget _buildMonthYearSelector() {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -15215,7 +16030,7 @@ class _MonthlyTrendChartState extends State<MonthlyTrendChart> {
           ),
           Expanded(
             child: InkWell(
-              onTap: () => _pickMonthYear(context), // Memanggil DatePicker
+              onTap: () => _pickMonthYear(context),
               borderRadius: BorderRadius.circular(8),
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
@@ -15246,13 +16061,16 @@ class _MonthlyTrendChartState extends State<MonthlyTrendChart> {
   }
 
   Widget _buildParameterChips() {
+    final available = _availableParameters;
+    if (available.isEmpty) return const SizedBox(height: 40);
+
     return SizedBox(
       height: 40,
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
-        itemCount: _paramOrder.length,
+        itemCount: available.length,
         itemBuilder: (context, index) {
-          final p = _paramOrder[index];
+          final p = available[index];
           final isSelected = _parameter == p;
           final color = ParameterColors.of(p);
 
@@ -15342,7 +16160,7 @@ class _MonthlyTrendChartState extends State<MonthlyTrendChart> {
 
   Widget _buildErrorState() {
     return SizedBox(
-      height: 350, 
+      height: 350,
       child: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -15372,7 +16190,7 @@ class _MonthlyTrendChartState extends State<MonthlyTrendChart> {
 
   Widget _buildEmptyState() {
     return SizedBox(
-      height: 350, 
+      height: 350,
       child: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -15582,7 +16400,7 @@ class _MonthlyBarChart extends StatelessWidget {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\presentation\widgets\common\building_section.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\widgets\common\building_section.dart
 
 import 'package:flutter/material.dart';
 import '../../../data/models/room.dart';
@@ -15688,7 +16506,7 @@ Container(
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\presentation\widgets\common\drawer.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\widgets\common\drawer.dart
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -15932,7 +16750,7 @@ class AppDrawer extends StatelessWidget {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\presentation\widgets\common\room_card.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\widgets\common\room_card.dart
 
 import 'package:flutter/material.dart';
 import '../../../data/models/room.dart';
@@ -16354,7 +17172,7 @@ class RoomCard extends StatelessWidget {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\presentation\widgets\common\server_status_indicator.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\widgets\common\server_status_indicator.dart
 
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -16437,7 +17255,7 @@ class _ServerStatusIndicatorState extends State<ServerStatusIndicator> {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila_aqi\lib\main.dart
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\main.dart
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -16529,7 +17347,7 @@ class MyApp extends StatelessWidget {
   }
 }
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\pubspec.yaml
+C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\pubspec.yaml
 
 # File: pubspec.yaml
 
@@ -16648,7 +17466,7 @@ flutter_native_splash:
 
 BACKEND:
 
-C:\Users\fatha\Develop\UNILA-AQI\unila-aqi-backend\src\controllers\authController.js
+C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\controllers\authController.js
 
 const User = require('../models/User');
 const { generateToken, hashPassword, comparePassword } = require('../utils/auth');
@@ -17356,7 +18174,7 @@ module.exports = {
 };
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila-aqi-backend\src\middleware\authMiddleware.js
+C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\middleware\authMiddleware.js
 
 const { verifyToken } = require('../utils/auth');
 
@@ -17406,7 +18224,7 @@ const adminMiddleware = (req, res, next) => {
 module.exports = { authMiddleware, adminMiddleware };
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila-aqi-backend\src\models\Building.js
+C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\models\Building.js
 
 const mongoose = require('mongoose');
 
@@ -17456,7 +18274,7 @@ const buildingSchema = new mongoose.Schema({
 module.exports = mongoose.model('Building', buildingSchema);
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila-aqi-backend\src\models\IoTDevice.js
+C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\models\IoTDevice.js
 
 const mongoose = require('mongoose');
 
@@ -17496,7 +18314,7 @@ const iotDeviceSchema = new mongoose.Schema({
 module.exports = mongoose.model('IoTDevice', iotDeviceSchema);
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila-aqi-backend\src\models\Room.js
+C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\models\Room.js
 
 const mongoose = require('mongoose');
 
@@ -17555,7 +18373,7 @@ const roomSchema = new mongoose.Schema({
 module.exports = mongoose.model('Room', roomSchema);
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila-aqi-backend\src\models\SensorData.js
+C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\models\SensorData.js
 
 const mongoose = require('mongoose');
 
@@ -17606,7 +18424,7 @@ sensorDataSchema.index({ roomId: 1, timestamp: 1, isAnomaly: 1 });
 module.exports = mongoose.model('SensorData', sensorDataSchema);
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila-aqi-backend\src\models\User.js
+C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\models\User.js
 
 const mongoose = require('mongoose');
 
@@ -17662,7 +18480,7 @@ emailChangeCodeExpiry: {
 module.exports = mongoose.model('User', userSchema);
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila-aqi-backend\src\routes\authRoutes.js
+C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\routes\authRoutes.js
 
 const express = require('express');
 const router = express.Router();
@@ -17702,7 +18520,7 @@ router.post('/request-email-change', authMiddleware, requestEmailChangeCode);
 module.exports = router;
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila-aqi-backend\src\routes\buildingRoutes.js
+C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\routes\buildingRoutes.js
 
 const express = require('express');
 const router = express.Router();
@@ -17941,7 +18759,7 @@ router.delete('/:id', authMiddleware, adminMiddleware, async (req, res) => {
 
 module.exports = router;
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila-aqi-backend\src\routes\ingestRoutes.js
+C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\routes\ingestRoutes.js
 
 const express = require('express');
 const router = express.Router();
@@ -17972,7 +18790,7 @@ router.post('/iot', async (req, res) => {
 module.exports = router;
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila-aqi-backend\src\routes\iotDeviceRoutes.js
+C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\routes\iotDeviceRoutes.js
 
 const express = require('express');
 const router = express.Router();
@@ -18326,7 +19144,7 @@ router.get('/service/status', authMiddleware, async (req, res) => {
 module.exports = router;
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila-aqi-backend\src\routes\roomRoutes.js
+C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\routes\roomRoutes.js
 
 const express = require('express');
 const router = express.Router();
@@ -19155,7 +19973,7 @@ router.post('/:id/sync-building', authMiddleware, adminMiddleware, async (req, r
 module.exports = router;
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila-aqi-backend\src\routes\seedRoutes.js
+C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\routes\seedRoutes.js
 
 const express = require('express');
 const router = express.Router();
@@ -19196,7 +20014,7 @@ router.post('/clear', authMiddleware, adminMiddleware, async (req, res) => {
 module.exports = router;
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila-aqi-backend\src\routes\sensorDataRoutes.js
+C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\routes\sensorDataRoutes.js
 
 const express = require('express');
 const router = express.Router();
@@ -19665,10 +20483,182 @@ router.get('/:roomId/monthly', async (req, res) => {
   }
 });
 
+// ============================================================
+// GET daily history per tanggal kalender dalam bulan (WIB aware)
+// ============================================================
+router.get('/:roomId/daily', async (req, res) => {
+  try {
+    const { roomId } = req.params;
+    const year  = parseInt(req.query.year, 10);
+    const month = parseInt(req.query.month, 10);
+
+    if (!mongoose.Types.ObjectId.isValid(roomId)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid room ID format',
+      });
+    }
+
+    if (isNaN(year) || year < 2000 || year > 2100) {
+      return res.status(400).json({
+        success: false,
+        message: 'Parameter year tidak valid',
+      });
+    }
+
+    if (isNaN(month) || month < 1 || month > 12) {
+      return res.status(400).json({
+        success: false,
+        message: 'Parameter month tidak valid (1-12)',
+      });
+    }
+
+    // Tentukan batas hari terakhir yang ditampilkan (zona WIB)
+    const nowWib = new Date(Date.now() + WIB_OFFSET_MS);
+    const currentYear = nowWib.getUTCFullYear();
+    const currentMonth = nowWib.getUTCMonth() + 1;
+    const currentDay = nowWib.getUTCDate();
+
+    const lastDayOfMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    let maxDay;
+    if (year > currentYear || (year === currentYear && month > currentMonth)) {
+      maxDay = 0;
+    } else if (year === currentYear && month === currentMonth) {
+      maxDay = currentDay;
+    } else {
+      maxDay = lastDayOfMonth;
+    }
+
+    const monthPadded = String(month).padStart(2, '0');
+    const startOfMonth = new Date(`${year}-${monthPadded}-01T00:00:00.000+07:00`);
+    const endDay = maxDay > 0 ? maxDay : lastDayOfMonth;
+    const endOfRange = new Date(
+      `${year}-${monthPadded}-${String(endDay).padStart(2, '0')}T23:59:59.999+07:00`
+    );
+
+    if (maxDay === 0) {
+      return res.json({
+        success: true,
+        year,
+        month,
+        roomId,
+        startDate: startOfMonth,
+        endDate: endOfRange,
+        days: [],
+        message: 'Daily history data loaded',
+      });
+    }
+
+    console.log(
+      `📊 Daily history → room ${roomId} | ${year}-${monthPadded} (1..${maxDay}) | ` +
+      `${startOfMonth.toISOString()} → ${endOfRange.toISOString()}`
+    );
+
+    const allParams = [
+      'aqi', 'pm25', 'pm10', 'co', 'so2', 'o3', 'no2',
+      'temperature', 'humidity',
+    ];
+
+    const dailyAcc = { count: { $sum: 1 } };
+    allParams.forEach((p) => {
+      dailyAcc[`max_${p}`] = { $max: `$${p}` };
+      dailyAcc[`avg_${p}`] = { $avg: `$${p}` };
+      dailyAcc[`min_${p}`] = { $min: `$${p}` };
+    });
+
+    const pipeline = [
+      // 1. Filter: room + rentang tanggal + BUKAN anomali + BUKAN error (-1)
+      {
+        $match: {
+          roomId: toObjectId(roomId),
+          timestamp: { $gte: startOfMonth, $lte: endOfRange },
+          isAnomaly: { $ne: true },
+          aqi: { $gte: 0 },
+        },
+      },
+      // 2. Group per tanggal kalender (WIB)
+      {
+        $group: {
+          _id: { $dayOfMonth: { date: '$timestamp', timezone: '+07:00' } },
+          ...dailyAcc,
+        },
+      },
+      // 3. Urutkan dari tanggal 1 ke tanggal terbaru
+      { $sort: { _id: 1 } },
+    ];
+
+    const rawResult = await SensorData.aggregate(pipeline);
+    const resultByDate = new Map(rawResult.map((r) => [r._id, r]));
+
+    const dayNames = [
+      'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu',
+    ];
+    const shortDayNames = [
+      'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min',
+    ];
+
+    const rawNum = (v) =>
+      typeof v === 'number' && Number.isFinite(v) ? v : null;
+
+    const round2 = (v) =>
+      typeof v === 'number' && Number.isFinite(v)
+        ? Math.round(v * 100) / 100
+        : null;
+
+    const days = [];
+    for (let d = 1; d <= maxDay; d++) {
+      const found = resultByDate.get(d);
+      const jsDow = new Date(Date.UTC(year, month - 1, d)).getUTCDay(); // 0=Min..6=Sab
+      const dowMonSun = jsDow === 0 ? 7 : jsDow; // 1=Sen..7=Min
+      const dd = String(d).padStart(2, '0');
+
+      const values = {};
+      allParams.forEach((p) => {
+        values[p] = {
+          max: found ? rawNum(found[`max_${p}`]) : null,
+          avg: found ? round2(found[`avg_${p}`]) : null,
+          min: found ? rawNum(found[`min_${p}`]) : null,
+        };
+      });
+
+      const hasData = allParams.some((p) => values[p].max !== null);
+
+      days.push({
+        date: d,
+        dateStr: `${year}-${monthPadded}-${dd}`,
+        dayOfWeek: dowMonSun,
+        dayName: dayNames[dowMonSun - 1],
+        label: `${shortDayNames[dowMonSun - 1]}, ${dd}`,
+        hasData,
+        count: found?.count ?? 0,
+        values,
+      });
+    }
+
+    res.json({
+      success: true,
+      year,
+      month,
+      roomId,
+      startDate: startOfMonth,
+      endDate: endOfRange,
+      days,
+      message: 'Daily history data loaded',
+    });
+  } catch (error) {
+    console.error('Error fetching daily history:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Error fetching daily history',
+      error: error.message,
+    });
+  }
+});
+
 module.exports = router;
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila-aqi-backend\src\routes\testRoutes.js
+C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\routes\testRoutes.js
 
 const express = require('express');
 const router = express.Router();
@@ -19744,7 +20734,7 @@ router.get('/rooms', async (req, res) => {
 module.exports = router;
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila-aqi-backend\src\services\iotService.js
+C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\services\iotService.js
 
 const axios = require('axios');
 const crypto = require('crypto');
@@ -20641,7 +21631,7 @@ const iotService = new IoTService();
 module.exports = iotService;
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila-aqi-backend\src\utils\__tests__\aqiCalculator.test.js
+C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\utils\__tests__\aqiCalculator.test.js
 
 /**
  * ============================================================================
@@ -20809,7 +21799,7 @@ describe('getAQICategory — batas kategori Permen LHK P.14/2020', () => {
 });
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila-aqi-backend\src\utils\aqiCalculator.js
+C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\utils\aqiCalculator.js
 
 /**
  * ISPU Calculator — Permen LHK No. P.14/MENLHK/SETJEN/KUM.1/7/2020
@@ -21027,7 +22017,7 @@ module.exports = {
 };
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila-aqi-backend\src\utils\auth.js
+C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\utils\auth.js
 
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
@@ -21069,7 +22059,7 @@ module.exports = {
 };
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila-aqi-backend\src\utils\emailService.js
+C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\utils\emailService.js
 
 const nodemailer = require('nodemailer');
 
@@ -21193,7 +22183,7 @@ module.exports = {
 };
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila-aqi-backend\src\utils\seedData.js
+C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\utils\seedData.js
 
 const Building = require('../models/Building');
 const Room = require('../models/Room');
@@ -21392,7 +22382,7 @@ module.exports = {
 };
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila-aqi-backend\src\utils\serviceLock.js
+C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\utils\serviceLock.js
 
 /**
  * Service lock — memastikan hanya SATU siklus service
@@ -21422,7 +22412,7 @@ function runExclusive(fn) {
 module.exports = { runExclusive };
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\src\.env
+C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\.env
 
 ALLOW_PRIVATE_IOT_ENDPOINTS=true
 EMAIL_USER=fathannursidiq01@gmail.com
@@ -21440,7 +22430,7 @@ SMTP_SECURITY=STARTTLS
 SMTP_USERNAME=graph-3c8f56b48e9c197d
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila-aqi-backend\src\app.js
+C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\app.js
 
 const mongoose = require('mongoose');
 const express = require('express');
@@ -21889,7 +22879,7 @@ process.on('uncaughtException', (err) => {
 });
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila-aqi-backend\src\resetDatabase.js
+C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\resetDatabase.js
 
 const mongoose = require('mongoose');
 const { clearSampleData } = require('./utils/seedData');
@@ -22000,7 +22990,7 @@ async function resetDatabase() {
 resetDatabase();
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila-aqi-backend\Dockerfile
+C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\Dockerfile
 
 FROM node:20-alpine
 
@@ -22016,7 +23006,7 @@ EXPOSE 5000
 CMD ["node", "src/app.js"]
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila-aqi-backend\package.json
+C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\package.json
 
 {
   "name": "unila-aqi-backend",
@@ -22062,7 +23052,7 @@ C:\Users\fatha\Develop\UNILA-AQI\unila-aqi-backend\package.json
 
 IOT SIMULATOR:
 
-C:\Users\fatha\Develop\UNILA-AQI\unila-iot-simulator\iot-simulator-h18.js
+C:\Users\fathan\Develop\UNILA-AQI\unila-iot-simulator\iot-simulator-h18.js
 
 const http = require('http');
 const url = require('url');
@@ -22729,7 +23719,7 @@ server.listen(PORT, HOST, () => {
 });
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila-iot-simulator\iot-simulator-h19.js
+C:\Users\fathan\Develop\UNILA-AQI\unila-iot-simulator\iot-simulator-h19.js
 
 const http = require('http');
 const url = require('url');
@@ -23396,7 +24386,7 @@ server.listen(PORT, HOST, () => {
 });
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila-iot-simulator\iot-simulator-labKom.js
+C:\Users\fathan\Develop\UNILA-AQI\unila-iot-simulator\iot-simulator-labKom.js
 
 const http = require('http');
 const url = require('url');
@@ -24063,7 +25053,7 @@ server.listen(PORT, HOST, () => {
 });
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila-iot-simulator\iot-simulator-labTd.js
+C:\Users\fathan\Develop\UNILA-AQI\unila-iot-simulator\iot-simulator-labTd.js
 
 const http = require('http');
 const url = require('url');
@@ -24730,7 +25720,7 @@ server.listen(PORT, HOST, () => {
 });
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila-iot-simulator\iot-simulator-labTele.js
+C:\Users\fathan\Develop\UNILA-AQI\unila-iot-simulator\iot-simulator-labTele.js
 
 const http = require('http');
 const url = require('url');
@@ -25397,7 +26387,7 @@ server.listen(PORT, HOST, () => {
 });
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila-iot-simulator\iot-simulator-ruangSeminarLantai1.js
+C:\Users\fathan\Develop\UNILA-AQI\unila-iot-simulator\iot-simulator-ruangSeminarLantai1.js
 
 const http = require('http');
 const url = require('url');
@@ -26064,7 +27054,7 @@ server.listen(PORT, HOST, () => {
 });
 
 ================================================================================================================================================================================================
-C:\Users\fatha\Develop\UNILA-AQI\unila-iot-simulator\package.json
+C:\Users\fathan\Develop\UNILA-AQI\unila-iot-simulator\package.json
 
 {
   "name": "unila-aqi-iot-simulator",

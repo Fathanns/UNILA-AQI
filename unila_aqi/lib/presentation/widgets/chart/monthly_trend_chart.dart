@@ -57,6 +57,18 @@ class _MonthlyTrendChartState extends State<MonthlyTrendChart> {
     'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
   ];
 
+  List<String> get _availableParameters {
+    final resp = _response;
+    if (resp == null) return const [];
+    return _paramOrder.where((p) {
+      return resp.days.any((d) {
+        final stats = d.values[p];
+        return stats != null &&
+            (stats.max != null || stats.avg != null || stats.min != null);
+      });
+    }).toList();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -85,6 +97,10 @@ class _MonthlyTrendChartState extends State<MonthlyTrendChart> {
         _response = MonthlyTrendResponse.fromJson(
           Map<String, dynamic>.from(result),
         );
+        final available = _availableParameters;
+        if (!available.contains(_parameter)) {
+          _parameter = available.isNotEmpty ? available.first : 'aqi';
+        }
         _isLoading = false;
       });
     } else {
@@ -128,24 +144,21 @@ class _MonthlyTrendChartState extends State<MonthlyTrendChart> {
     await _loadData();
   }
 
-  // ✅ BARU: Menggunakan DatePicker untuk memilih bulan/tahun
   Future<void> _pickMonthYear(BuildContext context) async {
     final now = DateTime.now();
-    
-    // Kita gunakan showDatePicker tapi kita sembunyikan harinya (hanya ambil bulan & tahun)
+
     final DateTime? picked = await showDatePicker(
       context: context,
       initialDate: DateTime(_year, _month),
-      firstDate: DateTime(now.year - 5, 1), // Batas 5 tahun ke belakang
-      lastDate: now, // Batas maksimal hari ini
+      firstDate: DateTime(now.year - 5, 1),
+      lastDate: now,
       helpText: 'Pilih Bulan & Tahun',
-      initialDatePickerMode: DatePickerMode.year, // Langsung buka mode pilih tahun
+      initialDatePickerMode: DatePickerMode.year,
     );
 
     if (picked != null) {
-      // Cek jika user memilih bulan/tahun yang sama, tidak perlu load ulang
       if (picked.year == _year && picked.month == _month) return;
-      
+
       setState(() {
         _year = picked.year;
         _month = picked.month;
@@ -209,7 +222,9 @@ class _MonthlyTrendChartState extends State<MonthlyTrendChart> {
             )
           else if (_error.isNotEmpty)
             _buildErrorState()
-          else if (_response == null || !_response!.hasAnyData)
+          else if (_response == null ||
+              !_response!.hasAnyData ||
+              _availableParameters.isEmpty)
             _buildEmptyState()
           else
             ..._buildAllCharts(),
@@ -218,7 +233,6 @@ class _MonthlyTrendChartState extends State<MonthlyTrendChart> {
     );
   }
 
-  // ✅ DIUBAH: Tampilan selector dibuat persis seperti di HistoryChart
   Widget _buildMonthYearSelector() {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -236,7 +250,7 @@ class _MonthlyTrendChartState extends State<MonthlyTrendChart> {
           ),
           Expanded(
             child: InkWell(
-              onTap: () => _pickMonthYear(context), // Memanggil DatePicker
+              onTap: () => _pickMonthYear(context),
               borderRadius: BorderRadius.circular(8),
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
@@ -267,13 +281,16 @@ class _MonthlyTrendChartState extends State<MonthlyTrendChart> {
   }
 
   Widget _buildParameterChips() {
+    final available = _availableParameters;
+    if (available.isEmpty) return const SizedBox(height: 40);
+
     return SizedBox(
       height: 40,
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
-        itemCount: _paramOrder.length,
+        itemCount: available.length,
         itemBuilder: (context, index) {
-          final p = _paramOrder[index];
+          final p = available[index];
           final isSelected = _parameter == p;
           final color = ParameterColors.of(p);
 
@@ -363,7 +380,7 @@ class _MonthlyTrendChartState extends State<MonthlyTrendChart> {
 
   Widget _buildErrorState() {
     return SizedBox(
-      height: 350, 
+      height: 350,
       child: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -393,7 +410,7 @@ class _MonthlyTrendChartState extends State<MonthlyTrendChart> {
 
   Widget _buildEmptyState() {
     return SizedBox(
-      height: 350, 
+      height: 350,
       child: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,

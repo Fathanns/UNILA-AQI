@@ -395,7 +395,8 @@ class ApiService {
   void dispose() {
     _client.close();
   }
-    Future<dynamic> getMonthlyTrend(
+
+  Future<dynamic> getMonthlyTrend(
     String roomId, {
     required int year,
     required int month,
@@ -414,6 +415,36 @@ class ApiService {
         return {
           'success': false,
           'error': 'Monthly trend request failed: ${response.statusCode}',
+          'statusCode': response.statusCode,
+        };
+      }
+    } catch (e) {
+      return {
+        'success': false,
+        'error': e.toString(),
+      };
+    }
+  }
+
+  Future<dynamic> getDailyHistory(
+    String roomId, {
+    required int year,
+    required int month,
+  }) async {
+    try {
+      final headers = await _getHeaders();
+
+      final response = await http.get(
+        Uri.parse('$baseUrl/sensor-data/$roomId/daily?year=$year&month=$month'),
+        headers: headers,
+      );
+
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body);
+      } else {
+        return {
+          'success': false,
+          'error': 'Daily history request failed: ${response.statusCode}',
           'statusCode': response.statusCode,
         };
       }

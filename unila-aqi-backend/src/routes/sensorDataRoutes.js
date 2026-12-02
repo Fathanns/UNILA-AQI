@@ -465,4 +465,176 @@ router.get('/:roomId/monthly', async (req, res) => {
   }
 });
 
+// ============================================================
+// GET daily history per tanggal kalender dalam bulan (WIB aware)
+// ============================================================
+router.get('/:roomId/daily', async (req, res) => {
+  try {
+    const { roomId } = req.params;
+    const year  = parseInt(req.query.year, 10);
+    const month = parseInt(req.query.month, 10);
+
+    if (!mongoose.Types.ObjectId.isValid(roomId)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid room ID format',
+      });
+    }
+
+    if (isNaN(year) || year < 2000 || year > 2100) {
+      return res.status(400).json({
+        success: false,
+        message: 'Parameter year tidak valid',
+      });
+    }
+
+    if (isNaN(month) || month < 1 || month > 12) {
+      return res.status(400).json({
+        success: false,
+        message: 'Parameter month tidak valid (1-12)',
+      });
+    }
+
+    // Tentukan batas hari terakhir yang ditampilkan (zona WIB)
+    const nowWib = new Date(Date.now() + WIB_OFFSET_MS);
+    const currentYear = nowWib.getUTCFullYear();
+    const currentMonth = nowWib.getUTCMonth() + 1;
+    const currentDay = nowWib.getUTCDate();
+
+    const lastDayOfMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    let maxDay;
+    if (year > currentYear || (year === currentYear && month > currentMonth)) {
+      maxDay = 0;
+    } else if (year === currentYear && month === currentMonth) {
+      maxDay = currentDay;
+    } else {
+      maxDay = lastDayOfMonth;
+    }
+
+    const monthPadded = String(month).padStart(2, '0');
+    const startOfMonth = new Date(`${year}-${monthPadded}-01T00:00:00.000+07:00`);
+    const endDay = maxDay > 0 ? maxDay : lastDayOfMonth;
+    const endOfRange = new Date(
+      `${year}-${monthPadded}-${String(endDay).padStart(2, '0')}T23:59:59.999+07:00`
+    );
+
+    if (maxDay === 0) {
+      return res.json({
+        success: true,
+        year,
+        month,
+        roomId,
+        startDate: startOfMonth,
+        endDate: endOfRange,
+        days: [],
+        message: 'Daily history data loaded',
+      });
+    }
+
+    console.log(
+      `📊 Daily history → room ${roomId} | ${year}-${monthPadded} (1..${maxDay}) | ` +
+      `${startOfMonth.toISOString()} → ${endOfRange.toISOString()}`
+    );
+
+    const allParams = [
+      'aqi', 'pm25', 'pm10', 'co', 'so2', 'o3', 'no2',
+      'temperature', 'humidity',
+    ];
+
+    const dailyAcc = { count: { $sum: 1 } };
+    allParams.forEach((p) => {
+      dailyAcc[`max_${p}`] = { $max: `$${p}` };
+      dailyAcc[`avg_${p}`] = { $avg: `$${p}` };
+      dailyAcc[`min_${p}`] = { $min: `$${p}` };
+    });
+
+    const pipeline = [
+      // 1. Filter: room + rentang tanggal + BUKAN anomali + BUKAN error (-1)
+      {
+        $match: {
+          roomId: toObjectId(roomId),
+          timestamp: { $gte: startOfMonth, $lte: endOfRange },
+          isAnomaly: { $ne: true },
+          aqi: { $gte: 0 },
+        },
+      },
+      // 2. Group per tanggal kalender (WIB)
+      {
+        $group: {
+          _id: { $dayOfMonth: { date: '$timestamp', timezone: '+07:00' } },
+          ...dailyAcc,
+        },
+      },
+      // 3. Urutkan dari tanggal 1 ke tanggal terbaru
+      { $sort: { _id: 1 } },
+    ];
+
+    const rawResult = await SensorData.aggregate(pipeline);
+    const resultByDate = new Map(rawResult.map((r) => [r._id, r]));
+
+    const dayNames = [
+      'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu',
+    ];
+    const shortDayNames = [
+      'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min',
+    ];
+
+    const rawNum = (v) =>
+      typeof v === 'number' && Number.isFinite(v) ? v : null;
+
+    const round2 = (v) =>
+      typeof v === 'number' && Number.isFinite(v)
+        ? Math.round(v * 100) / 100
+        : null;
+
+    const days = [];
+    for (let d = 1; d <= maxDay; d++) {
+      const found = resultByDate.get(d);
+      const jsDow = new Date(Date.UTC(year, month - 1, d)).getUTCDay(); // 0=Min..6=Sab
+      const dowMonSun = jsDow === 0 ? 7 : jsDow; // 1=Sen..7=Min
+      const dd = String(d).padStart(2, '0');
+
+      const values = {};
+      allParams.forEach((p) => {
+        values[p] = {
+          max: found ? rawNum(found[`max_${p}`]) : null,
+          avg: found ? round2(found[`avg_${p}`]) : null,
+          min: found ? rawNum(found[`min_${p}`]) : null,
+        };
+      });
+
+      const hasData = allParams.some((p) => values[p].max !== null);
+
+      days.push({
+        date: d,
+        dateStr: `${year}-${monthPadded}-${dd}`,
+        dayOfWeek: dowMonSun,
+        dayName: dayNames[dowMonSun - 1],
+        label: `${shortDayNames[dowMonSun - 1]}, ${dd}`,
+        hasData,
+        count: found?.count ?? 0,
+        values,
+      });
+    }
+
+    res.json({
+      success: true,
+      year,
+      month,
+      roomId,
+      startDate: startOfMonth,
+      endDate: endOfRange,
+      days,
+      message: 'Daily history data loaded',
+    });
+  } catch (error) {
+    console.error('Error fetching daily history:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Error fetching daily history',
+      error: error.message,
+    });
+  }
+});
+
 module.exports = router;

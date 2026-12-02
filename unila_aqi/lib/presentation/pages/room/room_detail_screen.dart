@@ -7,6 +7,7 @@ import 'package:unila_aqi/core/utils/helpers.dart';
 import 'package:unila_aqi/data/models/room.dart';
 import 'package:unila_aqi/data/models/room_realtime.dart';
 import 'package:unila_aqi/data/repositories/room_repository.dart';
+import 'package:unila_aqi/presentation/widgets/chart/daily_history_chart.dart';
 import 'package:unila_aqi/presentation/widgets/chart/history_chart.dart';
 import '../../widgets/common/server_status_indicator.dart';
 import 'package:unila_aqi/presentation/widgets/chart/monthly_trend_chart.dart';
@@ -950,7 +951,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                       const Icon(Icons.timeline, color: Colors.blue, size: 18),
                       const SizedBox(width: 6),
                       const Text(
-                        'GRAFIK HISTORIS',
+                        'GRAFIK HISTORIS 24 JAM',
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
@@ -977,6 +978,8 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                 ],
               ),
             ),
+            const SizedBox(height: 16),
+            DailyHistoryChart(roomId: _currentRoomData.id),
             const SizedBox(height: 16),
             MonthlyTrendChart(roomId: _currentRoomData.id),
             const SizedBox(height: 16),
