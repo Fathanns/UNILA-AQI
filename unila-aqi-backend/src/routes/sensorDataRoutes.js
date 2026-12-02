@@ -124,43 +124,80 @@ router.get('/:roomId/history', async (req, res) => {
       });
     }
 
+    // Bucket nearest-neighbor (±interval/2, misal ±15 menit untuk interval 30 menit):
+    // - Slot 16:00 mencakup 15:45:00 s/d 16:14:59 (diambil data terdekat ke 16:00)
+    // - Slot 16:30 mencakup 16:15:00 s/d 16:44:59 (diambil data terdekat ke 16:30)
+    // - Slot yang waktunya > jam sekarang tidak ditampilkan
+    const intervalMs = intervalNum * 60 * 1000;
+    const halfIntervalMs = Math.floor(intervalMs / 2);
+    const startDateMs = startDate.getTime();
+    const queryStartDate = new Date(startDateMs - halfIntervalMs);
+    const now = new Date();
+    const maxSlotDate = endDate < now ? endDate : now;
+
     console.log(
-      `📊 Fetching history data for room ${roomId} from ${startDate.toISOString()} to ${endDate.toISOString()} (interval: ${intervalNum}m)`
+      `📊 Fetching history data for room ${roomId} from ${queryStartDate.toISOString()} to ${endDate.toISOString()} (interval: ±${intervalNum / 2}m, maxSlot: ${maxSlotDate.toISOString()})`
     );
 
     const aggregationPipeline = [
       {
         $match: {
           roomId: toObjectId(roomId),
-          timestamp: { $gte: startDate, $lte: endDate }
+          timestamp: { $gte: queryStartDate, $lte: endDate }
         }
       },
       {
         $addFields: {
-          // ✅ FIX: timezone "+07:00" agar $minute ikut WIB
-          timeInterval: {
-            $subtract: [
-              { $minute: { date: '$timestamp', timezone: '+07:00' } },
-              {
-                $mod: [
-                  { $minute: { date: '$timestamp', timezone: '+07:00' } },
-                  intervalNum
-                ]
-              }
-            ]
+          slotTimestamp: {
+            $toDate: {
+              $add: [
+                startDateMs,
+                {
+                  $multiply: [
+                    {
+                      $floor: {
+                        $divide: [
+                          {
+                            $add: [
+                              { $subtract: [{ $toLong: '$timestamp' }, startDateMs] },
+                              halfIntervalMs
+                            ]
+                          },
+                          intervalMs
+                        ]
+                      }
+                    },
+                    intervalMs
+                  ]
+                }
+              ]
+            }
           }
         }
       },
       {
-        $sort: { timestamp: 1 }
+        // Hanya tampilkan slot pada tanggal yang dipilih & waktunya <= jam sekarang
+        $match: {
+          slotTimestamp: { $gte: startDate, $lte: maxSlotDate }
+        }
+      },
+      {
+        // Hitung jarak absolut dari timestamp data ke waktu slot target
+        $addFields: {
+          distanceMs: {
+            $abs: {
+              $subtract: [{ $toLong: '$timestamp' }, { $toLong: '$slotTimestamp' }]
+            }
+          }
+        }
+      },
+      {
+        // Urutkan per slot berdasarkan jarak terdekat (jika seri, pilih yang lebih awal)
+        $sort: { slotTimestamp: 1, distanceMs: 1, timestamp: 1 }
       },
       {
         $group: {
-          _id: {
-            hour: { $hour: { date: '$timestamp', timezone: '+07:00' } },
-            interval: '$timeInterval'
-          },
-          timestamp: { $first: '$timestamp' },
+          _id: '$slotTimestamp',
           aqi: { $first: '$aqi' },
           pm25: { $first: '$pm25' },
           pm10: { $first: '$pm10' },
@@ -174,47 +211,20 @@ router.get('/:roomId/history', async (req, res) => {
         }
       },
       {
-        $sort: { timestamp: 1 }
+        $sort: { _id: 1 }
       },
       {
         $project: {
           _id: 0,
-          // ✅ FIX: rebuild timestamp dari slot (hour + interval, detik = 0)
-          // sehingga selalu jatuh tepat di menit :00 atau :30.
-          // Frontend history_chart.dart menggunakan field ini untuk
-          // menampilkan label jam di sumbu-X.
-          timestamp: {
-            $dateFromParts: {
-              year:   { $year:   { date: '$timestamp', timezone: '+07:00' } },
-              month:  { $month:  { date: '$timestamp', timezone: '+07:00' } },
-              day:    { $dayOfMonth: { date: '$timestamp', timezone: '+07:00' } },
-              hour:   '$_id.hour',
-              minute: '$_id.interval',
-              second: 0,
-              millisecond: 0,
-              timezone: '+07:00',
-            },
-          },
-          hour: '$_id.hour',
-          interval: '$_id.interval',
+          timestamp: '$_id',
+          hour: { $hour: { date: '$_id', timezone: '+07:00' } },
+          interval: { $minute: { date: '$_id', timezone: '+07:00' } },
           timeLabel: {
-            $concat: [
-              {
-                $cond: {
-                  if: { $lt: ['$_id.hour', 10] },
-                  then: { $concat: ['0', { $toString: '$_id.hour' }] },
-                  else: { $toString: '$_id.hour' },
-                },
-              },
-              ':',
-              {
-                $cond: {
-                  if: { $lt: ['$_id.interval', 10] },
-                  then: { $concat: ['0', { $toString: '$_id.interval' }] },
-                  else: { $toString: '$_id.interval' },
-                },
-              },
-            ],
+            $dateToString: {
+              date: '$_id',
+              format: '%H:%M',
+              timezone: '+07:00'
+            }
           },
           aqi: 1,
           pm25: 1,
@@ -225,49 +235,12 @@ router.get('/:roomId/history', async (req, res) => {
           no2: 1,
           temperature: 1,
           humidity: 1,
-          category: 1,
+          category: 1
         }
       }
     ];
 
     const aggregatedData = await SensorData.aggregate(aggregationPipeline);
-
-    // Fallback: jika tidak ada data agregasi, ambil data mentah
-    if (aggregatedData.length === 0) {
-      const rawData = await SensorData.find({
-        roomId: toObjectId(roomId),
-        timestamp: { $gte: startDate, $lte: endDate }
-      }).sort({ timestamp: 1 });
-
-      return res.json({
-        success: true,
-        // ✅ FIX: bulatkan timestamp ke slot 30 menit terdekat (detik = 0)
-        // dan format timeLabel ke WIB (bukan getHours() yang UTC).
-        data: rawData.map((item) => {
-          const obj = item.toObject();
-
-          const wibMs = new Date(item.timestamp).getTime() + WIB_OFFSET_MS;
-          const wibDate = new Date(wibMs);
-          const roundedMinute = wibDate.getUTCMinutes() < 30 ? 0 : 30;
-          const roundedWib = new Date(Date.UTC(
-            wibDate.getUTCFullYear(),
-            wibDate.getUTCMonth(),
-            wibDate.getUTCDate(),
-            wibDate.getUTCHours(),
-            roundedMinute,
-            0,
-            0,
-          ));
-
-          obj.timestamp = new Date(roundedWib.getTime() - WIB_OFFSET_MS);
-          obj.timeLabel = formatWIBTimeLabel(obj.timestamp);
-          return obj;
-        }),
-        aggregated: false,
-        count: rawData.length,
-        message: 'Raw data loaded'
-      });
-    }
 
     res.json({
       success: true,
