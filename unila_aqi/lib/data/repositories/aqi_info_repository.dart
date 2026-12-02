@@ -88,7 +88,7 @@ class AQIInfoRepository {
         unit: '°C',
         impact: 'Ketidaknyamanan termal, dehidrasi, penurunan konsentrasi',
         source: 'Cuaca eksternal, peralatan elektronik, jumlah penghuni, AC/kipas',
-        safeRange: '22,8 – 25,7 °C (Nyaman Optimal)',
+        safeRange: '22,8 – <25,8 °C (Nyaman Optimal)',
         icon: '🌡️',
       ),
       AQIParameter(
@@ -110,6 +110,7 @@ class AQIInfoRepository {
   // Warna diambil dari AppColors (single source of truth).
   // Range diselaraskan dengan backend aqiCalculator.js.
   // ============================================================
+  
   List<AQICategory> _getCategories() {
     return [
       AQICategory(
@@ -174,7 +175,7 @@ class AQIInfoRepository {
         name: 'Derajat Celsius',
         description: 'Skala suhu yang digunakan secara internasional. '
             '0°C adalah titik beku air, 100°C adalah titik didih air.',
-        example: 'Suhu ruangan nyaman optimal: 22,8 – 25,7 °C',
+        example: 'Suhu ruangan nyaman optimal: 22,8 – <25,8 °C',
       ),
       UnitInfo(
         symbol: '%',
@@ -188,7 +189,7 @@ class AQIInfoRepository {
         name: 'Air Quality Index / Indeks Standar Pencemar Udara',
         description: 'Indeks kualitas udara tanpa satuan berdasarkan Permen LHK No. P.14/MENLHK/SETJEN/KUM.1/7/2020. '
             'Menggambarkan kondisi kualitas udara secara keseluruhan.',
-        example: 'ISPU 69 = Kualitas udara Sedang',
+        example: 'ISPU 69,42 = Kualitas udara Sedang',
       ),
     ];
   }

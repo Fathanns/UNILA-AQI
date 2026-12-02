@@ -238,10 +238,10 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
           headers: const ['ISPU (Ib)', 'ISPU (Ia)', 'Kons. (Xb)', 'Kons. (Xa)'],
           rows: const [
             ['0', '50', '0', '15,5'],
-            ['51', '100', '15,5', '55,4'],
-            ['101', '200', '55,4', '150,4'],
-            ['201', '300', '150,4', '250,4'],
-            ['301', '500', '250,4', '500'],
+            ['50', '100', '15,5', '55,4'],
+            ['100', '200', '55,4', '150,4'],
+            ['200', '300', '150,4', '250,4'],
+            ['300', '500', '250,4', '500'],
           ],
           unit: 'μg/m³',
         ),
@@ -252,10 +252,10 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
           headers: const ['ISPU (Ib)', 'ISPU (Ia)', 'Kons. (Xb)', 'Kons. (Xa)'],
           rows: const [
             ['0', '50', '0', '50'],
-            ['51', '100', '50', '150'],
-            ['101', '200', '150', '350'],
-            ['201', '300', '350', '420'],
-            ['301', '500', '420', '500'],
+            ['50', '100', '50', '150'],
+            ['100', '200', '150', '350'],
+            ['200', '300', '350', '420'],
+            ['300', '500', '420', '500'],
           ],
           unit: 'μg/m³',
         ),
@@ -266,10 +266,10 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
           headers: const ['ISPU (Ib)', 'ISPU (Ia)', 'Kons. (Xb)', 'Kons. (Xa)'],
           rows: const [
             ['0', '50', '0', '52'],
-            ['51', '100', '52', '180'],
-            ['101', '200', '180', '400'],
-            ['201', '300', '400', '800'],
-            ['301', '500', '800', '1.200'],
+            ['50', '100', '52', '180'],
+            ['100', '200', '180', '400'],
+            ['200', '300', '400', '800'],
+            ['300', '500', '800', '1.200'],
           ],
           unit: 'μg/m³',
         ),
@@ -280,10 +280,10 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
           headers: const ['ISPU (Ib)', 'ISPU (Ia)', 'Kons. (Xb)', 'Kons. (Xa)'],
           rows: const [
             ['0', '50', '0', '4.000'],
-            ['51', '100', '4.000', '8.000'],
-            ['101', '200', '8.000', '15.000'],
-            ['201', '300', '15.000', '30.000'],
-            ['301', '500', '30.000', '45.000'],
+            ['50', '100', '4.000', '8.000'],
+            ['100', '200', '8.000', '15.000'],
+            ['200', '300', '15.000', '30.000'],
+            ['300', '500', '30.000', '45.000'],
           ],
           unit: 'μg/m³',
         ),
@@ -294,10 +294,10 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
           headers: const ['ISPU (Ib)', 'ISPU (Ia)', 'Kons. (Xb)', 'Kons. (Xa)'],
           rows: const [
             ['0', '50', '0', '120'],
-            ['51', '100', '120', '235'],
-            ['101', '200', '235', '400'],
-            ['201', '300', '400', '800'],
-            ['301', '500', '800', '1.000'],
+            ['50', '100', '120', '235'],
+            ['100', '200', '235', '400'],
+            ['200', '300', '400', '800'],
+            ['300', '500', '800', '1.000'],
           ],
           unit: 'μg/m³',
         ),
@@ -308,10 +308,10 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
           headers: const ['ISPU (Ib)', 'ISPU (Ia)', 'Kons. (Xb)', 'Kons. (Xa)'],
           rows: const [
             ['0', '50', '0', '80'],
-            ['51', '100', '80', '200'],
-            ['101', '200', '200', '1.130'],
-            ['201', '300', '1.130', '2.260'],
-            ['301', '500', '2.260', '3.000'],
+            ['50', '100', '80', '200'],
+            ['100', '200', '200', '1.130'],
+            ['200', '300', '1.130', '2.260'],
+            ['300', '500', '2.260', '3.000'],
           ],
           unit: 'μg/m³',
         ),
@@ -325,7 +325,7 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
         _paragraph('Keterangan:'),
         const SizedBox(height: 8),
         _bulletList([
-          'I  = ISPU terhitung (dibulatkan ke bilangan bulat terdekat)',
+          'I  = ISPU terhitung (dibulatkan standar hingga 2 desimal; nilai sedikit di atas batas kategori seperti 50,004 dinaikkan menjadi 50,01 agar tidak turun kategori)',
           'Ia = ISPU batas atas pada segmen',
           'Ib = ISPU batas bawah pada segmen',
           'Xa = Konsentrasi ambien batas atas (μg/m³)',
@@ -344,15 +344,15 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
         _bulletList([
           'Xb = 15,5',
           'Xa = 55,4',
-          'Ib = 51',
+          'Ib = 50',
           'Ia = 100',
         ]),
         const SizedBox(height: 8),
         _codeBox(
-          'I = ((100 − 51) / (55,4 − 15,5)) × (31 − 15,5) + 51\n'
-          '  = (49 / 39,9) × 15,5 + 51\n'
-          '  = 19,04 + 51\n'
-          '  ≈ 70 (Kategori Sedang)',
+          'I = ((100 − 50) / (55,4 − 15,5)) × (31 − 15,5) + 50\n'
+          '  = (50 / 39,9) × 15,5 + 50\n'
+          '  = 19,4235… + 50\n'
+          '  = 69,42 (Kategori Sedang)',
         ),
         const SizedBox(height: 12),
         _paragraph(
@@ -374,7 +374,7 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
         const SizedBox(height: 12),
         _paragraph(
           'Maka, nilai ISPU ruangan tersebut diambil dari nilai parameter kritis atau nilai tertinggi pada partikel (dan gas jika ada) yang dilakukan pengukuran, '
-          'yaitu PM2.5 dengan nilai 70. Maka, ISPU ruangan tersebut adalah 70 dengan kategori sedang'
+          'yaitu PM2.5 dengan nilai 69,42. Maka, ISPU ruangan tersebut adalah 69,42 dengan kategori Sedang.',
         ),
       ],
     );
@@ -505,7 +505,7 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
         source:
             'Cuaca eksternal, peralatan elektronik, jumlah orang dalam ruangan, '
             'AC / kipas / pemanas.',
-        safeRange: '22,8 – 25,7 °C (Nyaman Optimal)',
+        safeRange: '22,8 – <25,8 °C (Nyaman Optimal)',
         icon: '🌡️',
       ),
       AQIParameter(
@@ -628,7 +628,7 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
             {'range': '>15,5 – 55,4', 'label': 'Sedang', 'color': AppColors.aqiModerate},
             {'range': '>55,4 – 150,4', 'label': 'Tidak Sehat', 'color': AppColors.aqiUnhealthySensitive},
             {'range': '>150,4 – 250,4', 'label': 'Sangat Tidak Sehat', 'color': AppColors.aqiUnhealthy},
-            {'range': '>250,4 – 500', 'label': 'Berbahaya', 'color': AppColors.aqiHazardous},
+            {'range': '> 250,4', 'label': 'Berbahaya', 'color': AppColors.aqiHazardous},
           ],
         ),
         _parameterCategoryTable(
@@ -638,7 +638,7 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
             {'range': '>50 – 150', 'label': 'Sedang', 'color': AppColors.aqiModerate},
             {'range': '>150 – 350', 'label': 'Tidak Sehat', 'color': AppColors.aqiUnhealthySensitive},
             {'range': '>350 – 420', 'label': 'Sangat Tidak Sehat', 'color': AppColors.aqiUnhealthy},
-            {'range': '>420 – 500', 'label': 'Berbahaya', 'color': AppColors.aqiHazardous},
+            {'range': '> 420', 'label': 'Berbahaya', 'color': AppColors.aqiHazardous},
           ],
         ),
         _parameterCategoryTable(
@@ -648,7 +648,7 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
             {'range': '>4.000 – 8.000', 'label': 'Sedang', 'color': AppColors.aqiModerate},
             {'range': '>8.000 – 15.000', 'label': 'Tidak Sehat', 'color': AppColors.aqiUnhealthySensitive},
             {'range': '>15.000 – 30.000', 'label': 'Sangat Tidak Sehat', 'color': AppColors.aqiUnhealthy},
-            {'range': '>30.000 – 45.000', 'label': 'Berbahaya', 'color': AppColors.aqiHazardous},
+            {'range': '> 30.000', 'label': 'Berbahaya', 'color': AppColors.aqiHazardous},
           ],
         ),
         _parameterCategoryTable(
@@ -658,7 +658,7 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
             {'range': '>52 – 180', 'label': 'Sedang', 'color': AppColors.aqiModerate},
             {'range': '>180 – 400', 'label': 'Tidak Sehat', 'color': AppColors.aqiUnhealthySensitive},
             {'range': '>400 – 800', 'label': 'Sangat Tidak Sehat', 'color': AppColors.aqiUnhealthy},
-            {'range': '>800 – 1.200', 'label': 'Berbahaya', 'color': AppColors.aqiHazardous},
+            {'range': '> 800', 'label': 'Berbahaya', 'color': AppColors.aqiHazardous},
           ],
         ),
         _parameterCategoryTable(
@@ -668,7 +668,7 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
             {'range': '>120 – 235', 'label': 'Sedang', 'color': AppColors.aqiModerate},
             {'range': '>235 – 400', 'label': 'Tidak Sehat', 'color': AppColors.aqiUnhealthySensitive},
             {'range': '>400 – 800', 'label': 'Sangat Tidak Sehat', 'color': AppColors.aqiUnhealthy},
-            {'range': '>800 – 1.000', 'label': 'Berbahaya', 'color': AppColors.aqiHazardous},
+            {'range': '> 800', 'label': 'Berbahaya', 'color': AppColors.aqiHazardous},
           ],
         ),
         _parameterCategoryTable(
@@ -678,15 +678,15 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
             {'range': '>80 – 200', 'label': 'Sedang', 'color': AppColors.aqiModerate},
             {'range': '>200 – 1.130', 'label': 'Tidak Sehat', 'color': AppColors.aqiUnhealthySensitive},
             {'range': '>1.130 – 2.260', 'label': 'Sangat Tidak Sehat', 'color': AppColors.aqiUnhealthy},
-            {'range': '>2.260 – 3.000', 'label': 'Berbahaya', 'color': AppColors.aqiHazardous},
+            {'range': '> 2.260', 'label': 'Berbahaya', 'color': AppColors.aqiHazardous},
           ],
         ),
         _parameterCategoryTable(
           title: 'Suhu (°C)',
           rows: const [
             {'range': '< 20,5', 'label': 'Dingin', 'color': AppColors.aqiUnhealthy},
-            {'range': '20,5 – 22,7', 'label': 'Sejuk Nyaman', 'color': AppColors.warning},
-            {'range': '22,8 – 25,7', 'label': 'Nyaman Optimal', 'color': AppColors.aqiGood},
+            {'range': '20,5 – <22,8', 'label': 'Sejuk Nyaman', 'color': AppColors.warning},
+            {'range': '22,8 – <25,8', 'label': 'Nyaman Optimal', 'color': AppColors.aqiGood},
             {'range': '25,8 – 27,1', 'label': 'Hangat Nyaman', 'color': AppColors.warning},
             {'range': '> 27,1', 'label': 'Panas', 'color': AppColors.aqiUnhealthy},
           ],
@@ -701,6 +701,11 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
         ),
       ],
     );
+  }
+
+  String _formatCategoryRange(AQICategory c) {
+    if (c.min <= 0) return '0 – ${c.max}';
+    return '>${c.min - 1} – ${c.max}';
   }
 
   Widget _buildCategoryRow(AQICategory c) {
@@ -732,7 +737,7 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
             ),
           ),
           Text(
-            '${c.min} – ${c.max}',
+            _formatCategoryRange(c),
             style: const TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
@@ -941,7 +946,7 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      '(${c.min}–${c.max})',
+                      '(${_formatCategoryRange(c)})',
                       style: const TextStyle(
                         fontSize: 12,
                         color: AppColors.textHint,
@@ -1172,13 +1177,13 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
                   'Terlalu dingin. Naikkan suhu AC atau matikan sementara, dan gunakan pakaian hangat.',
             },
             {
-              'range': '20,5 – 22,7 (Sejuk Nyaman)',
+              'range': '20,5 – <22,8 (Sejuk Nyaman)',
               'color': AppColors.warning,
               'rec':
                   'Sejuk nyaman. Aktivitas belajar tetap aman, sesuaikan suhu AC bila terasa terlalu sejuk.',
             },
             {
-              'range': '22,8 – 25,7 (Nyaman Optimal)',
+              'range': '22,8 – <25,8 (Nyaman Optimal)',
               'color': AppColors.aqiGood,
               'rec':
                   'Nyaman optimal untuk belajar dan beraktivitas. Tidak perlu tindakan.',
@@ -1352,7 +1357,7 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
         const SizedBox(height: 6),
         _paragraph(
           'Di bagian atas halaman dashboard tersedia kotak pencarian, filter '
-          'gedung, dan opsi urutan (A-Z, Z-A, ISPU terbaik, ISPU Terburuk). '
+          'gedung, dan opsi urutan (A-Z, Z-A, AQI Terbaik, AQI Terburuk). '
           'Kombinasi filter dapat dipakai bersamaan; jika hasil kosong, gunakan '
           'tombol "Reset Filter & Pencarian".',
         ),
@@ -1360,11 +1365,12 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
         _miniHeading('Angka ISPU & Warna'),
         const SizedBox(height: 6),
         _paragraph(
-          'Angka besar di dalam kotak berwarna adalah nilai ISPU. Warna '
+          'Angka besar di dalam kotak berwarna adalah nilai ISPU (ditampilkan '
+          'hingga 2 desimal dan diringkas bila bulat atau berakhiran nol). Warna '
           'kotak mengikuti kategori (hijau = Baik, biru = Sedang, kuning = '
           'Tidak Sehat, merah = Sangat Tidak Sehat, abu-abu gelap = Berbahaya, '
-          'abu-abu = Tidak Ada Data). Label di kartu memberi tahu kategori '
-          'secara tertulis.',
+          'abu-abu = Tidak Ada Data / Nilai Tidak Valid). Label di kartu memberi '
+          'tahu kategori secara tertulis.',
         ),
         const SizedBox(height: 14),
         _miniHeading('Kartu Parameter'),
@@ -1372,7 +1378,10 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
         _paragraph(
           'Kartu PM2.5, PM10, CO, SO2, O3, NO2, Suhu, dan Kelembaban menampilkan '
           'nilai terkini beserta status dan warna kategorinya. Hanya parameter '
-          'yang dikirim oleh perangkat (tidak null) yang ditampilkan pada kartu.',
+          'yang dikirim oleh perangkat (tidak null) yang ditampilkan pada kartu. '
+          'Jika perangkat mengirim nilai negatif (< 0), angka ditampilkan sebagai '
+          '"-" dengan status NILAI TIDAK VALID (abu-abu), dan parameter partikel '
+          'atau gas tersebut tidak ikut dihitung dalam rumus ISPU.',
         ),
         const SizedBox(height: 14),
         _miniHeading('Waktu Update'),
@@ -1393,14 +1402,14 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
           'parameter berada di luar rentang optimal.',
         ),
         const SizedBox(height: 14),
-        _miniHeading('Grafik Historis & Trend Bulanan'),
+        _miniHeading('Grafik Historis, Harian & Trend Bulanan'),
         const SizedBox(height: 6),
         _paragraph(
           'Grafik Historis menampilkan data harian per interval 30 menit (WIB) '
-          'yang dapat digeser dan diketuk untuk melihat detail nilai. Di '
-          'bawahnya tersedia Trend Harian Bulanan yang merangkum nilai '
-          'tertinggi, rata-rata, dan terendah per hari (Senin–Minggu) dalam '
-          'satu bulan (data anomali dikecualikan pada trend bulanan).',
+          'yang dapat digeser dan diketuk untuk melihat detail nilai. Tersedia '
+          'juga Grafik Harian per tanggal dalam satu bulan serta Trend Bulanan '
+          'yang merangkum nilai tertinggi, rata-rata, dan terendah per hari '
+          '(Senin–Minggu) dalam satu bulan.',
         ),
         const SizedBox(height: 14),
         _miniHeading('Indikator Server'),
@@ -1429,11 +1438,13 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
             'atau server sedang tidak tersedia.',
       },
       {
-        'q': 'Kenapa sebagian kartu parameter tidak muncul?',
+        'q': 'Kenapa sebagian kartu parameter tidak muncul atau berstatus NILAI TIDAK VALID?',
         'a': 'Sistem hanya menampilkan parameter yang dikirimkan oleh sensor '
             'pada ruangan tersebut. Jika suatu parameter bernilai null (tidak '
-            'dikirim oleh perangkat), kartunya otomatis disembunyikan dan tidak '
-            'ikut dihitung dalam nilai ISPU.',
+            'dikirim perangkat), kartunya otomatis disembunyikan. Jika sensor '
+            'mengirim nilai negatif (< 0), kartu menampilkan "-" dengan status '
+            'NILAI TIDAK VALID (abu-abu) dan tidak ikut dihitung dalam ISPU, '
+            'sehingga nilai ISPU tetap dihitung dari parameter lain yang valid.',
       },
       {
         'q': 'Kenapa grafik kosong?',
