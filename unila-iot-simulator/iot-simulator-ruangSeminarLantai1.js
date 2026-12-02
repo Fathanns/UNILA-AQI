@@ -15,9 +15,8 @@ const PUSH_INTERVAL_MS = 5000;     // Cek & push ke backend setiap 5 detik
 const PUSH_TIMEOUT_MS = 8000;
 const FREEZE_PROBABILITY = 0.05;   // 5% peluang data tidak di-generate (freeze) pada siklus 5 detik
 
-const ANOMALY_CHECK_SECONDS = 60;    // Cek anomali setiap 1 menit
-const ANOMALY_DURATION_SECONDS = 60; // Durasi anomali aktif 1 menit
-const ANOMALY_COOLDOWN_SECONDS = 60; // Cooldown setelah anomali selesai 1 menit
+const ANOMALY_CHECK_SECONDS = 60;     // Cek anomali setiap 1 menit
+const ANOMALY_DURATION_SECONDS = 400; // Durasi anomali aktif 400 detik
 
 const INGEST_URL = process.env.INGEST_URL || '';
 const INGEST_SECRET = process.env.INGEST_SECRET || '';
@@ -146,7 +145,7 @@ const state = {
   freezeCount: 0,
   lastGeneratedAt: null,
   anomaly: {
-    mode: 'normal', // 'normal' | 'active' | 'cooldown'
+    mode: 'normal', // 'normal' | 'active'
     type: null,     // 'berbahaya' | 'sangat_tidak_sehat' | 'tidak_sehat' | 'sedang'
     tempLock: null, // 'panas' | 'dingin' | 'hangat_nyaman' | 'sejuk_nyaman'
     humLock: null,  // 'lembab' | 'kurang_lembab' | 'normal'
@@ -156,7 +155,7 @@ const state = {
 };
 
 // ============================================================
-// ANOMALY STATE MACHINE (1 menit cek, 1 menit aktif, 1 menit cooldown)
+// ANOMALY STATE MACHINE (cek tiap 1 menit, aktif 400 detik, tanpa cooldown)
 // ============================================================
 function rollAnomaly() {
   const r = Math.random();
@@ -197,21 +196,11 @@ function advanceAnomalyClock() {
   if (a.mode === 'active') {
     a.remainingSec -= 1;
     if (a.remainingSec <= 0) {
-      console.log(`🧊 [${DEVICE_ID}] Anomali "${a.type}" selesai → masuk cooldown ${ANOMALY_COOLDOWN_SECONDS} detik`);
-      a.mode = 'cooldown';
+      console.log(`✅ [${DEVICE_ID}] Anomali "${a.type}" selesai → kembali ke mode normal`);
+      a.mode = 'normal';
       a.type = null;
       a.tempLock = null;
       a.humLock = null;
-      a.remainingSec = ANOMALY_COOLDOWN_SECONDS;
-    }
-    return;
-  }
-
-  if (a.mode === 'cooldown') {
-    a.remainingSec -= 1;
-    if (a.remainingSec <= 0) {
-      console.log(`✅ [${DEVICE_ID}] Cooldown anomali selesai → kembali ke mode normal`);
-      a.mode = 'normal';
       a.remainingSec = 0;
       a.ticksSinceCheck = 0;
     }
@@ -654,7 +643,7 @@ server.listen(PORT, HOST, () => {
   console.log(`📡 Health   : http://${HOST}:${PORT}/health`);
   console.log(`🕒 Waktu WIB: ${wib.dayName}, ${wib.timeLabel} (slot ${wib.slotLabel})`);
   console.log(`⚙️  Generate : setiap 1 detik | Push: setiap 5 detik (hanya jika berubah, 5% freeze)`);
-  console.log(`🚨 Anomali  : cek setiap 1 menit (4x1% peluang), durasi 1 menit, cooldown 1 menit`);
+  console.log(`🚨 Anomali  : cek setiap ${ANOMALY_CHECK_SECONDS} detik (4x1% peluang), durasi ${ANOMALY_DURATION_SECONDS} detik, tanpa cooldown`);
   if (INGEST_URL && INGEST_SECRET) {
     console.log(`📤 Push aktif → ${INGEST_URL}`);
   } else {
