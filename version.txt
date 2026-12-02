@@ -16,7 +16,7 @@ class AppConstants {
   static const String appDescription = 'Sistem Monitoring Kualitas Udara UNILA';
   
   // Time Intervals
-  static const int autoRefreshInterval = 60; // seconds
+  static const int autoRefreshInterval = 60; // szFeconds
   static const int socketReconnectInterval = 5000; // milliseconds
   
   // AQI Thresholds — Permen LHK No. P.14/MENLHK/SETJEN/KUM.1/7/2020
@@ -16528,6 +16528,121 @@ class MyApp extends StatelessWidget {
     );
   }
 }
+================================================================================================================================================================================================
+C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\pubspec.yaml
+
+# File: pubspec.yaml
+
+name: unila_aqi
+description: UNILA Air Quality Index Monitoring System
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  http: ^1.2.0
+  provider: ^6.1.1
+  socket_io_client: ^2.0.3
+  shared_preferences: ^2.2.2
+  intl: ^0.20.2
+  flutter_svg: ^2.0.10
+  fl_chart: ^0.66.0
+  cached_network_image: ^3.3.0
+  pull_to_refresh: ^2.0.0
+  url_launcher: ^6.2.1
+  connectivity_plus: ^7.3.2
+  flutter_secure_storage: ^9.0.0
+  permission_handler: ^11.2.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0
+  flutter_native_splash: ^2.4.1
+  flutter_launcher_icons: ^0.14.1
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/logo_unila.png
+    - assets/images/
+    - assets/fonts/
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-Regular.ttf
+        - asset: assets/fonts/Inter-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Inter-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Inter-Bold.ttf
+          weight: 700
+
+# ============================================================
+# LAUNCHER ICON CONFIG
+# ------------------------------------------------------------
+# Generate icon aplikasi (Android + iOS) dari icon_unila.png.
+#
+# Setelah menambahkan blok ini, jalankan:
+#   flutter pub get
+#   dart run flutter_launcher_icons
+#   flutter clean
+#   flutter run
+#
+# CATATAN:
+#   - icon_unila.png WAJIB 1024x1024 px, background putih solid
+#   - remove_alpha_ios: true supaya App Store tidak menolak icon
+#   - adaptive_icon_* untuk Android 8.0+ (bentuk circle/squircle)
+# ============================================================
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/images/icon_unila.png"
+  remove_alpha_ios: true
+  adaptive_icon_background: "#FFFFFF"
+  adaptive_icon_foreground: "assets/images/icon_unila.png"
+  min_sdk_android: 21
+  web:
+    generate: false
+  windows:
+    generate: false
+  macos:
+    generate: false
+
+# ============================================================
+# NATIVE SPLASH SCREEN CONFIG
+# ------------------------------------------------------------
+# Menghilangkan layar hitam sebelum splash Flutter muncul.
+#
+# Setelah menambahkan blok ini, jalankan:
+#   flutter pub get
+#   dart run flutter_native_splash:create
+#   flutter clean
+#   flutter run
+# ============================================================
+flutter_native_splash:
+  color: "#FFFFFF"
+  image: assets/images/splash_logo.png
+
+  # Konfigurasi Android 12+ (berlaku untuk light & dark mode OS)
+  android_12:
+    color: "#FFFFFF"
+    image: assets/images/splash_logo.png
+    icon_background_color: "#FFFFFF"
+
+  # Dark mode (untuk Android < 12 & iOS)
+  color_dark: "#FFFFFF"
+  image_dark: assets/images/splash_logo.png
+
+  fullscreen: false
+  android: true
+  ios: true
+  web: false
 
 ================================================================================================================================================================================================
 
@@ -21305,6 +21420,24 @@ function runExclusive(fn) {
 }
 
 module.exports = { runExclusive };
+
+================================================================================================================================================================================================
+C:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\src\.env
+
+ALLOW_PRIVATE_IOT_ENDPOINTS=true
+EMAIL_USER=fathannursidiq01@gmail.com
+INGEST_SECRET=8942d3a892bfbe61d1e604f7d08bec8f81f71b67eda347a6d75f3cd1ae622d7b
+INGEST_URL=https://unila-aqi-lt8b.onrender.com/api/ingest/iot
+JWT_SECRET=unila_aqi_secret_key_2025_vvyynnssxx141
+MONGODB_URI=mongodb+srv://fathannursidiq:cVrpZXkJPWDESF2F@unila-aqi-cluster.oxakb3w.mongodb.net/
+NODE_ENV=development
+PORT=5000
+SMTP_FROM=unilaaqi@inboxtaken.com
+SMTP_HOST=smtp.emailsbit.com
+SMTP_PASSWORD=P489dFNLj5oODxOiUuTcTdKwYkK7
+SMTP_PORT=588
+SMTP_SECURITY=STARTTLS
+SMTP_USERNAME=graph-3c8f56b48e9c197d
 
 ================================================================================================================================================================================================
 C:\Users\fatha\Develop\UNILA-AQI\unila-aqi-backend\src\app.js
