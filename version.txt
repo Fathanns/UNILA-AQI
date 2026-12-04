@@ -2,7 +2,7 @@ UNILA AQI
 
 FRONTEND
 
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\core\constants\app_constants.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\core\constants\app_constants.dart
 
 class AppConstants {
   // API Configuration
@@ -97,7 +97,7 @@ class AppConstants {
   };
 }
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\core\constants\assets.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\core\constants\assets.dart
 
 class AppAssets {
   // Images
@@ -122,7 +122,7 @@ class AppAssets {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\core\constants\colors.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\core\constants\colors.dart
 
 import 'package:flutter/material.dart';
 
@@ -172,7 +172,7 @@ class AppColors {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\core\constants\parameter_colors.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\core\constants\parameter_colors.dart
 
 import 'package:flutter/material.dart';
 import 'colors.dart';
@@ -197,7 +197,7 @@ class ParameterColors {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\core\services\api_service.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\core\services\api_service.dart
 
 import 'dart:convert';
 import 'package:http/http.dart' as http;
@@ -659,7 +659,7 @@ class ApiService {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\core\services\auth_service.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\core\services\auth_service.dart
 
 import 'package:shared_preferences/shared_preferences.dart';
 import 'api_service.dart';
@@ -765,7 +765,7 @@ class AuthService {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\core\services\server_status_service.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\core\services\server_status_service.dart
 
 import 'package:flutter/foundation.dart';
 import 'api_service.dart';
@@ -813,7 +813,7 @@ class ServerStatusService {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\core\services\socket_service.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\core\services\socket_service.dart
 
 import 'dart:async';
 
@@ -1450,7 +1450,7 @@ class SocketService {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\core\services\storage_service.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\core\services\storage_service.dart
 
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1587,7 +1587,7 @@ class StorageService {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\core\themes\app_theme.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\core\themes\app_theme.dart
 
 import 'package:flutter/material.dart';
 import '../constants/colors.dart';
@@ -1810,7 +1810,7 @@ class AppTheme {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\core\utils\date_formatter.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\core\utils\date_formatter.dart
 
 import 'package:intl/intl.dart';
 
@@ -1848,7 +1848,7 @@ class DateFormatter {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\core\utils\helpers.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\core\utils\helpers.dart
 
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -2749,7 +2749,7 @@ class Helpers {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\core\utils\validators.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\core\utils\validators.dart
 
 class Validators {
   static String? validateEmail(String? value) {
@@ -2842,7 +2842,7 @@ class Validators {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\data\models\aqi_info.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\data\models\aqi_info.dart
 
 import 'dart:ui';
 
@@ -2921,7 +2921,7 @@ class UnitInfo {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\data\models\building.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\data\models\building.dart
 
 class Building {
   final String id;
@@ -2972,7 +2972,7 @@ class Building {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\data\models\daily_history.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\data\models\daily_history.dart
 
 import 'package:unila_aqi/data/models/monthly_trend.dart';
 
@@ -3068,7 +3068,7 @@ class DailyHistoryDayData {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\data\models\iot_device.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\data\models\iot_device.dart
 
 import 'package:flutter/material.dart';
 
@@ -3156,7 +3156,7 @@ class IoTDevice {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\data\models\monthly_trend.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\data\models\monthly_trend.dart
 
 class MonthlyTrendResponse {
   final int year;
@@ -3250,7 +3250,7 @@ class ParamStats {
   }
 }
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\data\models\room_realtime.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\data\models\room_realtime.dart
 
 import 'room.dart';
 
@@ -3321,7 +3321,7 @@ class RoomRealtime {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\data\models\room.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\data\models\room.dart
 
 class Room {
   final String id;
@@ -3486,7 +3486,7 @@ class RoomData {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\data\models\sensor_data.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\data\models\sensor_data.dart
 
 class SensorData {
   final String id;
@@ -3583,7 +3583,7 @@ class SensorData {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\data\models\user.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\data\models\user.dart
 
 class User {
   final String id;
@@ -3632,7 +3632,7 @@ class User {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\data\repositories\aqi_info_repository.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\data\repositories\aqi_info_repository.dart
 
 import 'package:unila_aqi/core/constants/colors.dart';
 import 'package:unila_aqi/data/models/aqi_info.dart';
@@ -3826,7 +3826,7 @@ class AQIInfoRepository {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\data\repositories\building_repository.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\data\repositories\building_repository.dart
 
 // File: lib/data/repositories/building_repository.dart
 
@@ -4048,7 +4048,7 @@ class BuildingRepository {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\data\repositories\history_repository.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\data\repositories\history_repository.dart
 
 import 'dart:convert';
 import 'package:http/http.dart' as http;
@@ -4219,7 +4219,7 @@ class HistoryDataResponse {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\data\repositories\iot_device_repository.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\data\repositories\iot_device_repository.dart
 
 import 'dart:convert';
 import 'package:http/http.dart' as http;
@@ -4389,7 +4389,7 @@ class IoTDeviceRepository {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\data\repositories\profile_repository.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\data\repositories\profile_repository.dart
 
 import 'dart:convert';
 import 'package:http/http.dart' as http;
@@ -4488,7 +4488,7 @@ class ProfileRepository {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\data\repositories\room_repository.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\data\repositories\room_repository.dart
 
 import 'dart:convert';
 import 'package:http/http.dart' as http;
@@ -4689,7 +4689,7 @@ class RoomRepository {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\admin\building_management.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\presentation\pages\admin\building_management.dart
 
 import 'package:flutter/material.dart';
 import '../../../data/repositories/building_repository.dart';
@@ -5564,7 +5564,7 @@ class _AddEditBuildingScreenState extends State<AddEditBuildingScreen> {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\admin\iot_management.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\presentation\pages\admin\iot_management.dart
 
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -6663,7 +6663,7 @@ class _AddEditIoTDeviceScreenState extends State<AddEditIoTDeviceScreen> {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\admin\profile_management.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\presentation\pages\admin\profile_management.dart
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -7870,7 +7870,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\admin\room_management.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\presentation\pages\admin\room_management.dart
 
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -9169,7 +9169,7 @@ class _AddEditRoomScreenState extends State<AddEditRoomScreen> {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\auth\admin_login_screen.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\presentation\pages\auth\admin_login_screen.dart
 
 import 'package:flutter/material.dart';
 import '../../../core/constants/colors.dart';
@@ -9362,7 +9362,7 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\auth\forgot_password_screen.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\presentation\pages\auth\forgot_password_screen.dart
 
 import 'package:flutter/material.dart';
 import '../../../core/constants/colors.dart';
@@ -9518,7 +9518,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\auth\mode_selection_screen.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\presentation\pages\auth\mode_selection_screen.dart
 
 import 'package:flutter/material.dart';
 import 'package:unila_aqi/presentation/pages/auth/admin_login_screen.dart';
@@ -9663,7 +9663,7 @@ class ModeSelectionScreen extends StatelessWidget {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\auth\reset_password_screen.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\presentation\pages\auth\reset_password_screen.dart
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10189,7 +10189,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\dashboard\dashboard_screen.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\presentation\pages\dashboard\dashboard_screen.dart
 
 import 'dart:async';
 
@@ -10742,7 +10742,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\info\aqi_info_screen.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\presentation\pages\info\aqi_info_screen.dart
 
 import 'package:flutter/material.dart';
 import '../../../data/repositories/aqi_info_repository.dart';
@@ -12848,7 +12848,7 @@ class _ExpandableSectionState extends State<_ExpandableSection>
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\room\room_detail_screen.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\presentation\pages\room\room_detail_screen.dart
 
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -13892,7 +13892,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\providers\auth_provider.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\presentation\providers\auth_provider.dart
 
 import 'package:flutter/material.dart';
 import '../../core/services/auth_service.dart';
@@ -13987,7 +13987,7 @@ class AuthProvider with ChangeNotifier {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\providers\building_provider.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\presentation\providers\building_provider.dart
 
 import 'package:flutter/material.dart';
 import '../../data/models/building.dart';
@@ -14127,7 +14127,7 @@ class BuildingProvider with ChangeNotifier {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\providers\room_provider.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\presentation\providers\room_provider.dart
 
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -14589,7 +14589,7 @@ class RoomProvider with ChangeNotifier {
   }
 }
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\widgets\chart\daily_history_chart.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\presentation\widgets\chart\daily_history_chart.dart
 
 import 'package:flutter/material.dart';
 import 'package:unila_aqi/core/constants/colors.dart';
@@ -15310,7 +15310,7 @@ class _DailyHistoryBarChartState extends State<_DailyHistoryBarChart> {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\widgets\chart\history_chart.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\presentation\widgets\chart\history_chart.dart
 
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
@@ -16145,7 +16145,7 @@ class _LabeledDotPainter extends FlDotCirclePainter {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\widgets\chart\monthly_trend_chart.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\presentation\widgets\chart\monthly_trend_chart.dart
 
 import 'package:flutter/material.dart';
 import 'package:unila_aqi/core/constants/colors.dart';
@@ -16817,7 +16817,7 @@ class _MonthlyBarChart extends StatelessWidget {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\widgets\common\building_section.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\presentation\widgets\common\building_section.dart
 
 import 'package:flutter/material.dart';
 import '../../../data/models/room.dart';
@@ -16923,7 +16923,7 @@ Container(
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\widgets\common\drawer.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\presentation\widgets\common\drawer.dart
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -17167,7 +17167,7 @@ class AppDrawer extends StatelessWidget {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\widgets\common\room_card.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\presentation\widgets\common\room_card.dart
 
 import 'package:flutter/material.dart';
 import '../../../data/models/room.dart';
@@ -17592,7 +17592,7 @@ class RoomCard extends StatelessWidget {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\widgets\common\server_status_indicator.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\presentation\widgets\common\server_status_indicator.dart
 
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -17675,7 +17675,7 @@ class _ServerStatusIndicatorState extends State<ServerStatusIndicator> {
 }
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\lib\main.dart
+/home/fathannursidiq/UNILA-AQI\unila_aqi\lib\main.dart
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -17767,7 +17767,7 @@ class MyApp extends StatelessWidget {
   }
 }
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila_aqi\pubspec.yaml
+/home/fathannursidiq/UNILA-AQI\unila_aqi\pubspec.yaml
 
 # File: pubspec.yaml
 
@@ -17886,7 +17886,7 @@ flutter_native_splash:
 
 BACKEND:
 
-C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\controllers\authController.js
+/home/fathannursidiq/UNILA-AQI\unila-aqi-backend\src\controllers\authController.js
 
 const User = require('../models/User');
 const { generateToken, hashPassword, comparePassword } = require('../utils/auth');
@@ -18594,7 +18594,7 @@ module.exports = {
 };
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\middleware\authMiddleware.js
+/home/fathannursidiq/UNILA-AQI\unila-aqi-backend\src\middleware\authMiddleware.js
 
 const { verifyToken } = require('../utils/auth');
 
@@ -18644,7 +18644,7 @@ const adminMiddleware = (req, res, next) => {
 module.exports = { authMiddleware, adminMiddleware };
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\models\Building.js
+/home/fathannursidiq/UNILA-AQI\unila-aqi-backend\src\models\Building.js
 
 const mongoose = require('mongoose');
 
@@ -18694,7 +18694,7 @@ const buildingSchema = new mongoose.Schema({
 module.exports = mongoose.model('Building', buildingSchema);
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\models\IoTDevice.js
+/home/fathannursidiq/UNILA-AQI\unila-aqi-backend\src\models\IoTDevice.js
 
 const mongoose = require('mongoose');
 
@@ -18734,7 +18734,7 @@ const iotDeviceSchema = new mongoose.Schema({
 module.exports = mongoose.model('IoTDevice', iotDeviceSchema);
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\models\Room.js
+/home/fathannursidiq/UNILA-AQI\unila-aqi-backend\src\models\Room.js
 
 const mongoose = require('mongoose');
 
@@ -18793,7 +18793,7 @@ const roomSchema = new mongoose.Schema({
 module.exports = mongoose.model('Room', roomSchema);
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\models\SensorData.js
+/home/fathannursidiq/UNILA-AQI\unila-aqi-backend\src\models\SensorData.js
 
 const mongoose = require('mongoose');
 
@@ -18844,7 +18844,7 @@ sensorDataSchema.index({ roomId: 1, timestamp: 1, isAnomaly: 1 });
 module.exports = mongoose.model('SensorData', sensorDataSchema);
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\models\User.js
+/home/fathannursidiq/UNILA-AQI\unila-aqi-backend\src\models\User.js
 
 const mongoose = require('mongoose');
 
@@ -18900,7 +18900,7 @@ emailChangeCodeExpiry: {
 module.exports = mongoose.model('User', userSchema);
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\routes\authRoutes.js
+/home/fathannursidiq/UNILA-AQI\unila-aqi-backend\src\routes\authRoutes.js
 
 const express = require('express');
 const router = express.Router();
@@ -18940,7 +18940,7 @@ router.post('/request-email-change', authMiddleware, requestEmailChangeCode);
 module.exports = router;
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\routes\buildingRoutes.js
+/home/fathannursidiq/UNILA-AQI\unila-aqi-backend\src\routes\buildingRoutes.js
 
 const express = require('express');
 const router = express.Router();
@@ -19179,7 +19179,7 @@ router.delete('/:id', authMiddleware, adminMiddleware, async (req, res) => {
 
 module.exports = router;
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\routes\ingestRoutes.js
+/home/fathannursidiq/UNILA-AQI\unila-aqi-backend\src\routes\ingestRoutes.js
 
 const express = require('express');
 const router = express.Router();
@@ -19210,7 +19210,7 @@ router.post('/iot', async (req, res) => {
 module.exports = router;
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\routes\iotDeviceRoutes.js
+/home/fathannursidiq/UNILA-AQI\unila-aqi-backend\src\routes\iotDeviceRoutes.js
 
 const express = require('express');
 const router = express.Router();
@@ -19564,7 +19564,7 @@ router.get('/service/status', authMiddleware, async (req, res) => {
 module.exports = router;
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\routes\roomRoutes.js
+/home/fathannursidiq/UNILA-AQI\unila-aqi-backend\src\routes\roomRoutes.js
 
 const express = require('express');
 const router = express.Router();
@@ -20393,7 +20393,7 @@ router.post('/:id/sync-building', authMiddleware, adminMiddleware, async (req, r
 module.exports = router;
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\routes\seedRoutes.js
+/home/fathannursidiq/UNILA-AQI\unila-aqi-backend\src\routes\seedRoutes.js
 
 const express = require('express');
 const router = express.Router();
@@ -20434,7 +20434,7 @@ router.post('/clear', authMiddleware, adminMiddleware, async (req, res) => {
 module.exports = router;
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\routes\sensorDataRoutes.js
+/home/fathannursidiq/UNILA-AQI\unila-aqi-backend\src\routes\sensorDataRoutes.js
 
 const express = require('express');
 const router = express.Router();
@@ -21036,7 +21036,7 @@ router.get('/:roomId/daily', async (req, res) => {
 module.exports = router;
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\routes\testRoutes.js
+/home/fathannursidiq/UNILA-AQI\unila-aqi-backend\src\routes\testRoutes.js
 
 const express = require('express');
 const router = express.Router();
@@ -21112,7 +21112,7 @@ router.get('/rooms', async (req, res) => {
 module.exports = router;
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\services\iotService.js
+/home/fathannursidiq/UNILA-AQI\unila-aqi-backend\src\services\iotService.js
 
 const axios = require('axios');
 const crypto = require('crypto');
@@ -22009,7 +22009,7 @@ const iotService = new IoTService();
 module.exports = iotService;
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\utils\__tests__\aqiCalculator.test.js
+/home/fathannursidiq/UNILA-AQI\unila-aqi-backend\src\utils\__tests__\aqiCalculator.test.js
 
 /**
  * ============================================================================
@@ -22212,7 +22212,7 @@ describe('getAQICategory — batas kategori Permen LHK P.14/2020 (mendukung desi
 });
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\utils\aqiCalculator.js
+/home/fathannursidiq/UNILA-AQI\unila-aqi-backend\src\utils\aqiCalculator.js
 
 /**
  * ISPU Calculator — Permen LHK No. P.14/MENLHK/SETJEN/KUM.1/7/2020
@@ -22444,7 +22444,7 @@ module.exports = {
 };
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\utils\auth.js
+/home/fathannursidiq/UNILA-AQI\unila-aqi-backend\src\utils\auth.js
 
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
@@ -22486,7 +22486,7 @@ module.exports = {
 };
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\utils\emailService.js
+/home/fathannursidiq/UNILA-AQI\unila-aqi-backend\src\utils\emailService.js
 
 const nodemailer = require('nodemailer');
 
@@ -22610,7 +22610,7 @@ module.exports = {
 };
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\utils\seedData.js
+/home/fathannursidiq/UNILA-AQI\unila-aqi-backend\src\utils\seedData.js
 
 const Building = require('../models/Building');
 const Room = require('../models/Room');
@@ -22809,7 +22809,7 @@ module.exports = {
 };
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\utils\serviceLock.js
+/home/fathannursidiq/UNILA-AQI\unila-aqi-backend\src\utils\serviceLock.js
 
 /**
  * Service lock — memastikan hanya SATU siklus service
@@ -22839,7 +22839,7 @@ function runExclusive(fn) {
 module.exports = { runExclusive };
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\.env
+/home/fathannursidiq/UNILA-AQI\unila-aqi-backend\src\.env
 
 ALLOW_PRIVATE_IOT_ENDPOINTS=true
 EMAIL_USER=fathannursidiq01@gmail.com
@@ -22857,7 +22857,7 @@ SMTP_SECURITY=STARTTLS
 SMTP_USERNAME=graph-3c8f56b48e9c197d
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\app.js
+/home/fathannursidiq/UNILA-AQI\unila-aqi-backend\src\app.js
 
 const mongoose = require('mongoose');
 const express = require('express');
@@ -23306,7 +23306,7 @@ process.on('uncaughtException', (err) => {
 });
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\src\resetDatabase.js
+/home/fathannursidiq/UNILA-AQI\unila-aqi-backend\src\resetDatabase.js
 
 const mongoose = require('mongoose');
 const { clearSampleData } = require('./utils/seedData');
@@ -23417,7 +23417,7 @@ async function resetDatabase() {
 resetDatabase();
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\Dockerfile
+/home/fathannursidiq/UNILA-AQI\unila-aqi-backend\Dockerfile
 
 FROM node:20-alpine
 
@@ -23433,7 +23433,7 @@ EXPOSE 5000
 CMD ["node", "src/app.js"]
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\package.json
+/home/fathannursidiq/UNILA-AQI\unila-aqi-backend\package.json
 
 {
   "name": "unila-aqi-backend",
@@ -23481,12 +23481,71 @@ C:\Users\fathan\Develop\UNILA-AQI\unila-aqi-backend\package.json
   }
 }
 
+================================================================================================================================================================================================
+/home/fathannursidiq/UNILA-AQI/unila-iot-simulator/csvLoader.js
+
+const fs = require('fs');
+const path = require('path');
+
+const PARAMS = ['pm25', 'pm10', 'co', 'so2', 'no2', 'o3'];
+
+function loadWeeklyBreakpoints(deviceId) {
+  const csvPath = path.join(__dirname, 'data', `${deviceId}.csv`);
+  const raw = fs.readFileSync(csvPath, 'utf8').trim();
+  const lines = raw.split(/\r?\n/).filter((l) => l.trim().length > 0);
+
+  if (lines.length < 2) {
+    throw new Error(`File CSV kosong atau tidak valid: ${csvPath}`);
+  }
+
+  const sep = lines[0].includes(';') ? ';' : ',';
+  const headers = lines[0].split(sep).map((h) => h.trim());
+  const col = (name) => headers.indexOf(name);
+
+  const dayCol = col('day_index');
+  const ptCol = col('point_index');
+  const paramCols = Object.fromEntries(PARAMS.map((p) => [p, col(p)]));
+
+  const weekly = {};
+  for (let d = 0; d < 7; d++) {
+    weekly[d] = {};
+    for (const p of PARAMS) weekly[d][p] = new Array(49);
+  }
+
+  for (let i = 1; i < lines.length; i++) {
+    const cells = lines[i].split(sep).map((c) => c.trim());
+    const d = Number(cells[dayCol]);
+    const pt = Number(cells[ptCol]);
+    if (!Number.isInteger(d) || d < 0 || d > 6 || !Number.isInteger(pt) || pt < 0 || pt > 48) {
+      throw new Error(`Baris ${i + 1} tidak valid di ${csvPath}`);
+    }
+    for (const p of PARAMS) {
+      const val = Number(cells[paramCols[p]]);
+      if (Number.isNaN(val)) {
+        throw new Error(`Nilai ${p} bukan angka di baris ${i + 1} (${csvPath})`);
+      }
+      weekly[d][p][pt] = val;
+    }
+  }
+
+  for (let d = 0; d < 7; d++) {
+    for (const p of PARAMS) {
+      if (weekly[d][p].some((v) => v === undefined)) {
+        throw new Error(`Data tidak lengkap untuk hari ${d}, parameter ${p} di ${csvPath}`);
+      }
+    }
+  }
+
+  return weekly;
+}
+
+module.exports = { loadWeeklyBreakpoints };
 
 ================================================================================================================================================================================================
 
 IOT SIMULATOR:
 
-C:\Users\fathan\Develop\UNILA-AQI\unila-iot-simulator\iot-simulator-h18.js
+/home/fathannursidiq/UNILA-AQI\unila-iot-simulator\iot-simulator-h18.js
 
 const http = require('http');
 const url = require('url');
@@ -24142,7 +24201,7 @@ server.listen(PORT, HOST, () => {
 });
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila-iot-simulator\iot-simulator-h19.js
+/home/fathannursidiq/UNILA-AQI\unila-iot-simulator\iot-simulator-h19.js
 
 const http = require('http');
 const url = require('url');
@@ -24798,7 +24857,7 @@ server.listen(PORT, HOST, () => {
 });
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila-iot-simulator\iot-simulator-labKom.js
+/home/fathannursidiq/UNILA-AQI\unila-iot-simulator\iot-simulator-labKom.js
 
 const http = require('http');
 const url = require('url');
@@ -25454,7 +25513,7 @@ server.listen(PORT, HOST, () => {
 });
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila-iot-simulator\iot-simulator-labTd.js
+/home/fathannursidiq/UNILA-AQI\unila-iot-simulator\iot-simulator-labTd.js
 
 const http = require('http');
 const url = require('url');
@@ -26110,7 +26169,7 @@ server.listen(PORT, HOST, () => {
 });
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila-iot-simulator\iot-simulator-labTele.js
+/home/fathannursidiq/UNILA-AQI\unila-iot-simulator\iot-simulator-labTele.js
 
 const http = require('http');
 const url = require('url');
@@ -26766,7 +26825,7 @@ server.listen(PORT, HOST, () => {
 });
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila-iot-simulator\iot-simulator-ruangSeminarLantai1.js
+/home/fathannursidiq/UNILA-AQI\unila-iot-simulator\iot-simulator-ruangSeminarLantai1.js
 
 const http = require('http');
 const url = require('url');
@@ -27422,7 +27481,7 @@ server.listen(PORT, HOST, () => {
 });
 
 ================================================================================================================================================================================================
-C:\Users\fathan\Develop\UNILA-AQI\unila-iot-simulator\package.json
+/home/fathannursidiq/UNILA-AQI\unila-iot-simulator\package.json
 
 {
   "name": "unila-aqi-iot-simulator",
@@ -27450,3 +27509,59 @@ C:\Users\fathan\Develop\UNILA-AQI\unila-iot-simulator\package.json
   "author": "UNILA AQI Team",
   "license": "MIT"
 }
+
+================================================================================================================================================================================================
+
+UBUNTU SERVER
+
+/home/fathannursidiq/UNILA-AQI/ecosystem.config.js
+
+const fs = require('fs');
+const path = require('path');
+
+const envPath = path.join(__dirname, 'unila-aqi-backend', '.env');
+const envContent = fs.readFileSync(envPath, 'utf8');
+const match = envContent.match(/^INGEST_SECRET=(.*)$/m);
+const INGEST_SECRET = match ? match[1].trim().replace(/^["']|["']$/g, '') : '';
+
+const simulators = [
+  { name: 'iot-h18', script: 'iot-simulator-h18.js', port: 3001 },
+  { name: 'iot-h19', script: 'iot-simulator-h19.js', port: 3002 },
+  { name: 'iot-seminarlt1', script: 'iot-simulator-ruangSeminarLantai1.js', port: 3003 },
+  { name: 'iot-labKom', script: 'iot-simulator-labKom.js', port: 3004 },
+  { name: 'iot-labTd', script: 'iot-simulator-labTd.js', port: 3005 },
+  { name: 'iot-labTele', script: 'iot-simulator-labTele.js', port: 3006 },
+];
+
+module.exports = {
+  apps: [
+    {
+      name: 'unila-aqi-backend',
+      cwd: path.join(__dirname, 'unila-aqi-backend'),
+      script: 'src/app.js',
+      exec_mode: 'fork',
+      instances: 1,
+      autorestart: true,
+      max_memory_restart: '300M',
+      env: {
+        NODE_ENV: 'production',
+        PORT: 5000,
+      },
+    },
+    ...simulators.map((sim) => ({
+      name: sim.name,
+      cwd: path.join(__dirname, 'unila-iot-simulator'),
+      script: sim.script,
+      exec_mode: 'fork',
+      instances: 1,
+      autorestart: true,
+      max_memory_restart: '150M',
+      env: {
+        PORT: sim.port,
+        INGEST_URL: 'http://127.0.0.1:5000/api/ingest/iot',
+        INGEST_SECRET,
+        PUBLIC_BASE_URL: `http://127.0.0.1:${sim.port}`,
+      },
+    })),
+  ],
+};
