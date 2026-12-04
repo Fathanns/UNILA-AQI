@@ -8,7 +8,7 @@ const { calculateAQI } = require('../utils/aqiCalculator');
 // Helper border — dipakai konsisten di semua log blok
 const BORDER_TOP = '┌────────────────────────────────────────────────────────────────────────────────────';
 const BORDER_BOTTOM = '└────────────────────────────────────────────────────────────────────────────────────';
-const SEPARATOR = '=====================================================================================';
+const SEPARATOR = '======================================================================================================================';
 
 const LOG_TIME_ZONE = 'Asia/Jakarta';
 const LOG_TIME_FORMATTER = new Intl.DateTimeFormat('en-GB', {
@@ -246,23 +246,13 @@ class IoTService {
    * 2) Bila tidak ada, cocok berdasarkan segmen terakhir URL, asalkan unik.
    */
   async findDeviceByEndpoint(endpoint) {
-    const devices = await IoTDevice.find({});
-
     const target = normalizeEndpoint(endpoint);
-    if (target) {
-      const exact = devices.find(
-        (d) => normalizeEndpoint(d.apiEndpoint) === target
-      );
-      if (exact) return exact;
-    }
+    if (!target) return null;
 
-    const seg = lastPathSegment(endpoint);
-    if (!seg) return null;
-
-    const candidates = devices.filter(
-      (d) => lastPathSegment(d.apiEndpoint) === seg
+    const devices = await IoTDevice.find({});
+    return (
+      devices.find((d) => normalizeEndpoint(d.apiEndpoint) === target) || null
     );
-    return candidates.length === 1 ? candidates[0] : null;
   }
 
   // ============================================================
@@ -424,8 +414,8 @@ class IoTService {
       } else {
         logs.push(
           `✅ IoT room ${room.name}: AQI ${aqiResult.aqi}, ` +
-            `PM2.5=${pm25}, PM10=${pm10}, ` +
-            `CO=${co}, Suhu=${temperature}, RH=${humidity}`
+            `PM2.5=${pm25}, PM10=${pm10}, CO=${co}, ` +
+            `SO2=${so2}, O3=${o3}, NO2=${no2}, Suhu=${temperature}, RH=${humidity}`
         );
       }
 
@@ -825,6 +815,7 @@ class IoTService {
   // LOGGING — cetak langsung per push (tanpa batching 1.2 detik)
   // ============================================================
   _printPushLog(r) {
+    console.log(' ');
     console.log(`📥 Push received: ${r.deviceName} (${r.endpoint})`);
     console.log(BORDER_TOP);
     if (r.success) {
@@ -841,7 +832,8 @@ class IoTService {
     }
     console.log(BORDER_BOTTOM);
     console.log(`🕒 ${formatLogDateTime()}`);
-    console.log(`${SEPARATOR}\n`);
+    console.log(' ');
+    console.log(`\n${SEPARATOR}\n`);
   }
 
   // Dipakai khusus untuk pull on-demand (forcePollAll / forceUpdateRoom)
