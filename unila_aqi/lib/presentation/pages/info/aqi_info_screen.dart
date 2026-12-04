@@ -116,7 +116,7 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
         ),
         _ExpandableSection(
           emoji: '🔄',
-          title: 'Cara Membaca Data di Aplikasi',
+          title: 'Cara Membaca Aplikasi',
           color: AppColors.primary,
           child: _buildHowToRead(),
         ),
@@ -214,7 +214,7 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
           'Aplikasi ini mengacu pada Peraturan Menteri Lingkungan Hidup dan '
           'Kehutanan Republik Indonesia Nomor P.14 / MENLHK / SETJEN / KUM.1 / 7 / 2020 '
           'tentang Indeks Standar Pencemar Udara. Nilai ISPU dikelompokkan '
-          'menjadi 5 kategori: Baik, Sedang, Tidak Sehat, Sangat Tidak Sehat, '
+          'menjadi 5 kategori, yaitu Baik, Sedang, Tidak Sehat, Sangat Tidak Sehat, '
           'dan Berbahaya.',
         ),
         const SizedBox(height: 12),
@@ -325,7 +325,7 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
         _paragraph('Keterangan:'),
         const SizedBox(height: 8),
         _bulletList([
-          'I  = ISPU terhitung (dibulatkan standar hingga 2 desimal; nilai sedikit di atas batas kategori seperti 50,004 dinaikkan menjadi 50,01 agar tidak turun kategori)',
+          'I  = ISPU terhitung',
           'Ia = ISPU batas atas pada segmen',
           'Ib = ISPU batas bawah pada segmen',
           'Xa = Konsentrasi ambien batas atas (μg/m³)',
@@ -338,7 +338,7 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
         _paragraph(
           'Diketahui pada suatu ruangan terdapat dua partikel pencemar udara yang dilakukan pengukuran, yaitu PM2.5 dan PM10. '
           'PM2.5 pada ruangan tersebut adalah 31 μg/m³. Berdasarkan pada tabel breakpoint PM2.5, nilai ini berada pada segmen '
-          'kedua (15,5 sampai 55,4 μg/m³), sehingga:',
+          'kedua, yaitu 15,5 sampai 55,4 μg/m³, sehingga:',
         ),
         const SizedBox(height: 8),
         _bulletList([
@@ -351,13 +351,13 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
         _codeBox(
           'I = ((100 − 50) / (55,4 − 15,5)) × (31 − 15,5) + 50\n'
           '  = (50 / 39,9) × 15,5 + 50\n'
-          '  = 19,4235… + 50\n'
+          '  = 19,423 + 50\n'
           '  = 69,42 (Kategori Sedang)',
         ),
         const SizedBox(height: 12),
         _paragraph(
           'Sementara itu, nilai konsentrasi pada PM10 di ruangan tersebut adalah 30 μg/m³, pada tabel breakpoint PM10, nilai ini berada pada segmen pertama '
-          '(0 – 50 μg/m³):',
+          'yaitu 0 sampai 50 μg/m³, sehingga:',
         ),
         const SizedBox(height: 8),
         _bulletList([
@@ -373,7 +373,7 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
         ),
         const SizedBox(height: 12),
         _paragraph(
-          'Maka, nilai ISPU ruangan tersebut diambil dari nilai parameter kritis atau nilai tertinggi pada partikel (dan gas jika ada) yang dilakukan pengukuran, '
+          'Maka, nilai ISPU ruangan tersebut diambil dari nilai parameter kritis atau nilai tertinggi diantara jenis partikel (dan jenis gas jika ada) yang dilakukan pengukuran, '
           'yaitu PM2.5 dengan nilai 69,42. Maka, ISPU ruangan tersebut adalah 69,42 dengan kategori Sedang.',
         ),
       ],
@@ -616,11 +616,11 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
         ),
         const SizedBox(height: 16),
         _subheading('Kategori ISPU'),
-        const SizedBox(height: 8),
+        const SizedBox(height: 16),
         ...info.categories.map(_buildCategoryRow),
-        const SizedBox(height: 20),
-        _subheading('Kategori per Parameter (dengan legenda warna)'),
-        const SizedBox(height: 8),
+        const SizedBox(height: 16),
+        _subheading('Kategori per Parameter'),
+        const SizedBox(height: 16),
         _parameterCategoryTable(
           title: 'PM2.5 (μg/m³)',
           rows: const [
@@ -824,7 +824,7 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
       children: [
         _paragraph(
           'Setiap parameter menggunakan satuan yang berbeda. Berikut penjelasan '
-          'singkat tiap satuan agar Anda bisa membaca data dengan tepat.',
+          'singkat tiap satuan agar bisa membaca data dengan tepat.',
         ),
         const SizedBox(height: 16),
         ...info.units.map(
@@ -913,7 +913,7 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
         ),
         const SizedBox(height: 16),
         _subheading('Dampak ISPU pada Ruangan'),
-        const SizedBox(height: 8),
+        const SizedBox(height: 16),
         ...info.categories.map(
           (c) => Container(
             margin: const EdgeInsets.only(bottom: 12),
@@ -962,9 +962,9 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
             ),
           ),
         ),
-        const SizedBox(height: 16),
-        _subheading('Rekomendasi per Parameter'),
         const SizedBox(height: 8),
+        _subheading('Rekomendasi per Parameter'),
+        const SizedBox(height: 16),
         _buildParameterRecommendationCard(
           title: 'PM2.5 (μg/m³)',
           rows: const [
@@ -1100,40 +1100,6 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
           ],
         ),
         _buildParameterRecommendationCard(
-          title: 'O3 (μg/m³)',
-          rows: const [
-            {
-              'range': '0 – 120',
-              'color': AppColors.aqiGood,
-              'rec': 'Aman untuk perkuliahan normal.',
-            },
-            {
-              'range': '>120 – 235',
-              'color': AppColors.aqiModerate,
-              'rec':
-                  'Kelompok sensitif sebaiknya mengurangi aktivitas fisik berat.',
-            },
-            {
-              'range': '>235 – 400',
-              'color': AppColors.aqiUnhealthySensitive,
-              'rec':
-                  'Kurangi aktivitas fisik berat. Masker disarankan. Nyalakan air purifier bila ada.',
-            },
-            {
-              'range': '>400 – 800',
-              'color': AppColors.aqiUnhealthy,
-              'rec':
-                  'Masker wajib. Batasi durasi tatap muka. Pertimbangkan daring.',
-            },
-            {
-              'range': '> 800',
-              'color': AppColors.aqiHazardous,
-              'rec':
-                  'Tidak ada aktivitas tatap muka. Evakuasi ruangan. Investigasi sumber ozon.',
-            },
-          ],
-        ),
-        _buildParameterRecommendationCard(
           title: 'NO2 (μg/m³)',
           rows: const [
             {
@@ -1164,6 +1130,40 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
               'color': AppColors.aqiHazardous,
               'rec':
                   'Evakuasi ruangan. Investigasi kebocoran gas/sistem HVAC segera.',
+            },
+          ],
+        ),
+        _buildParameterRecommendationCard(
+          title: 'O3 (μg/m³)',
+          rows: const [
+            {
+              'range': '0 – 120',
+              'color': AppColors.aqiGood,
+              'rec': 'Aman untuk perkuliahan normal.',
+            },
+            {
+              'range': '>120 – 235',
+              'color': AppColors.aqiModerate,
+              'rec':
+                  'Kelompok sensitif sebaiknya mengurangi aktivitas fisik berat.',
+            },
+            {
+              'range': '>235 – 400',
+              'color': AppColors.aqiUnhealthySensitive,
+              'rec':
+                  'Kurangi aktivitas fisik berat. Masker disarankan. Nyalakan air purifier bila ada.',
+            },
+            {
+              'range': '>400 – 800',
+              'color': AppColors.aqiUnhealthy,
+              'rec':
+                  'Masker wajib. Batasi durasi tatap muka. Pertimbangkan daring.',
+            },
+            {
+              'range': '> 800',
+              'color': AppColors.aqiHazardous,
+              'rec':
+                  'Tidak ada aktivitas tatap muka. Evakuasi ruangan. Investigasi sumber ozon.',
             },
           ],
         ),
@@ -1340,27 +1340,109 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _paragraph(
-          'Agar data di dashboard dan detail ruangan tidak membingungkan, '
-          'berikut panduan membaca tiap elemen UI.',
+          'Berikut adalah informasi mengenai tampilan dan fitur pada setiap '
+          'halaman guna mempermudah Anda menggunakan aplikasi ini.',
+        ),
+        const SizedBox(height: 12),
+        _miniHeading('Dashboard'),
+
+        const SizedBox(height: 16),
+        _guideImage(
+          'assets/images/dashboard.jpeg',
+          caption: 'ketuk gambar untuk memperbesar',
         ),
         const SizedBox(height: 16),
-        _miniHeading('Struktur Dashboard'),
-        const SizedBox(height: 6),
+
         _paragraph(
-          'Halaman dashboard tersusun dari kartu ruangan yang dikelompokkan '
-          'di dalam gedungnya masing-masing. Setiap kartu ruangan menampilkan '
-          'nilai ISPU, parameter lingkungan yang dikirim perangkat, dan '
-          'waktu pembaruan terakhir.',
+          'Dashboard adalah halaman atau tampilan pertama yang ditampilkan '
+          'setelah memilih mode pengunjung atau admin. Dashboard akan '
+          'menampilkan informasi ringkas mengenai seluruh ruangan yang ada di aplikasi.',
         ),
-        const SizedBox(height: 14),
-        _miniHeading('Filter, Pencarian & Urutan'),
-        const SizedBox(height: 6),
+                const SizedBox(height: 16),
+        _guideImage(
+                  'assets/images/room_card.jpeg',
+                  caption: 'ketuk gambar untuk memperbesar',
+                ),
+        const SizedBox(height: 16),
         _paragraph(
-          'Di bagian atas halaman dashboard tersedia kotak pencarian, filter '
-          'gedung, dan opsi urutan (A-Z, Z-A, AQI Terbaik, AQI Terburuk). '
-          'Kombinasi filter dapat dipakai bersamaan; jika hasil kosong, gunakan '
-          'tombol "Reset Filter & Pencarian".',
+          'Informasi ruangan ditampilkan dalam bentuk kartu yang menampilkan '
+          'nama ruangan, gedung ruangan, status kesehatan ISPU, nilai ISPU, nilai '
+          'konsentrasi partikel, dan waktu update terakhir Kartu ruangan '
+          'dikelompokkan berdasarkan gedungnya.',
         ),
+        const SizedBox(height: 8),
+        _paragraph(
+          'Warna pada nilai ISPU, partikel, gas, suhu, dan kelembaban akan '
+          'berubah sesuai dengan kategori kualitas udara yang berlaku.',
+        ),
+        const SizedBox(height: 8),
+        _paragraph(
+          'Jika terdapat lebih dari satu ruangan, Anda dapat menggeser ke atas '
+          'dan ke bawah untuk melihat ruangan lain. Kartu ruangan dapat diketuk '
+          'untuk masuk ke halaman detail ruangan.',
+        ),
+
+        const SizedBox(height: 16),
+        _guideImage(
+                  'assets/images/appbar.jpeg',
+                  caption: 'ketuk gambar untuk memperbesar',
+                ),
+        const SizedBox(height: 16),
+
+        _paragraph(
+          'Di bagian paling atas halaman dashboard terdapat bar aplikasi atau '
+          'App Bar yang menampilkan nama aplikasi, tombol refresh, indikator '
+          'server, dan tombol drawer. Tombol refresh digunakan untuk memperbarui '
+          'informasi pada ruangan secara manual.',
+        ),
+
+        const SizedBox(height: 16),
+        _guideImage(
+                  'assets/images/red_indicator.jpeg',
+                  caption: 'ketuk gambar untuk memperbesar',
+                ),
+        const SizedBox(height: 16),
+
+        _paragraph(
+          'indikator server akan berubah menjadi merah ketika perangkat anda tidak dapat terhubung dengan server. '
+          'Hal ini bisa disebabkan karena device anda tidak memiliki koneksi internet atau sedang terjadi gangguan pada server.',
+        ),
+
+        const SizedBox(height: 16),
+        _guideImage(
+                  'assets/images/drawer.jpeg',
+                  caption: 'ketuk gambar untuk memperbesar',
+                ),
+        const SizedBox(height: 16),
+
+        _paragraph(
+                  'Ketika tombol drawer ditekan, akan muncul panel samping yang menyediakan pilihan untuk pergi ke halaman lain '
+                  'dan logout dari aplikasi. Logout akan mengarahkan anda kemabli ke halaman pilih mode akses.',
+                ),    
+
+        const SizedBox(height: 16),
+        _guideImage(
+                  'assets/images/search1.jpeg',
+                  caption: 'ketuk gambar untuk memperbesar',
+                ),
+        const SizedBox(height: 16), 
+
+        _paragraph(
+                  'Terdapat fitur search yang dapat digunakan untuk mencari gedung atau ruangan tertentu.',
+                ), 
+        
+        const SizedBox(height: 16),
+        _guideImage(
+                  'assets/images/search2.jpeg',
+                  caption: 'ketuk gambar untuk memperbesar',
+                ),
+        const SizedBox(height: 16), 
+
+        _paragraph(
+                  'Ketika tidak ada gedung atau ruangan yang sesuai dengan kata kunci perncarian, '
+                  'akan muncul pesan "tidak ada ruangan atau gedung yang cocon dengan kata kunci pencarian".',
+                ), 
+
         const SizedBox(height: 14),
         _miniHeading('Angka ISPU & Warna'),
         const SizedBox(height: 6),
@@ -1694,6 +1776,110 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
         color: AppColors.textPrimary,
         fontFamily: 'Inter',
       ),
+    );
+  }
+
+  Widget _guideImage(String assetPath, {String? caption}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        GestureDetector(
+          onTap: () {
+            showDialog<void>(
+              context: context,
+              builder: (ctx) => Dialog(
+                backgroundColor: Colors.black,
+                insetPadding: const EdgeInsets.all(16),
+                child: Stack(
+                  children: [
+                    InteractiveViewer(
+                      minScale: 0.8,
+                      maxScale: 4.0,
+                      child: Center(
+                        child: Image.asset(
+                          assetPath,
+                          fit: BoxFit.contain,
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: IconButton(
+                        onPressed: () => Navigator.of(ctx).pop(),
+                        icon: const Icon(Icons.close, color: Colors.white),
+                        style: IconButton.styleFrom(
+                          backgroundColor: Colors.black54,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+          child: Center(
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.border),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.06),
+                    blurRadius: 8,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(11),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 420),
+                  child: Image.asset(
+                    assetPath,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) => const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.broken_image_outlined,
+                            size: 36,
+                            color: AppColors.textHint,
+                          ),
+                          SizedBox(height: 6),
+                          Text(
+                            'Gambar tidak ditemukan',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textHint,
+                              fontFamily: 'Inter',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (caption != null) ...[
+          const SizedBox(height: 6),
+          Text(
+            caption,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 11.5,
+              fontStyle: FontStyle.italic,
+              color: AppColors.textHint,
+              fontFamily: 'Inter',
+            ),
+          ),
+        ],
+      ],
     );
   }
 

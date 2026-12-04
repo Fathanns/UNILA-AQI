@@ -4,8 +4,8 @@ import 'package:unila_aqi/data/models/aqi_info.dart';
 class AQIInfoRepository {
   Future<AQIInfo> getAQIInfo() async {
     return AQIInfo(
-      title: 'Air Quality Index (AQI)',
-      description: 'AQI/ISPU adalah indeks yang digunakan untuk melaporkan kualitas udara. '
+      title: 'Indeks Standar Pencemar Udara (ISPU)',
+      description: 'ISPU adalah indeks yang digunakan untuk melaporkan kualitas udara. '
           'Indeks ini memberi tahu seberapa bersih atau tercemar udara pada suatu ruangan, '
           'serta dampak kesehatan dan tindakan yang disarankan.',
       icon: '🌤️',
@@ -184,13 +184,7 @@ class AQIInfoRepository {
             '100% berarti udara jenuh dengan uap air.',
         example: 'Kelembaban ruangan baik: 40 – 60 %',
       ),
-      UnitInfo(
-        symbol: 'AQI/ISPU',
-        name: 'Air Quality Index / Indeks Standar Pencemar Udara',
-        description: 'Indeks kualitas udara tanpa satuan berdasarkan Permen LHK No. P.14/MENLHK/SETJEN/KUM.1/7/2020. '
-            'Menggambarkan kondisi kualitas udara secara keseluruhan.',
-        example: 'ISPU 69,42 = Kualitas udara Sedang',
-      ),
+      
     ];
   }
 }

@@ -1,8 +1,8 @@
 class AppConstants {
   // API Configuration
-  static const String apiBaseUrl = 'https://unila-aqi-lt8b.onrender.com/api'; // For Android emulator
+  static const String apiBaseUrl = 'https://api.vynsx.my.id/api'; // For Android emulator
   
-  static const String socketUrl = 'https://unila-aqi-lt8b.onrender.com'; // WebSocket URL
+  static const String socketUrl = 'ttps://api.vynsx.my.id'; // WebSocket URL
   
   // App Information
   static const String appName = 'UNILA Air Quality Index';
