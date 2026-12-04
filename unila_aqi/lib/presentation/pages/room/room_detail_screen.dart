@@ -305,7 +305,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'AQI',
+                    'ISPU',
                     style: TextStyle(
                       fontSize: 10,
                       color: Colors.white.withOpacity(0.8),

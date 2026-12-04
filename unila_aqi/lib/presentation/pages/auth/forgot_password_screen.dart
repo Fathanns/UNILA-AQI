@@ -60,10 +60,13 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         return;
       }
 
-      final rawMsg = e.toString().replaceFirst('Exception: ', '');
-      final message = rawMsg.contains('tidak terdaftar')
+      final cleanedMsg = Helpers.extractBackendMessage(
+        e,
+        fallback: 'Gagal mengirim kode verifikasi. Silakan coba lagi.',
+      );
+      final message = cleanedMsg.toLowerCase().contains('tidak terdaftar')
           ? 'Email tidak sesuai / tidak terdaftar sebagai admin'
-          : rawMsg;
+          : cleanedMsg;
 
       Helpers.showSnackBar(context, message, isError: true);
     }

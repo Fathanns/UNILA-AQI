@@ -150,20 +150,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
         if (Helpers.isNetworkError(e)) {
           Helpers.showServerError(context);
         } else {
-          Helpers.showSnackBar(context, 'Gagal refresh: $e', isError: true);
+          final msg = Helpers.extractBackendMessage(
+            e,
+            fallback: 'Gagal memperbarui data ruangan. Silakan coba lagi.',
+          );
+          Helpers.showSnackBar(context, msg, isError: true);
         }
       }
     }
 
     // Cek provider error juga (refresh menangkap internal)
     if (_isMounted && roomProvider.hasError) {
-      final msg = roomProvider.errorMessage.toLowerCase();
-      final isNet = msg.contains('socketexception') ||
-          msg.contains('network') ||
-          msg.contains('connection') ||
-          msg.contains('timeout') ||
-          msg.contains('failed host');
-      if (isNet) {
+      if (Helpers.isNetworkError(roomProvider.errorMessage)) {
         Helpers.showServerError(context);
       }
     }
@@ -528,19 +526,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
         items: const [
           DropdownMenuItem(
             value: 'A-Z',
-            child: Text('A-Z'),
+            child: Text('A - Z'),
           ),
           DropdownMenuItem(
             value: 'Z-A',
-            child: Text('Z-A'),
+            child: Text('Z - A'),
           ),
           DropdownMenuItem(
             value: 'AQI Terbaik',
-            child: Text('AQI Terbaik'),
+            child: Text('ISPU Terbaik'),
           ),
           DropdownMenuItem(
             value: 'AQI Terburuk',
-            child: Text('AQI Terburuk'),
+            child: Text('ISPU Terburuk'),
           ),
         ],
       ),

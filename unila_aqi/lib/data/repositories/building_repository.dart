@@ -7,6 +7,7 @@ import '../../core/constants/app_constants.dart';
 import '../../core/services/storage_service.dart';
 
 class BuildingRepository {
+  static const Duration _timeout = Duration(seconds: 30);
   final StorageService _storage = StorageService();
 
   Future<String?> _getToken() async {
@@ -28,6 +29,32 @@ class BuildingRepository {
     return headers;
   }
 
+  dynamic _tryDecodeJson(String body) {
+    if (body.trim().isEmpty) return null;
+    try {
+      return jsonDecode(body);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Never _throwErrorResponse(http.Response response, String fallback) {
+    if (response.statusCode >= 500) {
+      throw Exception('Server unavailable (${response.statusCode})');
+    }
+    final parsed = _tryDecodeJson(response.body);
+    if (parsed is Map && parsed['message'] != null) {
+      final msg = parsed['message'].toString().trim();
+      if (msg.isNotEmpty) {
+        throw Exception(msg);
+      }
+    }
+    if (parsed == null) {
+      throw Exception('Server unavailable (${response.statusCode})');
+    }
+    throw Exception(fallback);
+  }
+
   // Get all buildings
   Future<List<Building>> getBuildings() async {
     try {
@@ -36,52 +63,59 @@ class BuildingRepository {
       final headers = await _getHeaders();
       print('🔑 Token available: ${headers.containsKey('Authorization')}');
 
-      final response = await http.get(
-        Uri.parse('${AppConstants.apiBaseUrl}/buildings'),
-        headers: headers,
-      );
+      final response = await http
+          .get(
+            Uri.parse('${AppConstants.apiBaseUrl}/buildings'),
+            headers: headers,
+          )
+          .timeout(_timeout);
 
       print('📊 Response status: ${response.statusCode}');
 
       if (response.statusCode == 200) {
-        final jsonResponse = jsonDecode(response.body);
-        print('✅ API success: ${jsonResponse['success']}');
-
-        if (jsonResponse['success'] == true) {
+        final jsonResponse = _tryDecodeJson(response.body);
+        if (jsonResponse is Map && jsonResponse['success'] == true) {
           final List<dynamic> data = jsonResponse['data'];
           final buildings = data.map((json) => Building.fromJson(json)).toList();
 
           print('🎯 Loaded ${buildings.length} buildings');
           return buildings;
-        } else {
-          throw Exception(jsonResponse['message'] ?? 'Failed to fetch buildings');
         }
+        throw Exception(
+          (jsonResponse is Map ? jsonResponse['message']?.toString() : null) ??
+              'Gagal memuat daftar gedung',
+        );
       } else if (response.statusCode == 401) {
         // Try without token (public access)
         print('⚠️ Token invalid, trying public access...');
 
-        final publicResponse = await http.get(
-          Uri.parse('${AppConstants.apiBaseUrl}/buildings'),
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-          },
-        );
+        final publicResponse = await http
+            .get(
+              Uri.parse('${AppConstants.apiBaseUrl}/buildings'),
+              headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+              },
+            )
+            .timeout(_timeout);
 
         if (publicResponse.statusCode == 200) {
-          final jsonResponse = jsonDecode(publicResponse.body);
-          if (jsonResponse['success'] == true) {
+          final jsonResponse = _tryDecodeJson(publicResponse.body);
+          if (jsonResponse is Map && jsonResponse['success'] == true) {
             final List<dynamic> data = jsonResponse['data'];
             return data.map((json) => Building.fromJson(json)).toList();
           }
         }
 
-        throw Exception('Unauthorized. Please login.');
+        if (publicResponse.statusCode >= 500) {
+          throw Exception('Server unavailable (${publicResponse.statusCode})');
+        }
+
+        throw Exception('Sesi login Anda telah berakhir. Silakan login kembali.');
       } else if (response.statusCode == 404) {
-        throw Exception('Buildings endpoint not found (404). Check backend server.');
+        throw Exception('Data gedung tidak ditemukan.');
       } else {
-        // FIXED: prefix 'Failed to fetch' → 'Buildings request failed'
-        throw Exception('Buildings request failed: ${response.statusCode}');
+        _throwErrorResponse(response, 'Gagal memuat daftar gedung');
       }
     } catch (e) {
       print('❌ Building repository error: $e');
@@ -93,23 +127,26 @@ class BuildingRepository {
   Future<Building> getBuildingById(String id) async {
     try {
       final headers = await _getHeaders();
-      final response = await http.get(
-        Uri.parse('${AppConstants.apiBaseUrl}/buildings/$id'),
-        headers: headers,
-      );
+      final response = await http
+          .get(
+            Uri.parse('${AppConstants.apiBaseUrl}/buildings/$id'),
+            headers: headers,
+          )
+          .timeout(_timeout);
 
       if (response.statusCode == 200) {
-        final jsonResponse = jsonDecode(response.body);
-        if (jsonResponse['success'] == true) {
+        final jsonResponse = _tryDecodeJson(response.body);
+        if (jsonResponse is Map && jsonResponse['success'] == true) {
           return Building.fromJson(jsonResponse['data']);
-        } else {
-          throw Exception(jsonResponse['message'] ?? 'Failed to fetch building');
         }
+        throw Exception(
+          (jsonResponse is Map ? jsonResponse['message']?.toString() : null) ??
+              'Gagal memuat detail gedung',
+        );
       } else if (response.statusCode == 404) {
-        throw Exception('Building not found (404)');
+        throw Exception('Gedung tidak ditemukan.');
       } else {
-        // FIXED: prefix 'Failed to fetch' → 'Building request failed'
-        throw Exception('Building request failed: ${response.statusCode}');
+        _throwErrorResponse(response, 'Gagal memuat detail gedung');
       }
     } catch (e) {
       rethrow;
@@ -133,25 +170,28 @@ class BuildingRepository {
       print('📤 Creating building: $name');
       print('📤 Request body: $body');
 
-      final response = await http.post(
-        Uri.parse('${AppConstants.apiBaseUrl}/buildings'),
-        headers: headers,
-        body: body,
-      );
+      final response = await http
+          .post(
+            Uri.parse('${AppConstants.apiBaseUrl}/buildings'),
+            headers: headers,
+            body: body,
+          )
+          .timeout(_timeout);
 
       print('📊 Create response: ${response.statusCode}');
       print('📄 Response body: ${response.body}');
 
       if (response.statusCode == 201) {
-        final jsonResponse = jsonDecode(response.body);
-        if (jsonResponse['success'] == true) {
+        final jsonResponse = _tryDecodeJson(response.body);
+        if (jsonResponse is Map && jsonResponse['success'] == true) {
           return Building.fromJson(jsonResponse['data']);
-        } else {
-          throw Exception(jsonResponse['message'] ?? 'Failed to create building');
         }
+        throw Exception(
+          (jsonResponse is Map ? jsonResponse['message']?.toString() : null) ??
+              'Gagal menambahkan gedung',
+        );
       } else {
-        final error = jsonDecode(response.body);
-        throw Exception(error['message'] ?? 'Failed to create building: ${response.statusCode}');
+        _throwErrorResponse(response, 'Gagal menambahkan gedung');
       }
     } catch (e) {
       rethrow;
@@ -173,22 +213,25 @@ class BuildingRepository {
         'description': description,
       });
 
-      final response = await http.put(
-        Uri.parse('${AppConstants.apiBaseUrl}/buildings/$id'),
-        headers: headers,
-        body: body,
-      );
+      final response = await http
+          .put(
+            Uri.parse('${AppConstants.apiBaseUrl}/buildings/$id'),
+            headers: headers,
+            body: body,
+          )
+          .timeout(_timeout);
 
       if (response.statusCode == 200) {
-        final jsonResponse = jsonDecode(response.body);
-        if (jsonResponse['success'] == true) {
+        final jsonResponse = _tryDecodeJson(response.body);
+        if (jsonResponse is Map && jsonResponse['success'] == true) {
           return Building.fromJson(jsonResponse['data']);
-        } else {
-          throw Exception(jsonResponse['message'] ?? 'Failed to update building');
         }
+        throw Exception(
+          (jsonResponse is Map ? jsonResponse['message']?.toString() : null) ??
+              'Gagal memperbarui gedung',
+        );
       } else {
-        final error = jsonDecode(response.body);
-        throw Exception(error['message'] ?? 'Failed to update building: ${response.statusCode}');
+        _throwErrorResponse(response, 'Gagal memperbarui gedung');
       }
     } catch (e) {
       rethrow;
@@ -199,17 +242,18 @@ class BuildingRepository {
   Future<void> deleteBuilding(String id) async {
     try {
       final headers = await _getHeaders();
-      final response = await http.delete(
-        Uri.parse('${AppConstants.apiBaseUrl}/buildings/$id'),
-        headers: headers,
-      );
+      final response = await http
+          .delete(
+            Uri.parse('${AppConstants.apiBaseUrl}/buildings/$id'),
+            headers: headers,
+          )
+          .timeout(_timeout);
 
       print('🗑️ Delete building response: ${response.statusCode}');
       print('📄 Delete response body: ${response.body}');
 
       if (response.statusCode != 200) {
-        final error = jsonDecode(response.body);
-        throw Exception(error['message'] ?? 'Failed to delete building');
+        _throwErrorResponse(response, 'Gagal menghapus gedung');
       }
     } catch (e) {
       rethrow;

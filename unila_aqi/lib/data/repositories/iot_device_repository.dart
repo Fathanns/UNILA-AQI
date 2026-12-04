@@ -5,6 +5,7 @@ import '../../core/constants/app_constants.dart';
 import '../../core/services/storage_service.dart';
 
 class IoTDeviceRepository {
+  static const Duration _timeout = Duration(seconds: 30);
   final StorageService _storage = StorageService();
 
   Future<String?> _getToken() async {
@@ -26,27 +27,57 @@ class IoTDeviceRepository {
     return headers;
   }
 
+  dynamic _tryDecodeJson(String body) {
+    if (body.trim().isEmpty) return null;
+    try {
+      return jsonDecode(body);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Never _throwErrorResponse(http.Response response, String fallback) {
+    if (response.statusCode >= 500) {
+      throw Exception('Server unavailable (${response.statusCode})');
+    }
+    final parsed = _tryDecodeJson(response.body);
+    if (parsed is Map && parsed['message'] != null) {
+      final msg = parsed['message'].toString().trim();
+      if (msg.isNotEmpty) {
+        throw Exception(msg);
+      }
+    }
+    if (parsed == null) {
+      throw Exception('Server unavailable (${response.statusCode})');
+    }
+    throw Exception(fallback);
+  }
+
   Future<List<IoTDevice>> getDevices({bool live = false}) async {
     try {
       final headers = await _getHeaders();
       final url =
           '${AppConstants.apiBaseUrl}/iot-devices${live ? '?live=true' : ''}';
 
-      final response = await http.get(
-        Uri.parse(url),
-        headers: headers,
-      );
+      final response = await http
+          .get(
+            Uri.parse(url),
+            headers: headers,
+          )
+          .timeout(_timeout);
 
       if (response.statusCode == 200) {
-        final jsonResponse = jsonDecode(response.body);
-        if (jsonResponse['success'] == true) {
+        final jsonResponse = _tryDecodeJson(response.body);
+        if (jsonResponse is Map && jsonResponse['success'] == true) {
           final List<dynamic> data = jsonResponse['data'];
           return data.map((json) => IoTDevice.fromJson(json)).toList();
-        } else {
-          throw Exception(jsonResponse['message'] ?? 'Failed to fetch devices');
         }
+        throw Exception(
+          (jsonResponse is Map ? jsonResponse['message']?.toString() : null) ??
+              'Gagal memuat daftar device',
+        );
       } else {
-        throw Exception('Failed to fetch devices: ${response.statusCode}');
+        _throwErrorResponse(response, 'Gagal memuat daftar device');
       }
     } catch (e) {
       rethrow;
@@ -56,20 +87,24 @@ class IoTDeviceRepository {
   Future<IoTDevice> getDeviceById(String id) async {
     try {
       final headers = await _getHeaders();
-      final response = await http.get(
-        Uri.parse('${AppConstants.apiBaseUrl}/iot-devices/$id'),
-        headers: headers,
-      );
+      final response = await http
+          .get(
+            Uri.parse('${AppConstants.apiBaseUrl}/iot-devices/$id'),
+            headers: headers,
+          )
+          .timeout(_timeout);
 
       if (response.statusCode == 200) {
-        final jsonResponse = jsonDecode(response.body);
-        if (jsonResponse['success'] == true) {
+        final jsonResponse = _tryDecodeJson(response.body);
+        if (jsonResponse is Map && jsonResponse['success'] == true) {
           return IoTDevice.fromJson(jsonResponse['data']);
-        } else {
-          throw Exception(jsonResponse['message'] ?? 'Failed to fetch device');
         }
+        throw Exception(
+          (jsonResponse is Map ? jsonResponse['message']?.toString() : null) ??
+              'Gagal memuat detail device',
+        );
       } else {
-        throw Exception('Failed to fetch device: ${response.statusCode}');
+        _throwErrorResponse(response, 'Gagal memuat detail device');
       }
     } catch (e) {
       rethrow;
@@ -89,22 +124,25 @@ class IoTDeviceRepository {
         'apiEndpoint': apiEndpoint,
       });
 
-      final response = await http.post(
-        Uri.parse('${AppConstants.apiBaseUrl}/iot-devices'),
-        headers: headers,
-        body: body,
-      );
+      final response = await http
+          .post(
+            Uri.parse('${AppConstants.apiBaseUrl}/iot-devices'),
+            headers: headers,
+            body: body,
+          )
+          .timeout(_timeout);
 
       if (response.statusCode == 201) {
-        final jsonResponse = jsonDecode(response.body);
-        if (jsonResponse['success'] == true) {
+        final jsonResponse = _tryDecodeJson(response.body);
+        if (jsonResponse is Map && jsonResponse['success'] == true) {
           return IoTDevice.fromJson(jsonResponse['data']);
-        } else {
-          throw Exception(jsonResponse['message'] ?? 'Failed to create device');
         }
+        throw Exception(
+          (jsonResponse is Map ? jsonResponse['message']?.toString() : null) ??
+              'Gagal menambahkan device',
+        );
       } else {
-        final error = jsonDecode(response.body);
-        throw Exception(error['message'] ?? 'Failed to create device');
+        _throwErrorResponse(response, 'Gagal menambahkan device');
       }
     } catch (e) {
       rethrow;
@@ -125,22 +163,25 @@ class IoTDeviceRepository {
         'apiEndpoint': apiEndpoint,
       });
 
-      final response = await http.put(
-        Uri.parse('${AppConstants.apiBaseUrl}/iot-devices/$id'),
-        headers: headers,
-        body: body,
-      );
+      final response = await http
+          .put(
+            Uri.parse('${AppConstants.apiBaseUrl}/iot-devices/$id'),
+            headers: headers,
+            body: body,
+          )
+          .timeout(_timeout);
 
       if (response.statusCode == 200) {
-        final jsonResponse = jsonDecode(response.body);
-        if (jsonResponse['success'] == true) {
+        final jsonResponse = _tryDecodeJson(response.body);
+        if (jsonResponse is Map && jsonResponse['success'] == true) {
           return IoTDevice.fromJson(jsonResponse['data']);
-        } else {
-          throw Exception(jsonResponse['message'] ?? 'Failed to update device');
         }
+        throw Exception(
+          (jsonResponse is Map ? jsonResponse['message']?.toString() : null) ??
+              'Gagal memperbarui device',
+        );
       } else {
-        final error = jsonDecode(response.body);
-        throw Exception(error['message'] ?? 'Failed to update device');
+        _throwErrorResponse(response, 'Gagal memperbarui device');
       }
     } catch (e) {
       rethrow;
@@ -150,14 +191,15 @@ class IoTDeviceRepository {
   Future<void> deleteDevice(String id) async {
     try {
       final headers = await _getHeaders();
-      final response = await http.delete(
-        Uri.parse('${AppConstants.apiBaseUrl}/iot-devices/$id'),
-        headers: headers,
-      );
+      final response = await http
+          .delete(
+            Uri.parse('${AppConstants.apiBaseUrl}/iot-devices/$id'),
+            headers: headers,
+          )
+          .timeout(_timeout);
 
       if (response.statusCode != 200) {
-        final error = jsonDecode(response.body);
-        throw Exception(error['message'] ?? 'Failed to delete device');
+        _throwErrorResponse(response, 'Gagal menghapus device');
       }
     } catch (e) {
       rethrow;

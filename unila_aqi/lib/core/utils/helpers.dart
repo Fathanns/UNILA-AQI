@@ -14,7 +14,13 @@ class Helpers {
     final s = (error?.toString() ?? '').toLowerCase();
     return s.contains('socketexception') ||
         s.contains('clientexception') ||
+        s.contains('handshakeexception') ||
+        s.contains('httpexception') ||
+        s.contains('http exception') ||
         s.contains('network error') ||
+        s.contains('network is unreachable') ||
+        s.contains('software caused connection abort') ||
+        s.contains('connection terminated') ||
         s.contains('failed host lookup') ||
         s.contains('host lookup') ||
         s.contains('no route to host') ||
@@ -26,13 +32,60 @@ class Helpers {
         s.contains('xmlhttprequest') ||
         s.contains('timeout') ||
         s.contains('unable to connect') ||
-        s.contains('typeerror: failed to fetch');
+        s.contains('failed to fetch') ||
+        s.contains('server unavailable') ||
+        s.contains('bad gateway') ||
+        s.contains('service unavailable') ||
+        s.contains('gateway timeout') ||
+        s.contains('<!doctype') ||
+        s.contains('<html') ||
+        s.contains('(502)') ||
+        s.contains('(503)') ||
+        s.contains('(504)') ||
+        s.contains('(520)') ||
+        s.contains('(521)') ||
+        s.contains('(522)') ||
+        s.contains('(523)') ||
+        s.contains('(524)') ||
+        s.contains('status 502') ||
+        s.contains('status 503') ||
+        s.contains('status 504') ||
+        s.contains('status 521') ||
+        s.contains('status 522') ||
+        s.contains('status 523') ||
+        s.contains('status 524') ||
+        s.contains('tidak dapat terhubung ke server');
   }
 
+  static DateTime? _lastServerErrorNotice;
+  static DateTime? _lastOfflineCacheNotice;
+
   static void showServerError(BuildContext context) {
+    final now = DateTime.now();
+    if (_lastServerErrorNotice != null &&
+        now.difference(_lastServerErrorNotice!).inSeconds < 3) {
+      return;
+    }
+    _lastServerErrorNotice = now;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     showSnackBar(
       context,
       'Tidak dapat terhubung ke server. Periksa koneksi internet Anda atau coba beberapa saat lagi.',
+      isError: true,
+    );
+  }
+
+  static void showOfflineCacheNotice(BuildContext context) {
+    final now = DateTime.now();
+    if (_lastOfflineCacheNotice != null &&
+        now.difference(_lastOfflineCacheNotice!).inSeconds < 3) {
+      return;
+    }
+    _lastOfflineCacheNotice = now;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    showSnackBar(
+      context,
+      'Server tidak dapat dihubungi. Menampilkan data terakhir.',
       isError: true,
     );
   }
@@ -44,21 +97,87 @@ class Helpers {
     return 'Terjadi kesalahan saat memuat data.\nSilakan coba lagi.';
   }
 
-  /// ✅ FIX: filter noisy tokens diperluas + buang semua prefix teknis
+  /// Mengekstrak pesan error ramah pengguna (Bahasa Indonesia) dari exception backend.
+  /// Error teknis, HTML proxy (502/503/504), FormatException, atau pesan Inggris
+  /// otomatis diterjemahkan atau diganti dengan [fallback].
   static String extractBackendMessage(
     dynamic error, {
     required String fallback,
   }) {
     String msg = (error?.toString() ?? '').trim();
-    msg = msg.replaceFirst('Exception: ', '').trim();
+    while (msg.startsWith('Exception: ')) {
+      msg = msg.substring('Exception: '.length).trim();
+    }
+
+    if (msg.isEmpty || isNetworkError(error)) {
+      return fallback;
+    }
 
     final lower = msg.toLowerCase();
+
+    // Terjemahkan pesan validasi/autentikasi backend yang masih berbahasa Inggris
+    if (lower.contains('invalid credentials')) {
+      return 'Username atau password salah.';
+    }
+    if (lower.contains('account is disabled')) {
+      return 'Akun dinonaktifkan.';
+    }
+    if (lower.contains('invalid or expired token') ||
+        lower.contains('invalid token') ||
+        lower.contains('no token provided') ||
+        lower.contains('unauthorized') ||
+        lower.contains('session expired')) {
+      return 'Sesi login Anda telah berakhir. Silakan login kembali.';
+    }
+    if (lower.contains('access denied')) {
+      return 'Akses ditolak. Silakan login sebagai admin.';
+    }
+    if (lower.contains('username already taken')) {
+      return 'Username sudah digunakan.';
+    }
+    if (lower.contains('username is required')) {
+      return 'Username wajib diisi.';
+    }
+    if (lower.contains('invalid email format')) {
+      return 'Format email tidak valid.';
+    }
+    if (lower.contains('old password is incorrect')) {
+      return 'Password lama tidak sesuai.';
+    }
+    if (lower.contains('new password must be different')) {
+      return 'Password baru harus berbeda dari password lama.';
+    }
+    if (lower.contains('password must be at least 8 characters')) {
+      return 'Password minimal 8 karakter.';
+    }
+    if (lower.contains('password must contain both letters and numbers')) {
+      return 'Password harus mengandung huruf dan angka.';
+    }
+    if (lower.contains('room name already exists')) {
+      return 'Nama ruangan sudah digunakan di gedung tersebut.';
+    }
+    if (lower.contains('room not found')) {
+      return 'Ruangan tidak ditemukan.';
+    }
+    if (lower.contains('building not found')) {
+      return 'Gedung tidak ditemukan.';
+    }
+    if (lower.contains('device not found')) {
+      return 'Device IoT tidak ditemukan.';
+    }
+    if (lower.contains('user not found')) {
+      return 'Pengguna tidak ditemukan.';
+    }
 
     const noisyTokens = [
       'clientexception',
       'socketexception',
+      'handshakeexception',
       'http exception',
       'httpexception',
+      'formatexception',
+      'unexpected character',
+      'unexpected end of input',
       'xmlhttprequest',
       'instance of',
       'failed host lookup',
@@ -67,11 +186,36 @@ class Helpers {
       'mongooseerror',
       'cast to objectid',
       'typeerror',
+      'rangeerror',
+      'stateerror',
+      'nosuchmethoderror',
+      'is not a subtype',
       'null check operator',
+      'failed to parse response',
+      'request failed with status',
+      'request failed:',
+      'failed to fetch',
+      'failed to create',
+      'failed to update',
+      'failed to delete',
+      'failed to load',
+      'unsupported http method',
+      '<!doctype',
+      '<html',
+      'bad gateway',
+      'service unavailable',
+      'gateway timeout',
+      'server unavailable',
+      'internal server error',
+      'server error',
+      'error fetching',
+      'error creating',
+      'error updating',
+      'error deleting',
     ];
     final hasNoise = noisyTokens.any(lower.contains);
 
-    if (msg.isEmpty || isNetworkError(error) || hasNoise) {
+    if (hasNoise) {
       return fallback;
     }
     return msg;
@@ -424,6 +568,33 @@ class Helpers {
     if (v < 40) return AppColors.aqiUnhealthy;
     if (v <= 60) return AppColors.aqiGood;
     return AppColors.aqiUnhealthy;
+  }
+
+  /// Warna kategori berdasarkan rentang batas masing-masing parameter
+  /// (sinkron dengan Room Card & kartu parameter di Room Detail).
+  static Color getParameterValueColor(String parameter, double? value) {
+    switch (parameter) {
+      case 'aqi':
+        return getAQIColor(value);
+      case 'pm25':
+        return getPM25Color(value);
+      case 'pm10':
+        return getPM10Color(value);
+      case 'co':
+        return getCOColor(value);
+      case 'so2':
+        return getSO2Color(value);
+      case 'o3':
+        return getO3Color(value);
+      case 'no2':
+        return getNO2Color(value);
+      case 'temperature':
+        return getTemperatureColor(value);
+      case 'humidity':
+        return getHumidityColor(value);
+      default:
+        return AppColors.aqiNoData;
+    }
   }
 
   // ============================================================

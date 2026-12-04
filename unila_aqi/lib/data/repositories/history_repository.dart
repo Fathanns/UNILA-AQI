@@ -5,27 +5,37 @@ import 'package:unila_aqi/core/services/storage_service.dart';
 import 'package:unila_aqi/data/models/sensor_data.dart';
 
 class HistoryRepository {
+  static const Duration _timeout = Duration(seconds: 30);
   final StorageService _storage = StorageService();
-  
+
   Future<String?> _getToken() async {
     return _storage.getString('auth_token');
   }
-  
+
   Future<Map<String, String>> _getHeaders() async {
     final token = await _getToken();
-    
+
     final headers = {
       'Content-Type': 'application/json',
       'Accept': 'application/json',
     };
-    
+
     if (token != null) {
       headers['Authorization'] = 'Bearer $token';
     }
-    
+
     return headers;
   }
-  
+
+  dynamic _tryDecodeJson(String body) {
+    if (body.trim().isEmpty) return null;
+    try {
+      return jsonDecode(body);
+    } catch (_) {
+      return null;
+    }
+  }
+
   // Get history data untuk grafik - REAL DATA
   Future<HistoryDataResponse> getHistoryData({
     required String roomId,
@@ -34,37 +44,43 @@ class HistoryRepository {
   }) async {
     try {
       final headers = await _getHeaders();
-      
+
       // Format tanggal menjadi YYYY-MM-DD
-      final formattedDate = '${selectedDate.year}-${selectedDate.month.toString().padLeft(2, '0')}-${selectedDate.day.toString().padLeft(2, '0')}';
-      
-      final response = await http.get(
-        Uri.parse('${AppConstants.apiBaseUrl}/sensor-data/$roomId/history?date=$formattedDate&interval=$interval'),
-        headers: headers,
-      );
-      
+      final formattedDate =
+          '${selectedDate.year}-${selectedDate.month.toString().padLeft(2, '0')}-${selectedDate.day.toString().padLeft(2, '0')}';
+
+      final response = await http
+          .get(
+            Uri.parse(
+                '${AppConstants.apiBaseUrl}/sensor-data/$roomId/history?date=$formattedDate&interval=$interval'),
+            headers: headers,
+          )
+          .timeout(_timeout);
+
       print('📊 History API Response: ${response.statusCode}');
-      print('📊 History URL: ${AppConstants.apiBaseUrl}/sensor-data/$roomId/history?date=$formattedDate&interval=$interval');
-      
+      print(
+          '📊 History URL: ${AppConstants.apiBaseUrl}/sensor-data/$roomId/history?date=$formattedDate&interval=$interval');
+
       if (response.statusCode == 200) {
-        final jsonResponse = jsonDecode(response.body);
-        
-        if (jsonResponse['success'] == true) {
+        final jsonResponse = _tryDecodeJson(response.body);
+
+        if (jsonResponse is Map && jsonResponse['success'] == true) {
           final List<dynamic> data = jsonResponse['data'];
           final aggregated = jsonResponse['aggregated'] ?? false;
-          
+
           // Konversi ke list SensorData
-          final sensorData = data.map((json) => SensorData.fromJson(json)).toList();
-          
+          final sensorData =
+              data.map((json) => SensorData.fromJson(json)).toList();
+
           // Sort by timestamp
           sensorData.sort((a, b) => a.timestamp.compareTo(b.timestamp));
-          
+
           return HistoryDataResponse(
             success: true,
             data: sensorData,
             aggregated: aggregated,
             count: sensorData.length,
-            startDate: jsonResponse['startDate'] != null 
+            startDate: jsonResponse['startDate'] != null
                 ? DateTime.parse(jsonResponse['startDate'])
                 : selectedDate,
             endDate: jsonResponse['endDate'] != null
@@ -72,12 +88,17 @@ class HistoryRepository {
                 : selectedDate.add(const Duration(days: 1)),
           );
         } else {
-          throw Exception(jsonResponse['message'] ?? 'Failed to fetch history data');
+          throw Exception(
+            (jsonResponse is Map ? jsonResponse['message']?.toString() : null) ??
+                'Gagal memuat data historis',
+          );
         }
       } else if (response.statusCode == 401) {
-        throw Exception('Session expired. Please login again.');
+        throw Exception('Sesi login Anda telah berakhir. Silakan login kembali.');
+      } else if (response.statusCode >= 500) {
+        throw Exception('Server unavailable (${response.statusCode})');
       } else {
-        throw Exception('Failed to fetch history data: ${response.statusCode}');
+        throw Exception('Gagal memuat data historis');
       }
     } catch (e) {
       print('❌ History Repository Error: $e');
@@ -88,56 +109,63 @@ class HistoryRepository {
       );
     }
   }
-  
+
   // Get 24 hours sensor data - REAL DATA
   Future<List<SensorData>> get24HoursSensorData(String roomId) async {
     try {
       final headers = await _getHeaders();
-      
-      final response = await http.get(
-        Uri.parse('${AppConstants.apiBaseUrl}/sensor-data/$roomId'),
-        headers: headers,
-      );
-      
+
+      final response = await http
+          .get(
+            Uri.parse('${AppConstants.apiBaseUrl}/sensor-data/$roomId'),
+            headers: headers,
+          )
+          .timeout(_timeout);
+
       if (response.statusCode == 200) {
-        final jsonResponse = jsonDecode(response.body);
-        
-        if (jsonResponse['success'] == true) {
+        final jsonResponse = _tryDecodeJson(response.body);
+
+        if (jsonResponse is Map && jsonResponse['success'] == true) {
           final List<dynamic> data = jsonResponse['data'];
-          
+
           // Konversi ke list SensorData
-          final sensorData = data.map((json) => SensorData.fromJson(json)).toList();
-          
+          final sensorData =
+              data.map((json) => SensorData.fromJson(json)).toList();
+
           // Sort by timestamp
           sensorData.sort((a, b) => a.timestamp.compareTo(b.timestamp));
-          
+
           return sensorData;
         } else {
-          throw Exception(jsonResponse['message'] ?? 'Failed to fetch sensor data');
+          throw Exception(
+            (jsonResponse is Map ? jsonResponse['message']?.toString() : null) ??
+                'Gagal memuat data sensor',
+          );
         }
+      } else if (response.statusCode >= 500) {
+        throw Exception('Server unavailable (${response.statusCode})');
       } else {
-        throw Exception('Failed to fetch sensor data: ${response.statusCode}');
+        throw Exception('Gagal memuat data sensor');
       }
     } catch (e) {
       print('❌ Error fetching 24h sensor data: $e');
       return [];
     }
   }
-  
+
   // Get available dates dengan data
   Future<List<DateTime>> getAvailableDates(String roomId) async {
     try {
       await _getHeaders();
-      
+
       // Untuk sekarang, kita akan generate 7 hari terakhir
-      // Di production, Anda mungkin ingin query database untuk tanggal yang punya data
       final now = DateTime.now();
       final dates = <DateTime>[];
-      
+
       for (int i = 0; i < 7; i++) {
         dates.add(DateTime(now.year, now.month, now.day - i));
       }
-      
+
       return dates;
     } catch (e) {
       print('Error getting available dates: $e');
@@ -154,7 +182,7 @@ class HistoryDataResponse {
   final DateTime? startDate;
   final DateTime? endDate;
   final String? error;
-  
+
   HistoryDataResponse({
     required this.success,
     required this.data,

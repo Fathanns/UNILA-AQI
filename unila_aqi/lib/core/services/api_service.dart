@@ -100,26 +100,40 @@ class ApiService {
     return _handleResponse(response);
   }
 
+  dynamic _tryDecodeJson(String body) {
+    if (body.trim().isEmpty) return null;
+    try {
+      return jsonDecode(body);
+    } catch (_) {
+      return null;
+    }
+  }
+
   dynamic _handleResponse(http.Response response) {
     final statusCode = response.statusCode;
     final responseBody = response.body;
+    final parsed = _tryDecodeJson(responseBody);
 
-    try {
-      final jsonResponse = jsonDecode(responseBody);
-
-      if (statusCode >= 200 && statusCode < 300) {
-        return jsonResponse;
-      } else {
-        final errorMessage =
-            jsonResponse['message'] ?? 'Request failed with status $statusCode';
-        throw Exception(errorMessage);
-      }
-    } catch (e) {
-      if (statusCode >= 200 && statusCode < 300) {
-        return responseBody;
-      }
-      throw Exception('Failed to parse response: $e');
+    if (statusCode >= 200 && statusCode < 300) {
+      return parsed ?? responseBody;
     }
+
+    if (statusCode >= 500) {
+      throw Exception('Server unavailable ($statusCode)');
+    }
+
+    if (parsed is Map && parsed['message'] != null) {
+      final msg = parsed['message'].toString().trim();
+      if (msg.isNotEmpty) {
+        throw Exception(msg);
+      }
+    }
+
+    if (parsed == null) {
+      throw Exception('Server unavailable ($statusCode)');
+    }
+
+    throw Exception('Request failed with status $statusCode');
   }
 
   // ==================== AUTH ENDPOINTS ====================
@@ -260,7 +274,13 @@ class ApiService {
   Future<dynamic> forceRefresh() async {
     try {
       final response = await _request('POST', 'force-refresh', body: {});
-      final body = jsonDecode(response.body);
+      if (response.statusCode >= 500) {
+        return {
+          'success': false,
+          'message': 'Tidak dapat terhubung ke server. Coba beberapa saat lagi.',
+        };
+      }
+      final body = _tryDecodeJson(response.body);
 
       if (response.statusCode >= 200 &&
           response.statusCode < 300 &&
@@ -272,12 +292,12 @@ class ApiService {
       return {
         'success': false,
         'message': (body is Map ? body['message']?.toString() : null) ??
-            'Force refresh failed (${response.statusCode})',
+            'Gagal memperbarui data dari server.',
       };
-    } catch (e) {
+    } catch (_) {
       return {
         'success': false,
-        'message': 'Gagal force refresh: $e',
+        'message': 'Tidak dapat terhubung ke server. Coba beberapa saat lagi.',
       };
     }
   }
@@ -286,7 +306,13 @@ class ApiService {
     try {
       final response =
           await _request('POST', 'rooms/$roomId/force-refresh', body: {});
-      final body = jsonDecode(response.body);
+      if (response.statusCode >= 500) {
+        return {
+          'success': false,
+          'message': 'Tidak dapat terhubung ke server. Coba beberapa saat lagi.',
+        };
+      }
+      final body = _tryDecodeJson(response.body);
 
       if (response.statusCode >= 200 &&
           response.statusCode < 300 &&
@@ -298,12 +324,12 @@ class ApiService {
       return {
         'success': false,
         'message': (body is Map ? body['message']?.toString() : null) ??
-            'Force refresh room failed (${response.statusCode})',
+            'Gagal memperbarui data ruangan dari server.',
       };
-    } catch (e) {
+    } catch (_) {
       return {
         'success': false,
-        'message': 'Gagal force refresh ruangan: $e',
+        'message': 'Tidak dapat terhubung ke server. Coba beberapa saat lagi.',
       };
     }
   }

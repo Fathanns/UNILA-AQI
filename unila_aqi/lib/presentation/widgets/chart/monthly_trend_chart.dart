@@ -1,7 +1,8 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:unila_aqi/core/constants/colors.dart';
-import 'package:unila_aqi/core/constants/parameter_colors.dart';
 import 'package:unila_aqi/core/services/api_service.dart';
+import 'package:unila_aqi/core/services/storage_service.dart';
 import 'package:unila_aqi/core/utils/helpers.dart';
 import 'package:unila_aqi/data/models/monthly_trend.dart';
 
@@ -24,10 +25,12 @@ class MonthlyTrendChartState extends State<MonthlyTrendChart> {
   String _error = '';
   MonthlyTrendResponse? _response;
   int _requestSeq = 0;
+  String? _loadedMonthKey;
+  final StorageService _storage = StorageService();
   final Map<String, MonthlyTrendResponse> _cache = {};
 
   static const Map<String, String> _paramLabels = {
-    'aqi': 'AQI',
+    'aqi': 'ISPU',
     'pm25': 'PM2.5',
     'pm10': 'PM10',
     'co': 'CO',
@@ -72,8 +75,64 @@ class MonthlyTrendChartState extends State<MonthlyTrendChart> {
     }).toList();
   }
 
+  String _monthCacheKey(int year, int month) =>
+      'cache_chart_monthly_${widget.roomId}_$year-$month';
+
+  String get _latestCacheKey => 'cache_chart_monthly_latest_${widget.roomId}';
+
+  MonthlyTrendResponse? _readMonthCache(int year, int month) {
+    try {
+      final raw = _storage.getString(_monthCacheKey(year, month));
+      if (raw == null || raw.isEmpty) return null;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return null;
+      return MonthlyTrendResponse.fromJson(Map<String, dynamic>.from(decoded));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  ({int year, int month, MonthlyTrendResponse response})? _readLatestCache() {
+    try {
+      final raw = _storage.getString(_latestCacheKey);
+      if (raw == null || raw.isEmpty) return null;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return null;
+      final y = (decoded['year'] as num?)?.toInt();
+      final m = (decoded['month'] as num?)?.toInt();
+      final payload = decoded['payload'];
+      if (y == null || m == null || payload is! Map) return null;
+      final parsed =
+          MonthlyTrendResponse.fromJson(Map<String, dynamic>.from(payload));
+      if (!parsed.hasAnyData) return null;
+      return (year: y, month: m, response: parsed);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _saveDiskCache(
+    int year,
+    int month,
+    Map<String, dynamic> rawMap,
+    bool hasAnyData,
+  ) async {
+    try {
+      await _storage.setString(_monthCacheKey(year, month), jsonEncode(rawMap));
+      if (hasAnyData) {
+        await _storage.setString(
+          _latestCacheKey,
+          jsonEncode({'year': year, 'month': month, 'payload': rawMap}),
+        );
+      }
+    } catch (_) {}
+  }
+
   Future<void> refresh() async {
-    await _loadData(forceRefresh: true);
+    await _loadData(
+      forceRefresh: true,
+      allowLatestFallback: _response == null || !_response!.hasAnyData,
+    );
   }
 
   @override
@@ -82,7 +141,7 @@ class MonthlyTrendChartState extends State<MonthlyTrendChart> {
     final now = DateTime.now();
     _year = now.year;
     _month = now.month;
-    _loadData();
+    _loadData(allowLatestFallback: true);
   }
 
   bool _isPastMonth(int year, int month) {
@@ -90,7 +149,10 @@ class MonthlyTrendChartState extends State<MonthlyTrendChart> {
     return DateTime(year, month).isBefore(DateTime(now.year, now.month));
   }
 
-  Future<void> _loadData({bool forceRefresh = false}) async {
+  Future<void> _loadData({
+    bool forceRefresh = false,
+    bool allowLatestFallback = false,
+  }) async {
     if (!mounted) return;
 
     final targetYear = _year;
@@ -103,6 +165,7 @@ class MonthlyTrendChartState extends State<MonthlyTrendChart> {
     if (!forceRefresh && isPast && _cache.containsKey(cacheKey)) {
       setState(() {
         _response = _cache[cacheKey];
+        _loadedMonthKey = cacheKey;
         final available = _availableParameters;
         if (!available.contains(_parameter)) {
           _parameter = available.isNotEmpty ? available.first : 'aqi';
@@ -114,13 +177,30 @@ class MonthlyTrendChartState extends State<MonthlyTrendChart> {
       return;
     }
 
-    final hadData = _response != null && _response!.hasAnyData;
+    final exactDiskCache = _readMonthCache(targetYear, targetMonth);
+    final hadDataForTarget =
+        _loadedMonthKey == cacheKey && _response != null && _response!.hasAnyData;
 
-    setState(() {
-      _isLoading = !hadData;
-      _isRefreshing = hadData;
-      _error = '';
-    });
+    if (!hadDataForTarget && exactDiskCache != null && exactDiskCache.hasAnyData) {
+      setState(() {
+        _response = exactDiskCache;
+        _loadedMonthKey = cacheKey;
+        final available = _availableParameters;
+        if (!available.contains(_parameter)) {
+          _parameter = available.isNotEmpty ? available.first : 'aqi';
+        }
+        _isLoading = false;
+        _isRefreshing = true;
+        _error = '';
+      });
+    } else {
+      final hasVisibleData = _response != null && _response!.hasAnyData;
+      setState(() {
+        _isLoading = !hasVisibleData;
+        _isRefreshing = hasVisibleData;
+        _error = '';
+      });
+    }
 
     final result = await ApiService()
         .getMonthlyTrend(widget.roomId, year: targetYear, month: targetMonth);
@@ -128,35 +208,88 @@ class MonthlyTrendChartState extends State<MonthlyTrendChart> {
     if (!mounted || reqId != _requestSeq) return;
 
     if (result is Map && result['success'] == true) {
-      final parsed = MonthlyTrendResponse.fromJson(
-        Map<String, dynamic>.from(result),
-      );
+      final rawMap = Map<String, dynamic>.from(result);
+      final parsed = MonthlyTrendResponse.fromJson(rawMap);
       if (isPast) {
         _cache[cacheKey] = parsed;
       }
+      await _saveDiskCache(targetYear, targetMonth, rawMap, parsed.hasAnyData);
+
+      if (!mounted || reqId != _requestSeq) return;
+
       setState(() {
         _response = parsed;
+        _loadedMonthKey = cacheKey;
         final available = _availableParameters;
         if (!available.contains(_parameter)) {
           _parameter = available.isNotEmpty ? available.first : 'aqi';
         }
         _isLoading = false;
         _isRefreshing = false;
+        _error = '';
       });
     } else {
       final errStr = (result is Map) ? result['error']?.toString() ?? '' : '';
-      setState(() {
-        _isLoading = false;
-        _isRefreshing = false;
-        _error = Helpers.isNetworkError(errStr)
-            ? 'Tidak dapat memuat trend bulanan karena server tidak dapat dihubungi.'
-            : 'Gagal memuat trend bulanan.';
-      });
-      if (Helpers.isNetworkError(errStr)) {
-        Helpers.showServerError(context);
+      bool showedCache = false;
+
+      if (exactDiskCache != null && exactDiskCache.hasAnyData) {
+        setState(() {
+          _response = exactDiskCache;
+          _loadedMonthKey = cacheKey;
+          final available = _availableParameters;
+          if (!available.contains(_parameter)) {
+            _parameter = available.isNotEmpty ? available.first : 'aqi';
+          }
+          _isLoading = false;
+          _isRefreshing = false;
+          _error = '';
+        });
+        showedCache = true;
+      } else if (hadDataForTarget) {
+        setState(() {
+          _isLoading = false;
+          _isRefreshing = false;
+          _error = '';
+        });
+        showedCache = true;
+      } else if (allowLatestFallback) {
+        final latest = _readLatestCache();
+        if (latest != null) {
+          setState(() {
+            _year = latest.year;
+            _month = latest.month;
+            _response = latest.response;
+            _loadedMonthKey = '${latest.year}-${latest.month}';
+            final available = _availableParameters;
+            if (!available.contains(_parameter)) {
+              _parameter = available.isNotEmpty ? available.first : 'aqi';
+            }
+            _isLoading = false;
+            _isRefreshing = false;
+            _error = '';
+          });
+          showedCache = true;
+        }
+      }
+
+      if (showedCache) {
+        Helpers.showOfflineCacheNotice(context);
       } else {
-        Helpers.showSnackBar(context, 'Gagal memuat trend bulanan',
-            isError: true);
+        setState(() {
+          _response = null;
+          _loadedMonthKey = null;
+          _isLoading = false;
+          _isRefreshing = false;
+          _error = Helpers.isNetworkError(errStr)
+              ? 'Tidak dapat memuat trend bulanan karena server tidak dapat dihubungi.'
+              : 'Gagal memuat trend bulanan.';
+        });
+        if (Helpers.isNetworkError(errStr)) {
+          Helpers.showServerError(context);
+        } else {
+          Helpers.showSnackBar(context, 'Gagal memuat trend bulanan',
+              isError: true);
+        }
       }
     }
   }
@@ -257,9 +390,17 @@ class MonthlyTrendChartState extends State<MonthlyTrendChart> {
           _buildParameterChips(),
           const SizedBox(height: 12),
           if (_isLoading)
-            const SizedBox(
-              height: 350,
-              child: Center(child: CircularProgressIndicator()),
+            AnimatedOpacity(
+              opacity: 0.55,
+              duration: const Duration(milliseconds: 150),
+              child: Container(
+                height: 350,
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withOpacity(0.04),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppColors.primary.withOpacity(0.25)),
+                ),
+              ),
             )
           else if (_error.isNotEmpty)
             _buildErrorState()
@@ -340,7 +481,7 @@ class MonthlyTrendChartState extends State<MonthlyTrendChart> {
         itemBuilder: (context, index) {
           final p = available[index];
           final isSelected = _parameter == p;
-          final color = ParameterColors.of(p);
+          const color = AppColors.primary;
 
           return GestureDetector(
             onTap: () => setState(() => _parameter = p),
@@ -391,12 +532,12 @@ class MonthlyTrendChartState extends State<MonthlyTrendChart> {
     final unit = _paramUnits[_parameter] ?? '';
     final label = _paramLabels[_parameter] ?? _parameter;
 
-    final baseColor = ParameterColors.of(_parameter);
+    const baseColor = AppColors.primary;
 
     return [
       _MonthlyBarChart(
         title: 'Tertinggi',
-        subtitle: 'Nilai $label tertinggi dalam bulan ini',
+        subtitle: 'Nilai $label tertinggi pada tiap hari (Sen–Min) di bulan ini',
         days: resp.days,
         parameter: _parameter,
         metric: 'max',
@@ -406,7 +547,7 @@ class MonthlyTrendChartState extends State<MonthlyTrendChart> {
       const SizedBox(height: 12),
       _MonthlyBarChart(
         title: 'Rata-rata',
-        subtitle: 'Rata-rata seluruh nilai $label pada hari sejenis dalam bulan ini',
+        subtitle: 'Rata-rata nilai $label pada tiap hari (Sen–Min) di bulan ini',
         days: resp.days,
         parameter: _parameter,
         metric: 'avg',
@@ -416,7 +557,7 @@ class MonthlyTrendChartState extends State<MonthlyTrendChart> {
       const SizedBox(height: 12),
       _MonthlyBarChart(
         title: 'Terendah',
-        subtitle: 'Nilai $label terendah dari semua hari sejenis dalam bulan ini',
+        subtitle: 'Nilai $label terendah pada tiap hari (Sen–Min) di bulan ini',
         days: resp.days,
         parameter: _parameter,
         metric: 'min',
@@ -444,12 +585,7 @@ class MonthlyTrendChartState extends State<MonthlyTrendChart> {
                 fontFamily: 'Inter',
               ),
             ),
-            const SizedBox(height: 12),
-            ElevatedButton.icon(
-              onPressed: () => _loadData(forceRefresh: true),
-              icon: const Icon(Icons.refresh, size: 16),
-              label: const Text('Coba Lagi'),
-            ),
+
           ],
         ),
       ),
@@ -611,7 +747,8 @@ class _MonthlyBarChart extends StatelessWidget {
                               width: double.infinity,
                               decoration: BoxDecoration(
                                 color: hasData
-                                    ? color
+                                    ? Helpers.getParameterValueColor(
+                                        parameter, value)
                                     : Colors.grey.withOpacity(0.3),
                                 borderRadius: const BorderRadius.vertical(
                                   top: Radius.circular(4),

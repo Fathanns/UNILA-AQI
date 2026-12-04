@@ -1,8 +1,9 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:unila_aqi/core/constants/colors.dart';
-import 'package:unila_aqi/core/constants/parameter_colors.dart';
 import 'package:unila_aqi/core/services/api_service.dart';
+import 'package:unila_aqi/core/services/storage_service.dart';
 import 'package:unila_aqi/core/utils/helpers.dart';
 import 'package:unila_aqi/data/models/sensor_data.dart';
 
@@ -30,6 +31,8 @@ class HistoryChartState extends State<HistoryChart> {
   bool _isRefreshing = false;
   String _error = '';
   int _requestSeq = 0;
+  String? _loadedDateStr;
+  final StorageService _storage = StorageService();
   final Map<String, List<SensorData>> _cache = {};
   final ScrollController _scrollController = ScrollController();
 
@@ -41,7 +44,7 @@ class HistoryChartState extends State<HistoryChart> {
   ];
 
   final Map<String, String> _parameterLabels = {
-    'aqi': 'AQI',
+    'aqi': 'ISPU',
     'pm25': 'PM2.5',
     'pm10': 'PM10',
     'co': 'CO',
@@ -73,25 +76,84 @@ class HistoryChartState extends State<HistoryChart> {
     return target.isBefore(todayStart);
   }
 
+  String _dateCacheKey(String dateStr) =>
+      'cache_chart_24h_${widget.roomId}_$dateStr';
+
+  String get _latestCacheKey => 'cache_chart_24h_latest_${widget.roomId}';
+
+  List<SensorData>? _readDateCache(String dateStr) {
+    try {
+      final raw = _storage.getString(_dateCacheKey(dateStr));
+      if (raw == null || raw.isEmpty) return null;
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return null;
+      return decoded
+          .whereType<Map>()
+          .map((e) => SensorData.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  ({DateTime date, List<SensorData> data})? _readLatestCache() {
+    try {
+      final raw = _storage.getString(_latestCacheKey);
+      if (raw == null || raw.isEmpty) return null;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return null;
+      final dateStr = decoded['date']?.toString();
+      final list = decoded['data'];
+      if (dateStr == null || list is! List) return null;
+      final parts = dateStr.split('-');
+      if (parts.length != 3) return null;
+      final parsedDate = DateTime(
+        int.parse(parts[0]),
+        int.parse(parts[1]),
+        int.parse(parts[2]),
+      );
+      final parsedData = list
+          .whereType<Map>()
+          .map((e) => SensorData.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+      if (parsedData.isEmpty) return null;
+      return (date: parsedDate, data: parsedData);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _saveDiskCache(String dateStr, List<dynamic> rawList) async {
+    try {
+      await _storage.setString(_dateCacheKey(dateStr), jsonEncode(rawList));
+      if (rawList.isNotEmpty) {
+        await _storage.setString(
+          _latestCacheKey,
+          jsonEncode({'date': dateStr, 'data': rawList}),
+        );
+      }
+    } catch (_) {}
+  }
+
   Future<void> refresh() async {
-    await _loadHistoryData(forceRefresh: true);
+    await _loadHistoryData(
+      forceRefresh: true,
+      allowLatestFallback: _historyData.isEmpty,
+    );
+  }
+
+  void _scrollToLatest() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) return;
+      final maxExtent = _scrollController.position.maxScrollExtent;
+      _scrollController.jumpTo(maxExtent);
+    });
   }
 
   @override
   void initState() {
     super.initState();
-    _loadHistoryData();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      Future.delayed(const Duration(milliseconds: 300), () {
-        if (_scrollController.hasClients) {
-          _scrollController.animateTo(
-            _scrollController.position.maxScrollExtent,
-            duration: const Duration(milliseconds: 500),
-            curve: Curves.easeOut,
-          );
-        }
-      });
-    });
+    _loadHistoryData(allowLatestFallback: true);
   }
 
   @override
@@ -128,7 +190,10 @@ class HistoryChartState extends State<HistoryChart> {
     }).toList();
   }
 
-  Future<void> _loadHistoryData({bool forceRefresh = false}) async {
+  Future<void> _loadHistoryData({
+    bool forceRefresh = false,
+    bool allowLatestFallback = false,
+  }) async {
     if (!mounted) return;
 
     final targetDate = _selectedDate;
@@ -142,6 +207,7 @@ class HistoryChartState extends State<HistoryChart> {
       final cached = _cache[dateStr]!;
       setState(() {
         _historyData = cached;
+        _loadedDateStr = dateStr;
         if (!_availableParameters.contains(_selectedParameter)) {
           _selectedParameter =
               _availableParameters.isNotEmpty ? _availableParameters.first : 'aqi';
@@ -150,16 +216,36 @@ class HistoryChartState extends State<HistoryChart> {
         _isRefreshing = false;
         _error = '';
       });
+      _scrollToLatest();
       return;
     }
 
-    final hadData = _historyData.isNotEmpty;
+    // Cek cache persisten untuk tanggal yang diminta
+    final exactDiskCache = _readDateCache(dateStr);
+    final hadDataForTarget =
+        _loadedDateStr == dateStr && _historyData.isNotEmpty;
 
-    setState(() {
-      _isLoading = !hadData;
-      _isRefreshing = hadData;
-      _error = '';
-    });
+    if (!hadDataForTarget && exactDiskCache != null && exactDiskCache.isNotEmpty) {
+      setState(() {
+        _historyData = exactDiskCache;
+        _loadedDateStr = dateStr;
+        if (!_availableParameters.contains(_selectedParameter)) {
+          _selectedParameter =
+              _availableParameters.isNotEmpty ? _availableParameters.first : 'aqi';
+        }
+        _isLoading = false;
+        _isRefreshing = true;
+        _error = '';
+      });
+      _scrollToLatest();
+    } else {
+      final hasVisibleData = _historyData.isNotEmpty;
+      setState(() {
+        _isLoading = !hasVisibleData;
+        _isRefreshing = hasVisibleData;
+        _error = '';
+      });
+    }
 
     bool failed = false;
     bool isNetworkFailure = false;
@@ -179,14 +265,20 @@ class HistoryChartState extends State<HistoryChart> {
         if (isPast) {
           _cache[dateStr] = parsed;
         }
+        await _saveDiskCache(dateStr, data);
+
+        if (!mounted || reqId != _requestSeq) return;
 
         setState(() {
           _historyData = parsed;
+          _loadedDateStr = dateStr;
+          _error = '';
           if (!_availableParameters.contains(_selectedParameter)) {
             _selectedParameter =
                 _availableParameters.isNotEmpty ? _availableParameters.first : 'aqi';
           }
         });
+        _scrollToLatest();
       } else {
         failed = true;
         final errStr =
@@ -202,18 +294,58 @@ class HistoryChartState extends State<HistoryChart> {
     if (!mounted || reqId != _requestSeq) return;
 
     if (failed) {
-      if (!hadData) {
+      bool showedCache = false;
+
+      if (exactDiskCache != null && exactDiskCache.isNotEmpty) {
         setState(() {
-          _error = isNetworkFailure
-              ? 'Tidak dapat memuat data grafik karena server tidak dapat dihubungi.'
-              : 'Gagal memuat data grafik.';
+          _historyData = exactDiskCache;
+          _loadedDateStr = dateStr;
+          _error = '';
+          if (!_availableParameters.contains(_selectedParameter)) {
+            _selectedParameter =
+                _availableParameters.isNotEmpty ? _availableParameters.first : 'aqi';
+          }
         });
+        _scrollToLatest();
+        showedCache = true;
+      } else if (hadDataForTarget) {
+        showedCache = true;
+      } else if (allowLatestFallback) {
+        final latest = _readLatestCache();
+        if (latest != null) {
+          final latestStr =
+              '${latest.date.year}-${latest.date.month.toString().padLeft(2, '0')}-${latest.date.day.toString().padLeft(2, '0')}';
+          setState(() {
+            _selectedDate = latest.date;
+            _historyData = latest.data;
+            _loadedDateStr = latestStr;
+            _error = '';
+            if (!_availableParameters.contains(_selectedParameter)) {
+              _selectedParameter =
+                  _availableParameters.isNotEmpty ? _availableParameters.first : 'aqi';
+            }
+          });
+          _scrollToLatest();
+          showedCache = true;
+        }
       }
 
-      if (isNetworkFailure) {
-        Helpers.showServerError(context);
+      if (showedCache) {
+        Helpers.showOfflineCacheNotice(context);
       } else {
-        Helpers.showSnackBar(context, 'Gagal memuat data grafik', isError: true);
+        setState(() {
+          _historyData = [];
+          _loadedDateStr = null;
+          _error = isNetworkFailure
+              ? 'Tidak dapat memuat grafik historis 24 jam karena server tidak dapat dihubungi.'
+              : 'Gagal memuat grafik historis 24 jam.';
+        });
+
+        if (isNetworkFailure) {
+          Helpers.showServerError(context);
+        } else {
+          Helpers.showSnackBar(context, 'Gagal memuat data grafik', isError: true);
+        }
       }
     }
 
@@ -330,15 +462,7 @@ class HistoryChartState extends State<HistoryChart> {
 
   Widget _buildChart() {
     final spots = _getDataPoints();
-    final color = ParameterColors.of(_selectedParameter);
-
-    final screenWidth = MediaQuery.of(context).size.width;
-    final availableViewport = screenWidth - (_containerPadding * 2);
-    final pointSpacing = availableViewport / _pointsInView;
-    final calculatedWidth = _historyData.length * pointSpacing;
-    final actualChartWidth = calculatedWidth > availableViewport
-        ? calculatedWidth
-        : availableViewport;
+    const color = AppColors.primary;
 
     return Container(
       height: 350,
@@ -400,12 +524,21 @@ class HistoryChartState extends State<HistoryChart> {
           ),
           const SizedBox(height: 16),
           Expanded(
-            child: SingleChildScrollView(
-              controller: _scrollController,
-              scrollDirection: Axis.horizontal,
-              child: Container(
-                width: actualChartWidth,
-                padding: const EdgeInsets.only(top: 22, left: 18, right: 18),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final availableViewport = constraints.maxWidth;
+                final pointSpacing = availableViewport / _pointsInView;
+                final calculatedWidth = _historyData.length * pointSpacing;
+                final actualChartWidth = calculatedWidth > availableViewport
+                    ? calculatedWidth
+                    : availableViewport;
+
+                return SingleChildScrollView(
+                  controller: _scrollController,
+                  scrollDirection: Axis.horizontal,
+                  child: Container(
+                    width: actualChartWidth,
+                    padding: const EdgeInsets.only(top: 22, left: 18, right: 18),
                 child: LineChart(
                   LineChartData(
                     clipData: const FlClipData.none(),
@@ -445,30 +578,41 @@ class HistoryChartState extends State<HistoryChart> {
                       ),
                     ),
                     borderData: FlBorderData(show: false),
-                    minX: 0,
-                    maxX: _historyData.length > 0
-                        ? (_historyData.length - 1).toDouble()
-                        : 0,
+                    minX: _historyData.length == 1 ? -1 : 0,
+                    maxX: _historyData.length == 1
+                        ? 1
+                        : (_historyData.length > 0
+                            ? (_historyData.length - 1).toDouble()
+                            : 0),
                     minY: _getMinY(),
                     maxY: _getMaxY(),
                     lineBarsData: [
                       LineChartBarData(
                         spots: spots,
                         isCurved: true,
-                        color: color,
-                        barWidth: 2.5,
+                        color: const Color(0xFF94A3B8),
+                        barWidth: 2.0,
                         isStrokeCapRound: true,
                         dotData: FlDotData(
                           show: true,
                           getDotPainter: (spot, percent, barData, index) {
-                            final label = (index >= 0 &&
-                                    index < _historyData.length)
+                            final hasItem = index >= 0 &&
+                                index < _historyData.length;
+                            final label = hasItem
                                 ? _formatDotLabel(
                                     _historyData[index], _selectedParameter)
                                 : '';
+                            final rawValue = hasItem
+                                ? _valueFor(
+                                    _historyData[index], _selectedParameter)
+                                : null;
+                            final dotColor = Helpers.getParameterValueColor(
+                              _selectedParameter,
+                              rawValue,
+                            );
                             return _LabeledDotPainter(
-                              radius: 3.5,
-                              color: color,
+                              radius: 4.0,
+                              color: dotColor,
                               strokeWidth: 2,
                               strokeColor: Colors.white,
                               label: label,
@@ -482,8 +626,8 @@ class HistoryChartState extends State<HistoryChart> {
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
                             colors: [
-                              color.withOpacity(0.3),
-                              color.withOpacity(0.1),
+                              const Color(0xFF94A3B8).withOpacity(0.14),
+                              const Color(0xFF94A3B8).withOpacity(0.04),
                               Colors.transparent,
                             ],
                             stops: const [0.0, 0.5, 1.0],
@@ -535,7 +679,7 @@ class HistoryChartState extends State<HistoryChart> {
                             // Breakdown: hanya field valid (non-null DAN >= 0)
                             final values = <String, String>{
                               if (data.aqi != null && data.aqi! >= 0)
-                                'AQI': Helpers.formatAQI(data.aqi),
+                                'ISPU': Helpers.formatAQI(data.aqi),
                               if (data.pm25 != null && data.pm25! >= 0)
                                 'PM2.5':
                                     '${Helpers.formatSensorValue(data.pm25)} μg/m³',
@@ -579,6 +723,8 @@ class HistoryChartState extends State<HistoryChart> {
                   ),
                 ),
               ),
+            );
+              },
             ),
           ),
           const SizedBox(height: 8),
@@ -627,7 +773,7 @@ class HistoryChartState extends State<HistoryChart> {
         itemBuilder: (context, index) {
           final parameter = available[index];
           final isSelected = _selectedParameter == parameter;
-          final color = ParameterColors.of(parameter);
+          const color = AppColors.primary;
 
           return GestureDetector(
             onTap: () => setState(() => _selectedParameter = parameter),
@@ -730,31 +876,42 @@ class HistoryChartState extends State<HistoryChart> {
         _buildParameterSelector(),
         const SizedBox(height: 12),
         if (_isLoading)
-          Container(
-            height: 350,
-            alignment: Alignment.center,
-            child: const CircularProgressIndicator(),
+          AnimatedOpacity(
+            opacity: 0.55,
+            duration: const Duration(milliseconds: 150),
+            child: Container(
+              height: 350,
+              decoration: BoxDecoration(
+                color: AppColors.primary.withOpacity(0.04),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppColors.primary.withOpacity(0.25)),
+              ),
+            ),
           )
         else if (_error.isNotEmpty && _historyData.isEmpty)
-          Container(
+          SizedBox(
             height: 350,
-            alignment: Alignment.center,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(Icons.error_outline, size: 48, color: Colors.red),
-                const SizedBox(height: 16),
-                Text(
-                  _error,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.red),
-                ),
-                const SizedBox(height: 16),
-                ElevatedButton(
-                  onPressed: _loadHistoryData,
-                  child: const Text('Coba Lagi'),
-                ),
-              ],
+            child: Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(
+                    Icons.error_outline,
+                    size: 48,
+                    color: AppColors.textHint,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    _error,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: AppColors.textSecondary,
+                      fontFamily: 'Inter',
+                    ),
+                  ),
+                ],
+              ),
             ),
           )
         else if (_historyData.isEmpty || _availableParameters.isEmpty)

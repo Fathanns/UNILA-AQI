@@ -1,7 +1,8 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:unila_aqi/core/constants/colors.dart';
-import 'package:unila_aqi/core/constants/parameter_colors.dart';
 import 'package:unila_aqi/core/services/api_service.dart';
+import 'package:unila_aqi/core/services/storage_service.dart';
 import 'package:unila_aqi/core/utils/helpers.dart';
 import 'package:unila_aqi/data/models/daily_history.dart';
 
@@ -25,10 +26,12 @@ class DailyHistoryChartState extends State<DailyHistoryChart> {
   DailyHistoryResponse? _response;
   int _scrollTrigger = 0;
   int _requestSeq = 0;
+  String? _loadedMonthKey;
+  final StorageService _storage = StorageService();
   final Map<String, DailyHistoryResponse> _cache = {};
 
   static const Map<String, String> _paramLabels = {
-    'aqi': 'AQI',
+    'aqi': 'ISPU',
     'pm25': 'PM2.5',
     'pm10': 'PM10',
     'co': 'CO',
@@ -73,8 +76,64 @@ class DailyHistoryChartState extends State<DailyHistoryChart> {
     }).toList();
   }
 
+  String _monthCacheKey(int year, int month) =>
+      'cache_chart_daily_${widget.roomId}_$year-$month';
+
+  String get _latestCacheKey => 'cache_chart_daily_latest_${widget.roomId}';
+
+  DailyHistoryResponse? _readMonthCache(int year, int month) {
+    try {
+      final raw = _storage.getString(_monthCacheKey(year, month));
+      if (raw == null || raw.isEmpty) return null;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return null;
+      return DailyHistoryResponse.fromJson(Map<String, dynamic>.from(decoded));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  ({int year, int month, DailyHistoryResponse response})? _readLatestCache() {
+    try {
+      final raw = _storage.getString(_latestCacheKey);
+      if (raw == null || raw.isEmpty) return null;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return null;
+      final y = (decoded['year'] as num?)?.toInt();
+      final m = (decoded['month'] as num?)?.toInt();
+      final payload = decoded['payload'];
+      if (y == null || m == null || payload is! Map) return null;
+      final parsed =
+          DailyHistoryResponse.fromJson(Map<String, dynamic>.from(payload));
+      if (!parsed.hasAnyData) return null;
+      return (year: y, month: m, response: parsed);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _saveDiskCache(
+    int year,
+    int month,
+    Map<String, dynamic> rawMap,
+    bool hasAnyData,
+  ) async {
+    try {
+      await _storage.setString(_monthCacheKey(year, month), jsonEncode(rawMap));
+      if (hasAnyData) {
+        await _storage.setString(
+          _latestCacheKey,
+          jsonEncode({'year': year, 'month': month, 'payload': rawMap}),
+        );
+      }
+    } catch (_) {}
+  }
+
   Future<void> refresh() async {
-    await _loadData(forceRefresh: true);
+    await _loadData(
+      forceRefresh: true,
+      allowLatestFallback: _response == null || !_response!.hasAnyData,
+    );
   }
 
   @override
@@ -83,7 +142,7 @@ class DailyHistoryChartState extends State<DailyHistoryChart> {
     final now = DateTime.now();
     _year = now.year;
     _month = now.month;
-    _loadData();
+    _loadData(allowLatestFallback: true);
   }
 
   bool _isPastMonth(int year, int month) {
@@ -91,7 +150,10 @@ class DailyHistoryChartState extends State<DailyHistoryChart> {
     return DateTime(year, month).isBefore(DateTime(now.year, now.month));
   }
 
-  Future<void> _loadData({bool forceRefresh = false}) async {
+  Future<void> _loadData({
+    bool forceRefresh = false,
+    bool allowLatestFallback = false,
+  }) async {
     if (!mounted) return;
 
     final targetYear = _year;
@@ -104,6 +166,7 @@ class DailyHistoryChartState extends State<DailyHistoryChart> {
     if (!forceRefresh && isPast && _cache.containsKey(cacheKey)) {
       setState(() {
         _response = _cache[cacheKey];
+        _loadedMonthKey = cacheKey;
         final available = _availableParameters;
         if (!available.contains(_parameter)) {
           _parameter = available.isNotEmpty ? available.first : 'aqi';
@@ -116,13 +179,31 @@ class DailyHistoryChartState extends State<DailyHistoryChart> {
       return;
     }
 
-    final hadData = _response != null && _response!.hasAnyData;
+    final exactDiskCache = _readMonthCache(targetYear, targetMonth);
+    final hadDataForTarget =
+        _loadedMonthKey == cacheKey && _response != null && _response!.hasAnyData;
 
-    setState(() {
-      _isLoading = !hadData;
-      _isRefreshing = hadData;
-      _error = '';
-    });
+    if (!hadDataForTarget && exactDiskCache != null && exactDiskCache.hasAnyData) {
+      setState(() {
+        _response = exactDiskCache;
+        _loadedMonthKey = cacheKey;
+        final available = _availableParameters;
+        if (!available.contains(_parameter)) {
+          _parameter = available.isNotEmpty ? available.first : 'aqi';
+        }
+        _scrollTrigger++;
+        _isLoading = false;
+        _isRefreshing = true;
+        _error = '';
+      });
+    } else {
+      final hasVisibleData = _response != null && _response!.hasAnyData;
+      setState(() {
+        _isLoading = !hasVisibleData;
+        _isRefreshing = hasVisibleData;
+        _error = '';
+      });
+    }
 
     final result = await ApiService()
         .getDailyHistory(widget.roomId, year: targetYear, month: targetMonth);
@@ -130,14 +211,18 @@ class DailyHistoryChartState extends State<DailyHistoryChart> {
     if (!mounted || reqId != _requestSeq) return;
 
     if (result is Map && result['success'] == true) {
-      final parsed = DailyHistoryResponse.fromJson(
-        Map<String, dynamic>.from(result),
-      );
+      final rawMap = Map<String, dynamic>.from(result);
+      final parsed = DailyHistoryResponse.fromJson(rawMap);
       if (isPast) {
         _cache[cacheKey] = parsed;
       }
+      await _saveDiskCache(targetYear, targetMonth, rawMap, parsed.hasAnyData);
+
+      if (!mounted || reqId != _requestSeq) return;
+
       setState(() {
         _response = parsed;
+        _loadedMonthKey = cacheKey;
         final available = _availableParameters;
         if (!available.contains(_parameter)) {
           _parameter = available.isNotEmpty ? available.first : 'aqi';
@@ -145,21 +230,72 @@ class DailyHistoryChartState extends State<DailyHistoryChart> {
         _scrollTrigger++;
         _isLoading = false;
         _isRefreshing = false;
+        _error = '';
       });
     } else {
       final errStr = (result is Map) ? result['error']?.toString() ?? '' : '';
-      setState(() {
-        _isLoading = false;
-        _isRefreshing = false;
-        _error = Helpers.isNetworkError(errStr)
-            ? 'Tidak dapat memuat grafik historis harian karena server tidak dapat dihubungi.'
-            : 'Gagal memuat grafik historis harian.';
-      });
-      if (Helpers.isNetworkError(errStr)) {
-        Helpers.showServerError(context);
+      bool showedCache = false;
+
+      if (exactDiskCache != null && exactDiskCache.hasAnyData) {
+        setState(() {
+          _response = exactDiskCache;
+          _loadedMonthKey = cacheKey;
+          final available = _availableParameters;
+          if (!available.contains(_parameter)) {
+            _parameter = available.isNotEmpty ? available.first : 'aqi';
+          }
+          _scrollTrigger++;
+          _isLoading = false;
+          _isRefreshing = false;
+          _error = '';
+        });
+        showedCache = true;
+      } else if (hadDataForTarget) {
+        setState(() {
+          _isLoading = false;
+          _isRefreshing = false;
+          _error = '';
+        });
+        showedCache = true;
+      } else if (allowLatestFallback) {
+        final latest = _readLatestCache();
+        if (latest != null) {
+          setState(() {
+            _year = latest.year;
+            _month = latest.month;
+            _response = latest.response;
+            _loadedMonthKey = '${latest.year}-${latest.month}';
+            final available = _availableParameters;
+            if (!available.contains(_parameter)) {
+              _parameter = available.isNotEmpty ? available.first : 'aqi';
+            }
+            _scrollTrigger++;
+            _isLoading = false;
+            _isRefreshing = false;
+            _error = '';
+          });
+          showedCache = true;
+        }
+      }
+
+      if (showedCache) {
+        Helpers.showOfflineCacheNotice(context);
       } else {
-        Helpers.showSnackBar(context, 'Gagal memuat grafik historis harian',
-            isError: true);
+        setState(() {
+          _response = null;
+          _loadedMonthKey = null;
+          _isLoading = false;
+          _isRefreshing = false;
+          _error = Helpers.isNetworkError(errStr)
+              ? 'Tidak dapat memuat grafik historis harian karena server tidak dapat dihubungi.'
+              : 'Gagal memuat grafik historis harian.';
+        });
+        if (Helpers.isNetworkError(errStr)) {
+          Helpers.showServerError(context);
+        } else {
+          Helpers.showSnackBar(context, 'Gagal memuat grafik historis harian',
+              isError: true);
+        }
       }
     }
   }
@@ -260,9 +396,17 @@ class DailyHistoryChartState extends State<DailyHistoryChart> {
           _buildParameterChips(),
           const SizedBox(height: 12),
           if (_isLoading)
-            const SizedBox(
-              height: 350,
-              child: Center(child: CircularProgressIndicator()),
+            AnimatedOpacity(
+              opacity: 0.55,
+              duration: const Duration(milliseconds: 150),
+              child: Container(
+                height: 350,
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withOpacity(0.04),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppColors.primary.withOpacity(0.25)),
+                ),
+              ),
             )
           else if (_error.isNotEmpty)
             _buildErrorState()
@@ -343,7 +487,7 @@ class DailyHistoryChartState extends State<DailyHistoryChart> {
         itemBuilder: (context, index) {
           final p = available[index];
           final isSelected = _parameter == p;
-          final color = ParameterColors.of(p);
+          const color = AppColors.primary;
 
           return GestureDetector(
             onTap: () => setState(() => _parameter = p),
@@ -393,12 +537,12 @@ class DailyHistoryChartState extends State<DailyHistoryChart> {
     final resp = _response!;
     final unit = _paramUnits[_parameter] ?? '';
     final label = _paramLabels[_parameter] ?? _parameter;
-    final baseColor = ParameterColors.of(_parameter);
+    const baseColor = AppColors.primary;
 
     return [
       _DailyHistoryBarChart(
         title: 'Tertinggi',
-        subtitle: 'Nilai $label tertinggi per hari dalam bulan ini',
+        subtitle: 'Nilai $label tertinggi yang tercatat pada tiap tanggal',
         days: resp.days,
         parameter: _parameter,
         metric: 'max',
@@ -409,7 +553,7 @@ class DailyHistoryChartState extends State<DailyHistoryChart> {
       const SizedBox(height: 12),
       _DailyHistoryBarChart(
         title: 'Rata-rata',
-        subtitle: 'Rata-rata nilai $label per hari dalam bulan ini',
+        subtitle: 'Rata-rata nilai $label yang tercatat pada tiap tanggal',
         days: resp.days,
         parameter: _parameter,
         metric: 'avg',
@@ -420,7 +564,7 @@ class DailyHistoryChartState extends State<DailyHistoryChart> {
       const SizedBox(height: 12),
       _DailyHistoryBarChart(
         title: 'Terendah',
-        subtitle: 'Nilai $label terendah per hari dalam bulan ini',
+        subtitle: 'Nilai $label terendah yang tercatat pada tiap tanggal',
         days: resp.days,
         parameter: _parameter,
         metric: 'min',
@@ -449,12 +593,7 @@ class DailyHistoryChartState extends State<DailyHistoryChart> {
                 fontFamily: 'Inter',
               ),
             ),
-            const SizedBox(height: 12),
-            ElevatedButton.icon(
-              onPressed: () => _loadData(forceRefresh: true),
-              icon: const Icon(Icons.refresh, size: 16),
-              label: const Text('Coba Lagi'),
-            ),
+
           ],
         ),
       ),
@@ -671,7 +810,8 @@ class _DailyHistoryBarChartState extends State<_DailyHistoryBarChart> {
                                   width: double.infinity,
                                   decoration: BoxDecoration(
                                     color: hasData
-                                        ? widget.color
+                                        ? Helpers.getParameterValueColor(
+                                            widget.parameter, value)
                                         : Colors.grey.withOpacity(0.3),
                                     borderRadius: const BorderRadius.vertical(
                                       top: Radius.circular(4),

@@ -131,14 +131,17 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
         return;
       }
 
-      final rawMsg = e.toString().replaceFirst('Exception: ', '');
-      String message = rawMsg;
-      if (rawMsg.toLowerCase().contains('kode') &&
-          rawMsg.toLowerCase().contains('salah')) {
+      final cleanedMsg = Helpers.extractBackendMessage(
+        e,
+        fallback: 'Gagal mereset password. Silakan coba lagi.',
+      );
+      final lowerMsg = cleanedMsg.toLowerCase();
+      String message = cleanedMsg;
+      if (lowerMsg.contains('kode') && lowerMsg.contains('salah')) {
         message =
             'Kode verifikasi salah. Periksa kembali kode yang Anda masukkan.';
-      } else if (rawMsg.toLowerCase().contains('kedaluwarsa') ||
-          rawMsg.toLowerCase().contains('expired')) {
+      } else if (lowerMsg.contains('kedaluwarsa') ||
+          lowerMsg.contains('expired')) {
         message = 'Kode sudah kedaluwarsa. Silakan kirim ulang kode.';
       }
 
@@ -189,10 +192,13 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
         return;
       }
 
-      final rawMsg = e.toString().replaceFirst('Exception: ', '');
+      final msg = Helpers.extractBackendMessage(
+        e,
+        fallback: 'Gagal mengirim ulang kode. Silakan coba lagi.',
+      );
       Helpers.showSnackBar(
         context,
-        'Gagal mengirim ulang kode: $rawMsg',
+        msg,
         isError: true,
       );
     }
