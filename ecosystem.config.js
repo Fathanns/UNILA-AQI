@@ -7,12 +7,12 @@ const match = envContent.match(/^INGEST_SECRET=(.*)$/m);
 const INGEST_SECRET = match ? match[1].trim().replace(/^["']|["']$/g, '') : '';
 
 const simulators = [
-  { name: 'iot-h18', script: 'iot-simulator-h18.js', port: 3001 },
-  { name: 'iot-h19', script: 'iot-simulator-h19.js', port: 3002 },
-  { name: 'iot-seminarlt1', script: 'iot-simulator-ruangSeminarLantai1.js', port: 3003 },
-  { name: 'iot-labKom', script: 'iot-simulator-labKom.js', port: 3004 },
-  { name: 'iot-labTd', script: 'iot-simulator-labTd.js', port: 3005 },
-  { name: 'iot-labTele', script: 'iot-simulator-labTele.js', port: 3006 },
+  { name: 'iot-h18', script: 'iot-simulator-h18.js', port: 3001, subdomain: 'h18-simulator-server' },
+  { name: 'iot-h19', script: 'iot-simulator-h19.js', port: 3002, subdomain: 'h19-simulator-server' },
+  { name: 'iot-seminarlt1', script: 'iot-simulator-ruangSeminarLantai1.js', port: 3003, subdomain: 'ruangseminarlt1-simulator-server' },
+  { name: 'iot-labKom', script: 'iot-simulator-labKom.js', port: 3004, subdomain: 'labkom-simulator-server' },
+  { name: 'iot-labTd', script: 'iot-simulator-labTd.js', port: 3005, subdomain: 'labtd-simulator-server' },
+  { name: 'iot-labTele', script: 'iot-simulator-labTele.js', port: 3006, subdomain: 'labtele-simulator-server' },
 ];
 
 module.exports = {
@@ -42,7 +42,7 @@ module.exports = {
         PORT: sim.port,
         INGEST_URL: 'http://127.0.0.1:5000/api/ingest/iot',
         INGEST_SECRET,
-        PUBLIC_BASE_URL: `http://127.0.0.1:${sim.port}`,
+        PUBLIC_BASE_URL: `https://${sim.subdomain}.vynsx.my.id`,
       },
     })),
   ],
