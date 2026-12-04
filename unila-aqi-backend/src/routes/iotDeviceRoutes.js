@@ -1,7 +1,82 @@
 const express = require('express');
+const net = require('net');
 const router = express.Router();
 const IoTDevice = require('../models/IoTDevice');
 const { authMiddleware, adminMiddleware } = require('../middleware/authMiddleware');
+
+function isPrivateHost(hostname) {
+  const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+
+  if (
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host === '::1' ||
+    host === '::'
+  ) {
+    return true;
+  }
+
+  // IPv4-mapped IPv6 (e.g. ::ffff:127.0.0.1)
+  if (host.startsWith('::ffff:')) {
+    return isPrivateHost(host.slice(7));
+  }
+
+  // IPv6 unique local (fc00::/7) & link-local (fe80::/10)
+  if (host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80:')) {
+    return true;
+  }
+
+  if (net.isIPv4(host)) {
+    const [a, b] = host.split('.').map(Number);
+    if (
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      (a === 100 && b >= 64 && b <= 127)
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function validateIoTEndpoint(rawUrl) {
+  const trimmed = String(rawUrl || '').trim();
+  let parsed;
+
+  try {
+    parsed = new URL(trimmed);
+  } catch (_) {
+    return {
+      valid: false,
+      message: 'Format URL API endpoint tidak valid'
+    };
+  }
+
+  if (!['http:', 'https:'].includes(parsed.protocol)) {
+    return {
+      valid: false,
+      message: 'URL API endpoint harus menggunakan protokol http:// atau https://'
+    };
+  }
+
+  const allowPrivate =
+    String(process.env.ALLOW_PRIVATE_IOT_ENDPOINTS || 'false').toLowerCase() === 'true';
+
+  if (!allowPrivate && isPrivateHost(parsed.hostname)) {
+    return {
+      valid: false,
+      message: 'Endpoint localhost atau alamat IP privat tidak diizinkan'
+    };
+  }
+
+  return { valid: true, url: trimmed };
+}
 
 // GET all IoT devices
 router.get('/', authMiddleware, async (req, res) => {
@@ -83,12 +158,11 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
       });
     }
 
-    try {
-      new URL(apiEndpoint);
-    } catch (error) {
+    const endpointCheck = validateIoTEndpoint(apiEndpoint);
+    if (!endpointCheck.valid) {
       return res.status(400).json({
         success: false,
-        message: 'Format URL API endpoint tidak valid'
+        message: endpointCheck.message
       });
     }
 
@@ -103,7 +177,7 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
     const device = new IoTDevice({
       name: name.trim(),
       description: description?.trim(),
-      apiEndpoint: apiEndpoint.trim(),
+      apiEndpoint: endpointCheck.url,
       status: 'offline',
       createdAt: new Date(),
       updatedAt: new Date()
@@ -148,15 +222,23 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       });
     }
 
-    if (apiEndpoint) {
-      try {
-        new URL(apiEndpoint);
-      } catch (error) {
+    let validatedEndpoint;
+    if (apiEndpoint !== undefined) {
+      if (!String(apiEndpoint).trim()) {
         return res.status(400).json({
           success: false,
-          message: 'Format URL API endpoint tidak valid'
+          message: 'API endpoint dibutuhkan untuk device IoT'
         });
       }
+
+      const endpointCheck = validateIoTEndpoint(apiEndpoint);
+      if (!endpointCheck.valid) {
+        return res.status(400).json({
+          success: false,
+          message: endpointCheck.message
+        });
+      }
+      validatedEndpoint = endpointCheck.url;
     }
 
     if (name && name !== device.name) {
@@ -174,12 +256,12 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
     }
 
     const endpointChanged = Boolean(
-      apiEndpoint && apiEndpoint.trim() !== device.apiEndpoint
+      validatedEndpoint && validatedEndpoint !== device.apiEndpoint
     );
 
     if (name) device.name = name.trim();
     if (description !== undefined) device.description = description?.trim();
-    if (apiEndpoint) device.apiEndpoint = apiEndpoint.trim();
+    if (validatedEndpoint) device.apiEndpoint = validatedEndpoint;
     device.updatedAt = new Date();
 
     await device.save();

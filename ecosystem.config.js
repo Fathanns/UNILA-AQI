@@ -40,7 +40,7 @@ module.exports = {
       max_memory_restart: '150M',
       env: {
         PORT: sim.port,
-        INGEST_URL: 'http://127.0.0.1:5000/api/ingest/iot',
+        INGEST_URL: 'https://api.vynsx.my.id/api/ingest/iot',
         INGEST_SECRET,
         PUBLIC_BASE_URL: `https://${sim.subdomain}.vynsx.my.id`,
       },
