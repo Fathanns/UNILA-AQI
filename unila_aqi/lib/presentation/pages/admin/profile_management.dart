@@ -285,12 +285,6 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
                 height: 1.5,
               ),
             ),
-            const SizedBox(height: 24),
-            ElevatedButton.icon(
-              onPressed: _loadData,
-              icon: const Icon(Icons.refresh, size: 18),
-              label: const Text('Coba Lagi'),
-            ),
           ],
         ),
       ),

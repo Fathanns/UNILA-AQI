@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../core/services/server_status_service.dart';
 
@@ -8,11 +7,12 @@ class ServerStatusIndicator extends StatefulWidget {
 
   const ServerStatusIndicator({
     super.key,
-    this.pollInterval = const Duration(seconds: 10),
+    this.pollInterval = const Duration(seconds: 5),
     this.size = 10,
   });
 
-  static Future<bool> checkNow() => ServerStatusService().checkNow();
+  static Future<bool> checkNow() =>
+      ServerStatusService().checkNow(ignoreThrottle: true);
 
   @override
   State<ServerStatusIndicator> createState() => _ServerStatusIndicatorState();
@@ -20,21 +20,16 @@ class ServerStatusIndicator extends StatefulWidget {
 
 class _ServerStatusIndicatorState extends State<ServerStatusIndicator> {
   final ServerStatusService _service = ServerStatusService();
-  Timer? _timer;
 
   @override
   void initState() {
     super.initState();
-    // Check pertama kali instan
-    _service.checkNow();
-    // Polling berkala sebagai fallback (refresh button tetap jalan
-    // lewat static helper).
-    _timer = Timer.periodic(widget.pollInterval, (_) => _service.checkNow());
+    _service.attach(pollInterval: widget.pollInterval);
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
+    _service.detach();
     super.dispose();
   }
 
@@ -56,7 +51,7 @@ class _ServerStatusIndicatorState extends State<ServerStatusIndicator> {
           padding: const EdgeInsets.symmetric(horizontal: 6),
           child: Center(
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 300),
+              duration: const Duration(milliseconds: 200),
               width: widget.size,
               height: widget.size,
               decoration: BoxDecoration(

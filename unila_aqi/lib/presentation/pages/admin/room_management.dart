@@ -815,9 +815,7 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
   }
 
   Widget _buildErrorState() {
-    final displayMessage = _errorMessage.isNotEmpty
-        ? _errorMessage
-        : 'Terjadi kesalahan saat memuat data.\nSilakan coba lagi.';
+    final isNetwork = Helpers.isNetworkError(_errorMessage);
 
     return Center(
       child: Padding(
@@ -838,19 +836,15 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              displayMessage,
+              isNetwork
+                  ? 'Tidak dapat terhubung ke server.\nPeriksa koneksi internet Anda atau coba beberapa saat lagi.'
+                  : 'Terjadi kesalahan saat memuat data.\nSilakan coba lagi.',
               textAlign: TextAlign.center,
               style: const TextStyle(
                 fontSize: 14,
                 color: AppColors.textSecondary,
                 height: 1.5,
               ),
-            ),
-            const SizedBox(height: 24),
-            ElevatedButton.icon(
-              onPressed: _loadData,
-              icon: const Icon(Icons.refresh, size: 18),
-              label: const Text('Coba Lagi'),
             ),
           ],
         ),
@@ -1010,6 +1004,7 @@ class _AddEditRoomScreenState extends State<AddEditRoomScreen> {
   String? _selectedBuildingId;
   String? _selectedIotDeviceId;
   bool _isLoading = false;
+  bool _isLoadingDevices = true;
   List<IoTDevice> _iotDevices = [];
 
   @override
@@ -1055,9 +1050,15 @@ class _AddEditRoomScreenState extends State<AddEditRoomScreen> {
         return a.id.compareTo(b.id);
       });
       if (!mounted) return;
-      setState(() => _iotDevices = devices);
+      setState(() {
+        _iotDevices = devices;
+        _isLoadingDevices = false;
+      });
     } catch (e) {
       debugPrint('Error loading IoT devices: $e');
+      if (mounted) {
+        setState(() => _isLoadingDevices = false);
+      }
     }
   }
 
@@ -1242,10 +1243,16 @@ class _AddEditRoomScreenState extends State<AddEditRoomScreen> {
                     value: _safeSelectedIotDeviceId,
                     isExpanded: true,
                     icon: const Icon(Icons.arrow_drop_down),
-                    hint: const Text('Pilih Device IoT'),
-                    onChanged: (value) {
-                      setState(() => _selectedIotDeviceId = value);
-                    },
+                    hint: Text(
+                      _isLoadingDevices
+                          ? 'Memuat daftar device...'
+                          : 'Pilih Device IoT',
+                    ),
+                    onChanged: _isLoadingDevices
+                        ? null
+                        : (value) {
+                            setState(() => _selectedIotDeviceId = value);
+                          },
                     items: _iotDevices.map((device) {
                       return DropdownMenuItem(
                         value: device.id,
@@ -1255,7 +1262,7 @@ class _AddEditRoomScreenState extends State<AddEditRoomScreen> {
                   ),
                 ),
               ),
-              if (_iotDevices.isEmpty)
+              if (!_isLoadingDevices && _iotDevices.isEmpty)
                 const Padding(
                   padding: EdgeInsets.only(top: 6),
                   child: Text(
@@ -1263,7 +1270,7 @@ class _AddEditRoomScreenState extends State<AddEditRoomScreen> {
                     style: TextStyle(fontSize: 12, color: Colors.red),
                   ),
                 )
-              else if (_safeSelectedIotDeviceId == null)
+              else if (!_isLoadingDevices && _safeSelectedIotDeviceId == null)
                 const Padding(
                   padding: EdgeInsets.only(top: 6),
                   child: Text(

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:unila_aqi/core/constants/colors.dart';
 import 'package:unila_aqi/core/services/api_service.dart';
 import 'package:unila_aqi/core/services/socket_service.dart';
+import 'package:unila_aqi/core/services/server_status_service.dart';
 import 'package:unila_aqi/core/utils/helpers.dart';
 import 'package:unila_aqi/data/models/room.dart';
 import 'package:unila_aqi/data/models/room_realtime.dart';
@@ -29,6 +30,7 @@ class RoomDetailScreen extends StatefulWidget {
 class _RoomDetailScreenState extends State<RoomDetailScreen> {
   final ApiService _apiService = ApiService();
   final SocketService _socketService = SocketService();
+  final ServerStatusService _serverStatusService = ServerStatusService();
   final RoomRepository _roomRepository = RoomRepository();
 
   final GlobalKey<HistoryChartState> _historyKey =
@@ -62,6 +64,11 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
   // REALTIME — tanpa timer, update datang dari socket
   // ============================================================
   void _subscribeRealtime() {
+    // Jika masuk halaman dalam kondisi sudah offline, tandai agar begitu
+    // internet/server menyala langsung auto-refresh ISPU, partikel, & 3 chart.
+    _wasDisconnected =
+        !(_serverStatusService.status.value ?? _socketService.isConnected);
+
     if (!_socketService.isConnected && !_socketService.isConnecting) {
       _socketService.connect();
     }
@@ -69,18 +76,28 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     _dataSubscription = _socketService.dataStream.listen(_onRealtimeEvent);
 
     _connectionSubscription =
-        _socketService.connectionStream.listen((connected) {
-      if (!_isMounted) return;
-      if (!connected) {
-        _wasDisconnected = true;
-        return;
-      }
-      if (_wasDisconnected) {
-        // Koneksi pulih: sinkronkan sekali untuk event yang terlewat.
-        _wasDisconnected = false;
-        _refreshData();
-      }
-    });
+        _socketService.connectionStream.listen(_handleConnectivityRecovered);
+
+    _serverStatusService.status.addListener(_onServerStatusChanged);
+  }
+
+  void _onServerStatusChanged() {
+    final online = _serverStatusService.status.value;
+    if (online == null) return;
+    _handleConnectivityRecovered(online);
+  }
+
+  void _handleConnectivityRecovered(bool online) {
+    if (!_isMounted) return;
+    if (!online) {
+      _wasDisconnected = true;
+      return;
+    }
+    if (_wasDisconnected) {
+      // Koneksi / server pulih: sinkronkan ISPU, partikel, sekaligus ketiga chart.
+      _wasDisconnected = false;
+      _refreshData(refreshCharts: true);
+    }
   }
 
   void _onRealtimeEvent(Map<String, dynamic> event) {
@@ -139,6 +156,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     _isMounted = false;
     _dataSubscription?.cancel();
     _connectionSubscription?.cancel();
+    _serverStatusService.status.removeListener(_onServerStatusChanged);
     super.dispose();
   }
 
@@ -218,15 +236,19 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
 
     try {
       final roomFuture = () async {
+        Room? freshRoom;
         if (forceUpdate) {
           try {
-            await _apiService.forceRefreshRoom(widget.room.id);
+            final res = await _apiService.forceRefreshRoom(widget.room.id);
+            if (res is Map && res['success'] == true && res['data'] is Map) {
+              freshRoom = Room.fromJson(Map<String, dynamic>.from(res['data']));
+            }
           } catch (_) {}
         }
-        final freshRoom = await _roomRepository.getRoomById(widget.room.id);
+        freshRoom ??= await _roomRepository.getRoomById(widget.room.id);
         if (_isMounted) {
           setState(() {
-            _currentRoomData = freshRoom;
+            _currentRoomData = freshRoom!;
           });
         }
       }();
@@ -305,7 +327,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'ISPU',
+                    'AQI',
                     style: TextStyle(
                       fontSize: 10,
                       color: Colors.white.withOpacity(0.8),

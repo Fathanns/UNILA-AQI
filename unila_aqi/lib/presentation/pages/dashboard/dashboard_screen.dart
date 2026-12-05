@@ -150,18 +150,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
         if (Helpers.isNetworkError(e)) {
           Helpers.showServerError(context);
         } else {
-          final msg = Helpers.extractBackendMessage(
-            e,
-            fallback: 'Gagal memperbarui data ruangan. Silakan coba lagi.',
-          );
-          Helpers.showSnackBar(context, msg, isError: true);
+          Helpers.showSnackBar(context, 'Gagal refresh: $e', isError: true);
         }
       }
     }
 
     // Cek provider error juga (refresh menangkap internal)
     if (_isMounted && roomProvider.hasError) {
-      if (Helpers.isNetworkError(roomProvider.errorMessage)) {
+      final msg = roomProvider.errorMessage.toLowerCase();
+      final isNet = msg.contains('socketexception') ||
+          msg.contains('network') ||
+          msg.contains('connection') ||
+          msg.contains('timeout') ||
+          msg.contains('failed host');
+      if (isNet) {
         Helpers.showServerError(context);
       }
     }
@@ -337,9 +339,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
           // Error State — hanya jika TIDAK ada data sama sekali
           else if (roomProvider.hasError && roomProvider.rooms.isEmpty)
             SliverFillRemaining(
+              hasScrollBody: false,
               child: Center(
                 child: Padding(
-                  padding: const EdgeInsets.all(24),
+                  // Kompensasi tinggi search + filter di atas agar posisi visual
+                  // lebih tepat berada di tengah layar smartphone.
+                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 96),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -363,12 +368,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           color: AppColors.textSecondary,
                           height: 1.5,
                         ),
-                      ),
-                      const SizedBox(height: 24),
-                      ElevatedButton.icon(
-                        onPressed: _refreshData,
-                        icon: const Icon(Icons.refresh, size: 18),
-                        label: const Text('Coba Lagi'),
                       ),
                     ],
                   ),
@@ -526,19 +525,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
         items: const [
           DropdownMenuItem(
             value: 'A-Z',
-            child: Text('A - Z'),
+            child: Text('A-Z'),
           ),
           DropdownMenuItem(
             value: 'Z-A',
-            child: Text('Z - A'),
+            child: Text('Z-A'),
           ),
           DropdownMenuItem(
             value: 'AQI Terbaik',
-            child: Text('ISPU Terbaik'),
+            child: Text('AQI Terbaik'),
           ),
           DropdownMenuItem(
             value: 'AQI Terburuk',
-            child: Text('ISPU Terburuk'),
+            child: Text('AQI Terburuk'),
           ),
         ],
       ),

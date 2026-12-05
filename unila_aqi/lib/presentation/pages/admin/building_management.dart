@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../../../data/repositories/building_repository.dart';
 import '../../../data/models/building.dart';
 import '../../../core/utils/helpers.dart';
@@ -526,9 +525,7 @@ class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
   }
 
   Widget _buildErrorState() {
-    final displayMessage = _errorMessage.isNotEmpty
-        ? _errorMessage
-        : 'Terjadi kesalahan saat memuat data.\nSilakan coba lagi.';
+    final isNetwork = Helpers.isNetworkError(_errorMessage);
 
     return Center(
       child: Padding(
@@ -549,19 +546,15 @@ class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              displayMessage,
+              isNetwork
+                  ? 'Tidak dapat terhubung ke server.\nPeriksa koneksi internet Anda atau coba beberapa saat lagi.'
+                  : 'Terjadi kesalahan saat memuat data.\nSilakan coba lagi.',
               textAlign: TextAlign.center,
               style: const TextStyle(
                 fontSize: 14,
                 color: AppColors.textSecondary,
                 height: 1.5,
               ),
-            ),
-            const SizedBox(height: 24),
-            ElevatedButton.icon(
-              onPressed: _loadBuildings,
-              icon: const Icon(Icons.refresh, size: 18),
-              label: const Text('Coba Lagi'),
             ),
           ],
         ),
@@ -714,7 +707,7 @@ class _AddEditBuildingScreenState extends State<AddEditBuildingScreen> {
     if (widget.isEditing) {
       final building = widget.building!;
       _nameController.text = building.name;
-      _codeController.text = (building.code ?? '').toUpperCase();
+      _codeController.text = building.code ?? '';
       _descriptionController.text = building.description ?? '';
     }
   }
@@ -739,7 +732,7 @@ class _AddEditBuildingScreenState extends State<AddEditBuildingScreen> {
           name: _nameController.text.trim(),
           code: _codeController.text.trim().isEmpty
               ? null
-              : _codeController.text.trim().toUpperCase(),
+              : _codeController.text.trim(),
           description: _descriptionController.text.trim().isEmpty
               ? null
               : _descriptionController.text.trim(),
@@ -752,7 +745,7 @@ class _AddEditBuildingScreenState extends State<AddEditBuildingScreen> {
           name: _nameController.text.trim(),
           code: _codeController.text.trim().isEmpty
               ? null
-              : _codeController.text.trim().toUpperCase(),
+              : _codeController.text.trim(),
           description: _descriptionController.text.trim().isEmpty
               ? null
               : _descriptionController.text.trim(),
@@ -830,8 +823,6 @@ class _AddEditBuildingScreenState extends State<AddEditBuildingScreen> {
               const SizedBox(height: 8),
               TextFormField(
                 controller: _codeController,
-                textCapitalization: TextCapitalization.characters,
-                inputFormatters: [_UpperCaseTextFormatter()],
                 decoration: const InputDecoration(
                   hintText: 'Contoh: H, M, A (opsional)',
                   border: OutlineInputBorder(),
@@ -869,19 +860,6 @@ class _AddEditBuildingScreenState extends State<AddEditBuildingScreen> {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _UpperCaseTextFormatter extends TextInputFormatter {
-  @override
-  TextEditingValue formatEditUpdate(
-    TextEditingValue oldValue,
-    TextEditingValue newValue,
-  ) {
-    return newValue.copyWith(
-      text: newValue.text.toUpperCase(),
-      selection: newValue.selection,
     );
   }
 }

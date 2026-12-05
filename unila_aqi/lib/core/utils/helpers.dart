@@ -54,6 +54,16 @@ class Helpers {
         s.contains('status 522') ||
         s.contains('status 523') ||
         s.contains('status 524') ||
+        s.contains(': 502') ||
+        s.contains(': 503') ||
+        s.contains(': 504') ||
+        s.contains(': 520') ||
+        s.contains(': 521') ||
+        s.contains(': 522') ||
+        s.contains(': 523') ||
+        s.contains(': 524') ||
+        s.contains('formatexception') ||
+        s.contains('failed to parse response') ||
         s.contains('tidak dapat terhubung ke server');
   }
 

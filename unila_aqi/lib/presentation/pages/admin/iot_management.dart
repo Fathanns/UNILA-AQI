@@ -739,9 +739,7 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
   }
 
   Widget _buildErrorState() {
-    final displayMessage = _errorMessage.isNotEmpty
-        ? _errorMessage
-        : 'Terjadi kesalahan saat memuat data.\nSilakan coba lagi.';
+    final isNetwork = Helpers.isNetworkError(_errorMessage);
 
     return Center(
       child: Padding(
@@ -762,19 +760,15 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              displayMessage,
+              isNetwork
+                  ? 'Tidak dapat terhubung ke server.\nPeriksa koneksi internet Anda atau coba beberapa saat lagi.'
+                  : 'Terjadi kesalahan saat memuat data.\nSilakan coba lagi.',
               textAlign: TextAlign.center,
               style: const TextStyle(
                 fontSize: 14,
                 color: AppColors.textSecondary,
                 height: 1.5,
               ),
-            ),
-            const SizedBox(height: 24),
-            ElevatedButton.icon(
-              onPressed: _loadData,
-              icon: const Icon(Icons.refresh, size: 18),
-              label: const Text('Coba Lagi'),
             ),
           ],
         ),

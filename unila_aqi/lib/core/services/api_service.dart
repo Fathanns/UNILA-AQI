@@ -10,6 +10,18 @@ class ApiService {
 
   static const String baseUrl = AppConstants.apiBaseUrl;
   static const Duration timeout = Duration(seconds: 30);
+  static const Duration _offlineFastTimeout = Duration(seconds: 2);
+
+  /// Callback opsional agar ServerStatusService langsung tersinkron
+  /// setiap kali request API berhasil (2xx) atau gagal jaringan / 5xx.
+  static void Function(bool online)? onServerStatusHint;
+
+  /// Hint dari ServerStatusService apakah server saat ini sedang diketahui offline.
+  /// Jika true, request memakai timeout cepat agar UI tidak menggantung lama.
+  static bool Function()? isServerOfflineHint;
+
+  Duration get _effectiveTimeout =>
+      (isServerOfflineHint?.call() ?? false) ? _offlineFastTimeout : timeout;
 
   final http.Client _client = http.Client();
 
@@ -42,7 +54,7 @@ class ApiService {
     try {
       switch (method) {
         case 'GET':
-          return await _client.get(uri, headers: headers).timeout(timeout);
+          return await _client.get(uri, headers: headers).timeout(_effectiveTimeout);
         case 'POST':
           return await _client
               .post(
@@ -50,7 +62,7 @@ class ApiService {
                 headers: headers,
                 body: body != null ? jsonEncode(body) : null,
               )
-              .timeout(timeout);
+              .timeout(_effectiveTimeout);
         case 'PUT':
           return await _client
               .put(
@@ -58,13 +70,14 @@ class ApiService {
                 headers: headers,
                 body: body != null ? jsonEncode(body) : null,
               )
-              .timeout(timeout);
+              .timeout(_effectiveTimeout);
         case 'DELETE':
-          return await _client.delete(uri, headers: headers).timeout(timeout);
+          return await _client.delete(uri, headers: headers).timeout(_effectiveTimeout);
         default:
           throw Exception('Unsupported HTTP method: $method');
       }
     } catch (e) {
+      onServerStatusHint?.call(false);
       throw Exception('Network error: $e');
     }
   }
@@ -73,7 +86,7 @@ class ApiService {
     try {
       final response = await _client
           .get(Uri.parse('$baseUrl/simple-test'))
-          .timeout(const Duration(seconds: 3));
+          .timeout(const Duration(seconds: 2));
       return response.statusCode == 200;
     } catch (_) {
       return false;
@@ -100,40 +113,42 @@ class ApiService {
     return _handleResponse(response);
   }
 
-  dynamic _tryDecodeJson(String body) {
-    if (body.trim().isEmpty) return null;
-    try {
-      return jsonDecode(body);
-    } catch (_) {
-      return null;
-    }
-  }
-
   dynamic _handleResponse(http.Response response) {
     final statusCode = response.statusCode;
     final responseBody = response.body;
-    final parsed = _tryDecodeJson(responseBody);
+
+    // Tangani 5xx (502/503/504/52x dari Nginx/Cloudflare saat server mati)
+    // sebelum jsonDecode agar tidak melempar FormatException HTML.
+    if (statusCode >= 500) {
+      onServerStatusHint?.call(false);
+      throw Exception('Server unavailable ($statusCode)');
+    }
 
     if (statusCode >= 200 && statusCode < 300) {
-      return parsed ?? responseBody;
+      onServerStatusHint?.call(true);
     }
 
-    if (statusCode >= 500) {
-      throw Exception('Server unavailable ($statusCode)');
-    }
+    try {
+      final jsonResponse = jsonDecode(responseBody);
 
-    if (parsed is Map && parsed['message'] != null) {
-      final msg = parsed['message'].toString().trim();
-      if (msg.isNotEmpty) {
-        throw Exception(msg);
+      if (statusCode >= 200 && statusCode < 300) {
+        return jsonResponse;
+      } else {
+        final errorMessage = (jsonResponse is Map && jsonResponse['message'] != null)
+            ? jsonResponse['message'].toString()
+            : 'Request failed with status $statusCode';
+        throw Exception(errorMessage);
       }
+    } catch (e) {
+      if (statusCode >= 200 && statusCode < 300) {
+        return responseBody;
+      }
+      if (e is FormatException) {
+        onServerStatusHint?.call(false);
+        throw Exception('Server unavailable ($statusCode)');
+      }
+      rethrow;
     }
-
-    if (parsed == null) {
-      throw Exception('Server unavailable ($statusCode)');
-    }
-
-    throw Exception('Request failed with status $statusCode');
   }
 
   // ==================== AUTH ENDPOINTS ====================
@@ -224,7 +239,7 @@ class ApiService {
       final response = await _client.get(
         Uri.parse('$baseUrl/sensor-data/$roomId'),
         headers: headers,
-      ).timeout(timeout);
+      ).timeout(_effectiveTimeout);
 
       if (response.statusCode == 200) {
         return jsonDecode(response.body);
@@ -274,13 +289,7 @@ class ApiService {
   Future<dynamic> forceRefresh() async {
     try {
       final response = await _request('POST', 'force-refresh', body: {});
-      if (response.statusCode >= 500) {
-        return {
-          'success': false,
-          'message': 'Tidak dapat terhubung ke server. Coba beberapa saat lagi.',
-        };
-      }
-      final body = _tryDecodeJson(response.body);
+      final body = jsonDecode(response.body);
 
       if (response.statusCode >= 200 &&
           response.statusCode < 300 &&
@@ -292,12 +301,12 @@ class ApiService {
       return {
         'success': false,
         'message': (body is Map ? body['message']?.toString() : null) ??
-            'Gagal memperbarui data dari server.',
+            'Force refresh failed (${response.statusCode})',
       };
-    } catch (_) {
+    } catch (e) {
       return {
         'success': false,
-        'message': 'Tidak dapat terhubung ke server. Coba beberapa saat lagi.',
+        'message': 'Gagal force refresh: $e',
       };
     }
   }
@@ -306,13 +315,7 @@ class ApiService {
     try {
       final response =
           await _request('POST', 'rooms/$roomId/force-refresh', body: {});
-      if (response.statusCode >= 500) {
-        return {
-          'success': false,
-          'message': 'Tidak dapat terhubung ke server. Coba beberapa saat lagi.',
-        };
-      }
-      final body = _tryDecodeJson(response.body);
+      final body = jsonDecode(response.body);
 
       if (response.statusCode >= 200 &&
           response.statusCode < 300 &&
@@ -324,12 +327,12 @@ class ApiService {
       return {
         'success': false,
         'message': (body is Map ? body['message']?.toString() : null) ??
-            'Gagal memperbarui data ruangan dari server.',
+            'Force refresh room failed (${response.statusCode})',
       };
-    } catch (_) {
+    } catch (e) {
       return {
         'success': false,
-        'message': 'Tidak dapat terhubung ke server. Coba beberapa saat lagi.',
+        'message': 'Gagal force refresh ruangan: $e',
       };
     }
   }
@@ -347,11 +350,20 @@ class ApiService {
         Uri.parse(
             '$baseUrl/sensor-data/$roomId/history?date=$date&interval=$interval'),
         headers: headers,
-      ).timeout(timeout);
+      ).timeout(_effectiveTimeout);
 
       if (response.statusCode == 200) {
+        onServerStatusHint?.call(true);
         final jsonResponse = jsonDecode(response.body);
         return jsonResponse;
+      } else if (response.statusCode >= 500) {
+        onServerStatusHint?.call(false);
+        return {
+          'success': false,
+          'data': [],
+          'error': 'Server unavailable (${response.statusCode})',
+          'statusCode': response.statusCode,
+        };
       } else {
         return {
           'success': false,
@@ -361,6 +373,7 @@ class ApiService {
         };
       }
     } catch (e) {
+      onServerStatusHint?.call(false);
       return {
         'success': false,
         'data': [],
@@ -377,10 +390,19 @@ class ApiService {
       final response = await _client.get(
         Uri.parse('$baseUrl/sensor-data/$roomId'),
         headers: headers,
-      ).timeout(timeout);
+      ).timeout(_effectiveTimeout);
 
       if (response.statusCode == 200) {
+        onServerStatusHint?.call(true);
         return jsonDecode(response.body);
+      } else if (response.statusCode >= 500) {
+        onServerStatusHint?.call(false);
+        return {
+          'success': false,
+          'data': [],
+          'error': 'Server unavailable (${response.statusCode})',
+          'statusCode': response.statusCode,
+        };
       } else {
         return {
           'success': false,
@@ -390,6 +412,7 @@ class ApiService {
         };
       }
     } catch (e) {
+      onServerStatusHint?.call(false);
       return {
         'success': false,
         'data': [],
@@ -433,10 +456,18 @@ class ApiService {
       final response = await _client.get(
         Uri.parse('$baseUrl/sensor-data/$roomId/monthly?year=$year&month=$month'),
         headers: headers,
-      ).timeout(timeout);
+      ).timeout(_effectiveTimeout);
 
       if (response.statusCode == 200) {
+        onServerStatusHint?.call(true);
         return jsonDecode(response.body);
+      } else if (response.statusCode >= 500) {
+        onServerStatusHint?.call(false);
+        return {
+          'success': false,
+          'error': 'Server unavailable (${response.statusCode})',
+          'statusCode': response.statusCode,
+        };
       } else {
         return {
           'success': false,
@@ -445,6 +476,7 @@ class ApiService {
         };
       }
     } catch (e) {
+      onServerStatusHint?.call(false);
       return {
         'success': false,
         'error': e.toString(),
@@ -463,10 +495,18 @@ class ApiService {
       final response = await _client.get(
         Uri.parse('$baseUrl/sensor-data/$roomId/daily?year=$year&month=$month'),
         headers: headers,
-      ).timeout(timeout);
+      ).timeout(_effectiveTimeout);
 
       if (response.statusCode == 200) {
+        onServerStatusHint?.call(true);
         return jsonDecode(response.body);
+      } else if (response.statusCode >= 500) {
+        onServerStatusHint?.call(false);
+        return {
+          'success': false,
+          'error': 'Server unavailable (${response.statusCode})',
+          'statusCode': response.statusCode,
+        };
       } else {
         return {
           'success': false,
@@ -475,6 +515,7 @@ class ApiService {
         };
       }
     } catch (e) {
+      onServerStatusHint?.call(false);
       return {
         'success': false,
         'error': e.toString(),

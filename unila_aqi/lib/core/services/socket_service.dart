@@ -69,11 +69,9 @@ class SocketService {
         'https://api.vynsx.my.id', // Use localhost for emulator
         IO.OptionBuilder()
           .setTransports(['websocket', 'polling']) // Prefer WebSocket
-          .enableAutoConnect()
-          .setReconnectionDelay(1000)
-          .setReconnectionDelayMax(5000)
-          .setReconnectionAttempts(_maxReconnectAttempts)
-          .setTimeout(30000)
+          .disableAutoConnect()
+          .disableReconnection()
+          .setTimeout(10000)
           .setExtraHeaders({
             if (token != null) 'Authorization': 'Bearer $token',
             'Cache-Control': 'no-cache'
@@ -442,9 +440,12 @@ class SocketService {
 
   // Handle connection error
   void _handleConnectionError(String error) {
+    final wasConnected = _isConnected;
     _isConnecting = false;
     _isConnected = false;
-    _connectionController.add(false);
+    if (wasConnected) {
+      _connectionController.add(false);
+    }
     
     if (kDebugMode) {
       print('⚠️ Connection error: $error');
@@ -563,9 +564,26 @@ class SocketService {
     }
   }
 
+  /// Paksa reconnect segera saat jaringan / server pulih.
+  Future<void> ensureConnected() async {
+    if (_isConnected || _isConnecting) return;
+
+    _reconnectAttempts = 0;
+    if (_reconnectTimer != null) {
+      _reconnectTimer!.cancel();
+      _reconnectTimer = null;
+    }
+
+    final storageService = StorageService();
+    final token = await storageService.getString('auth_token');
+    await connect(token: token);
+  }
+
   // Disconnect from server
   void disconnect() {
     if (_socket != null) {
+      final wasConnected = _isConnected;
+
       // Leave current room
       if (_currentRoomId != null) {
         leaveRoom(_currentRoomId!);
@@ -588,7 +606,9 @@ class SocketService {
       _eventHandlers.clear();
       _reconnectAttempts = 0;
       
-      _connectionController.add(false);
+      if (wasConnected) {
+        _connectionController.add(false);
+      }
       
       if (kDebugMode) {
         print('🔌 WebSocket disconnected');

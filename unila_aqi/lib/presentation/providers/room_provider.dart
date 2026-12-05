@@ -265,12 +265,18 @@ class RoomProvider with ChangeNotifier {
     notifyListeners();
 
     try {
+      List<Room>? freshRooms;
       if (forcePoll) {
         try {
-          await _apiService.forceRefresh();
+          final res = await _apiService.forceRefresh();
+          if (res is Map && res['success'] == true && res['rooms'] is List) {
+            freshRooms = (res['rooms'] as List)
+                .map((json) => Room.fromJson(Map<String, dynamic>.from(json)))
+                .toList();
+          }
         } catch (_) {}
       }
-      _rooms = await _roomRepository.getRooms();
+      _rooms = freshRooms ?? await _roomRepository.getRooms();
       _applyFilters();
       _lastUpdate = DateTime.now();
 
