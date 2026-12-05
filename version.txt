@@ -2847,12 +2847,41 @@ class Helpers {
   // ============================================================
   // UI HELPERS
   // ============================================================
+  static String? _lastSnackMessage;
+  static bool? _lastSnackIsError;
+  static DateTime? _lastSnackTime;
+  static const Duration _snackDuration = Duration(milliseconds: 2500);
+
+  /// Menampilkan SnackBar tanpa menumpuk antrean (anti-spam):
+  /// - Jika pesan identik baru saja tampil (< 2.5 detik, mis. hapus banyak item cepat),
+  ///   abaikan duplikatnya agar tidak spam atau berkedip berulang.
+  /// - Jika pesan berbeda (mis. habis hapus cepat lalu langsung edit), langsung
+  ///   bersihkan SnackBar lama dan tampilkan pesan baru seketika.
   static void showSnackBar(BuildContext context, String message, {bool isError = false}) {
-    ScaffoldMessenger.of(context).showSnackBar(
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+
+    final now = DateTime.now();
+    final isSameRecentMessage = _lastSnackMessage == message &&
+        _lastSnackIsError == isError &&
+        _lastSnackTime != null &&
+        now.difference(_lastSnackTime!) < _snackDuration;
+
+    if (isSameRecentMessage) {
+      return;
+    }
+
+    _lastSnackMessage = message;
+    _lastSnackIsError = isError;
+    _lastSnackTime = now;
+
+    messenger.clearSnackBars();
+    messenger.showSnackBar(
       SnackBar(
         content: Text(message),
         backgroundColor: isError ? AppColors.error : AppColors.success,
         behavior: SnackBarBehavior.floating,
+        duration: _snackDuration,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       ),
     );
@@ -5289,6 +5318,7 @@ import '../../../data/models/building.dart';
 import '../../../core/utils/helpers.dart';
 import '../../../core/constants/colors.dart';
 import '../../../core/services/storage_service.dart';
+import '../../../core/services/server_status_service.dart';
 import '../../widgets/common/server_status_indicator.dart';
 
 class BuildingManagementScreen extends StatefulWidget {
@@ -5303,6 +5333,8 @@ class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
   final BuildingRepository _buildingRepository = BuildingRepository();
   final StorageService _storage = StorageService();
   final TextEditingController _searchController = TextEditingController();
+  final ServerStatusService _serverStatusService = ServerStatusService();
+  bool _wasOffline = false;
 
   static const String _cacheKey = 'cache_buildings';
 
@@ -5316,13 +5348,32 @@ class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
   @override
   void initState() {
     super.initState();
+    _wasOffline = _serverStatusService.status.value == false;
+    _serverStatusService.status.addListener(_onServerStatusChanged);
     _loadCacheThenFetch();
   }
 
   @override
   void dispose() {
+    _serverStatusService.status.removeListener(_onServerStatusChanged);
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _onServerStatusChanged() {
+    if (!mounted) return;
+    final online = _serverStatusService.status.value;
+    if (online == null) return;
+
+    if (!online) {
+      _wasOffline = true;
+      return;
+    }
+
+    if (_wasOffline || (_hasError && _buildings.isEmpty)) {
+      _wasOffline = false;
+      _handleManualRefresh();
+    }
   }
 
   Future<void> _loadCacheThenFetch() async {
@@ -5355,8 +5406,7 @@ class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
 
   Future<void> _loadBuildings() async {
     setState(() {
-      _isLoading = _buildings.isEmpty;
-      _hasError = false;
+      _isLoading = _buildings.isEmpty && !_hasError;
     });
 
     try {
@@ -5365,6 +5415,8 @@ class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
 
       setState(() {
         _buildings = buildings;
+        _hasError = false;
+        _errorMessage = '';
       });
       _filterBuildings(_searchController.text);
 
@@ -5935,7 +5987,11 @@ class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
           else if (_hasError && _filteredBuildings.isEmpty)
             SizedBox(
               height: MediaQuery.of(context).size.height * 0.6,
-              child: _buildErrorState(),
+              child: AnimatedOpacity(
+                opacity: _isRefreshing ? 0.55 : 1.0,
+                duration: const Duration(milliseconds: 150),
+                child: _buildErrorState(),
+              ),
             )
           else if (_filteredBuildings.isEmpty)
             SizedBox(
@@ -6160,6 +6216,7 @@ import '../../../core/utils/helpers.dart';
 import '../../../core/constants/colors.dart';
 import '../../../core/services/storage_service.dart';
 import '../../../core/services/socket_service.dart';
+import '../../../core/services/server_status_service.dart';
 import '../../widgets/common/server_status_indicator.dart';
 
 class IoTManagementScreen extends StatefulWidget {
@@ -6179,6 +6236,8 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
 
   List<IoTDevice> _devices = [];
   List<IoTDevice> _filteredDevices = [];
+  final ServerStatusService _serverStatusService = ServerStatusService();
+  bool _wasOffline = false;
   bool _isLoading = false;
   bool _isRefreshing = false;
   bool _hasError = false;
@@ -6191,6 +6250,9 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
   @override
   void initState() {
     super.initState();
+    _wasOffline =
+        !(_serverStatusService.status.value ?? _socketService.isConnected);
+    _serverStatusService.status.addListener(_onServerStatusChanged);
     _loadCacheThenFetch();
     _subscribeRealtime();
   }
@@ -6303,8 +6365,25 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
     } catch (_) {}
   }
 
+  void _onServerStatusChanged() {
+    if (!mounted) return;
+    final online = _serverStatusService.status.value;
+    if (online == null) return;
+
+    if (!online) {
+      _wasOffline = true;
+      return;
+    }
+
+    if (_wasOffline || (_hasError && _devices.isEmpty)) {
+      _wasOffline = false;
+      _handleManualRefresh();
+    }
+  }
+
   @override
   void dispose() {
+    _serverStatusService.status.removeListener(_onServerStatusChanged);
     _dataSubscription?.cancel();
     _connectionSubscription?.cancel();
     _searchController.dispose();
@@ -6333,8 +6412,7 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
 
   Future<void> _loadData() async {
     setState(() {
-      _isLoading = _devices.isEmpty;
-      _hasError = false;
+      _isLoading = _devices.isEmpty && !_hasError;
     });
 
     try {
@@ -6343,6 +6421,8 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
 
       setState(() {
         _devices = devices;
+        _hasError = false;
+        _errorMessage = '';
       });
       _filterDevices(_searchController.text);
       await _saveCache();
@@ -7019,7 +7099,11 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
           else if (_hasError && _filteredDevices.isEmpty)
             SizedBox(
               height: MediaQuery.of(context).size.height * 0.6,
-              child: _buildErrorState(),
+              child: AnimatedOpacity(
+                opacity: _isRefreshing ? 0.55 : 1.0,
+                duration: const Duration(milliseconds: 150),
+                child: _buildErrorState(),
+              ),
             )
           else if (_filteredDevices.isEmpty)
             SizedBox(
@@ -7257,6 +7341,7 @@ import '../../../data/repositories/room_repository.dart';
 import '../../../data/repositories/iot_device_repository.dart';
 import '../../providers/auth_provider.dart';
 import '../../../core/services/storage_service.dart';
+import '../../../core/services/server_status_service.dart';
 import '../../widgets/common/server_status_indicator.dart';
 
 class ProfileManagementScreen extends StatefulWidget {
@@ -7274,6 +7359,8 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
   final _deviceRepository = IoTDeviceRepository();
   final StorageService _storage = StorageService();
   static const String _cacheKey = 'cache_profile';
+  final ServerStatusService _serverStatusService = ServerStatusService();
+  bool _wasOffline = false;
 
   bool _isLoading = true;
   bool _isRefreshing = false;
@@ -7291,7 +7378,31 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
   @override
   void initState() {
     super.initState();
+    _wasOffline = _serverStatusService.status.value == false;
+    _serverStatusService.status.addListener(_onServerStatusChanged);
     _loadData();
+  }
+
+  @override
+  void dispose() {
+    _serverStatusService.status.removeListener(_onServerStatusChanged);
+    super.dispose();
+  }
+
+  void _onServerStatusChanged() {
+    if (!mounted) return;
+    final online = _serverStatusService.status.value;
+    if (online == null) return;
+
+    if (!online) {
+      _wasOffline = true;
+      return;
+    }
+
+    if (_wasOffline || (_hasError && _username.isEmpty)) {
+      _wasOffline = false;
+      _handleManualRefresh();
+    }
   }
 
   Future<int> _safeCount<T>(Future<List<T>> future) async {
@@ -7330,9 +7441,7 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
     }
 
     setState(() {
-      _isLoading = !hadCache;
-      _hasError = false;
-      _errorForLog = '';
+      _isLoading = !hadCache && !_hasError;
     });
 
     // 2) Fetch dari server
@@ -7494,7 +7603,11 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _hasError
-              ? _buildErrorState()
+              ? AnimatedOpacity(
+                  opacity: _isRefreshing ? 0.55 : 1.0,
+                  duration: const Duration(milliseconds: 150),
+                  child: _buildErrorState(),
+                )
               : _buildContent(),
     );
   }
@@ -8460,6 +8573,7 @@ import '../../../core/services/socket_service.dart';
 import '../../../core/services/api_service.dart';
 import '../../../data/repositories/iot_device_repository.dart';
 import '../../../data/models/iot_device.dart';
+import '../../../core/services/server_status_service.dart';
 import '../../widgets/common/server_status_indicator.dart';
 
 class RoomManagementScreen extends StatefulWidget {
@@ -8484,6 +8598,8 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
   List<Room> _filteredRooms = [];
   List<Building> _buildings = [];
   String _selectedBuildingFilter = 'Semua Gedung';
+  final ServerStatusService _serverStatusService = ServerStatusService();
+  bool _wasOffline = false;
   bool _isLoading = false;
   bool _hasError = false;
   bool _isRefreshing = false;
@@ -8513,6 +8629,9 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
   @override
   void initState() {
     super.initState();
+    _wasOffline =
+        !(_serverStatusService.status.value ?? _socketService.isConnected);
+    _serverStatusService.status.addListener(_onServerStatusChanged);
     _loadCacheThenFetch();
     _subscribeRealtime();
   }
@@ -8589,8 +8708,35 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
     });
   }
 
+  void _onServerStatusChanged() {
+    if (!mounted) return;
+    final online = _serverStatusService.status.value;
+    if (online == null) return;
+
+    if (!online) {
+      _wasOffline = true;
+      return;
+    }
+
+    if (_wasOffline || (_hasError && _rooms.isEmpty)) {
+      _wasOffline = false;
+      _handleAutoRecover();
+    }
+  }
+
+  Future<void> _handleAutoRecover() async {
+    if (!mounted || _isRefreshing) return;
+    setState(() => _isRefreshing = true);
+    try {
+      await _loadData();
+    } finally {
+      if (mounted) setState(() => _isRefreshing = false);
+    }
+  }
+
   @override
   void dispose() {
+    _serverStatusService.status.removeListener(_onServerStatusChanged);
     _reloadTimer?.cancel();
     _dataSubscription?.cancel();
     _connectionSubscription?.cancel();
@@ -8640,8 +8786,7 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
 
   Future<void> _loadData() async {
     setState(() {
-      _isLoading = _rooms.isEmpty;
-      _hasError = false;
+      _isLoading = _rooms.isEmpty && !_hasError;
     });
 
     try {
@@ -8658,6 +8803,8 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
       setState(() {
         _rooms = rooms;
         _buildings = buildings;
+        _hasError = false;
+        _errorMessage = '';
       });
 
       _filterRooms();
@@ -9401,7 +9548,11 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
           else if (_hasError && _rooms.isEmpty)
             SizedBox(
               height: MediaQuery.of(context).size.height * 0.6,
-              child: _buildErrorState(),
+              child: AnimatedOpacity(
+                opacity: _isRefreshing ? 0.55 : 1.0,
+                duration: const Duration(milliseconds: 150),
+                child: _buildErrorState(),
+              ),
             )
           else if (_filteredRooms.isEmpty)
             SizedBox(
@@ -9451,8 +9602,10 @@ class _AddEditRoomScreenState extends State<AddEditRoomScreen> {
 
   String? _selectedBuildingId;
   String? _selectedIotDeviceId;
+  final ServerStatusService _serverStatusService = ServerStatusService();
   bool _isLoading = false;
   bool _isLoadingDevices = true;
+  bool _devicesLoadError = false;
   List<IoTDevice> _iotDevices = [];
 
   @override
@@ -9470,7 +9623,21 @@ class _AddEditRoomScreenState extends State<AddEditRoomScreen> {
       _selectedIotDeviceId = room.iotDeviceId;
     }
 
+    _serverStatusService.status.addListener(_onServerStatusChanged);
     _loadIoTDevices();
+  }
+
+  void _onServerStatusChanged() {
+    if (!mounted) return;
+    if (_serverStatusService.status.value == true &&
+        _devicesLoadError &&
+        !_isLoadingDevices) {
+      setState(() {
+        _isLoadingDevices = true;
+        _devicesLoadError = false;
+      });
+      _loadIoTDevices();
+    }
   }
 
   /// Gedung yang terpilih tapi tidak ada di daftar akan dianggap null,
@@ -9501,17 +9668,22 @@ class _AddEditRoomScreenState extends State<AddEditRoomScreen> {
       setState(() {
         _iotDevices = devices;
         _isLoadingDevices = false;
+        _devicesLoadError = false;
       });
     } catch (e) {
       debugPrint('Error loading IoT devices: $e');
       if (mounted) {
-        setState(() => _isLoadingDevices = false);
+        setState(() {
+          _isLoadingDevices = false;
+          _devicesLoadError = true;
+        });
       }
     }
   }
 
   @override
   void dispose() {
+    _serverStatusService.status.removeListener(_onServerStatusChanged);
     _nameController.dispose();
     super.dispose();
   }
@@ -9710,7 +9882,15 @@ class _AddEditRoomScreenState extends State<AddEditRoomScreen> {
                   ),
                 ),
               ),
-              if (!_isLoadingDevices && _iotDevices.isEmpty)
+              if (!_isLoadingDevices && _devicesLoadError)
+                const Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: Text(
+                    'Saat ini tidak bisa menampilkan device IoT yang tersedia, mohon periksa koneksi internet Anda atau coba beberapa saat lagi.',
+                    style: TextStyle(fontSize: 12, color: Colors.red),
+                  ),
+                )
+              else if (!_isLoadingDevices && _iotDevices.isEmpty)
                 const Padding(
                   padding: EdgeInsets.only(top: 6),
                   child: Text(
@@ -10786,6 +10966,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:unila_aqi/core/services/socket_service.dart';
+import 'package:unila_aqi/core/services/server_status_service.dart';
 import '../../../data/models/room.dart';
 import '../../../presentation/providers/room_provider.dart';
 import '../../../presentation/providers/auth_provider.dart';
@@ -10816,6 +10997,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
   // Layar ini hanya menampilkan notifikasi perubahan nama ruangan.
   StreamSubscription<Map<String, dynamic>>? _realtimeSubscription;
 
+  final ServerStatusService _serverStatusService = ServerStatusService();
+  bool _wasOffline = false;
   bool _isMounted = false;
   bool _isRefreshing = false;
 
@@ -10833,6 +11016,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
       if (roomProvider.searchQuery.isNotEmpty) {
         _searchController.text = roomProvider.searchQuery;
       }
+
+      _wasOffline =
+          !(_serverStatusService.status.value ?? SocketService().isConnected);
+      _serverStatusService.status.addListener(_onServerStatusChanged);
 
       _loadInitialData();
       _subscribeRoomNameNotification();
@@ -10860,9 +11047,41 @@ class _DashboardScreenState extends State<DashboardScreen> {
     });
   }
 
+  void _onServerStatusChanged() {
+    if (!_isMounted) return;
+    final online = _serverStatusService.status.value;
+    if (online == null) return;
+
+    if (!online) {
+      _wasOffline = true;
+      return;
+    }
+
+    final roomProvider = Provider.of<RoomProvider>(context, listen: false);
+    final needsRecovery =
+        _wasOffline || (roomProvider.hasError && roomProvider.rooms.isEmpty);
+
+    if (needsRecovery) {
+      _wasOffline = false;
+      _handleAutoRecover();
+    }
+  }
+
+  Future<void> _handleAutoRecover() async {
+    if (!_isMounted || _isRefreshing) return;
+    setState(() => _isRefreshing = true);
+    try {
+      final roomProvider = Provider.of<RoomProvider>(context, listen: false);
+      await roomProvider.refresh(forcePoll: false);
+    } finally {
+      if (mounted) setState(() => _isRefreshing = false);
+    }
+  }
+
   @override
   void dispose() {
     _isMounted = false;
+    _serverStatusService.status.removeListener(_onServerStatusChanged);
     _realtimeSubscription?.cancel();
     _searchController.dispose();
     super.dispose();
@@ -11114,45 +11333,51 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             ),
           ),
-          // Loading State — hanya jika belum ada data
-          if (roomProvider.isLoading && roomProvider.rooms.isEmpty)
+          // Loading State — hanya jika belum ada data dan bukan sedang menampilkan error
+          if ((roomProvider.isLoading || roomProvider.isRefreshing) &&
+              roomProvider.rooms.isEmpty &&
+              !roomProvider.hasError)
             const SliverFillRemaining(
               child: Center(child: CircularProgressIndicator()),
             )
-          // Error State — hanya jika TIDAK ada data sama sekali
+          // Error State — tetap tampil (redup saat refresh) agar tidak berkedip ke state kosong
           else if (roomProvider.hasError && roomProvider.rooms.isEmpty)
             SliverFillRemaining(
               hasScrollBody: false,
               child: Center(
-                child: Padding(
-                  // Kompensasi tinggi search + filter di atas agar posisi visual
-                  // lebih tepat berada di tengah layar smartphone.
-                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 96),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(
-                        Icons.cloud_off_rounded,
-                        size: 72,
-                        color: AppColors.textHint,
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        'Tidak dapat memuat data ruangan',
-                        style: Theme.of(context).textTheme.titleLarge,
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        Helpers.friendlyErrorMessage(roomProvider.errorMessage),
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          color: AppColors.textSecondary,
-                          height: 1.5,
+                child: AnimatedOpacity(
+                  opacity: roomProvider.isRefreshing ? 0.55 : 1.0,
+                  duration: const Duration(milliseconds: 150),
+                  child: Padding(
+                    // Kompensasi tinggi search + filter di atas agar posisi visual
+                    // lebih tepat berada di tengah layar smartphone.
+                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 96),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(
+                          Icons.cloud_off_rounded,
+                          size: 72,
+                          color: AppColors.textHint,
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 16),
+                        Text(
+                          'Tidak dapat memuat data ruangan',
+                          style: Theme.of(context).textTheme.titleLarge,
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          Helpers.friendlyErrorMessage(roomProvider.errorMessage),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            color: AppColors.textSecondary,
+                            height: 1.5,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -15001,7 +15226,6 @@ class RoomProvider with ChangeNotifier {
     if (_isRefreshing) return;
 
     _isRefreshing = true;
-    _hasError = false;
     notifyListeners();
 
     try {
@@ -15017,6 +15241,8 @@ class RoomProvider with ChangeNotifier {
         } catch (_) {}
       }
       _rooms = freshRooms ?? await _roomRepository.getRooms();
+      _hasError = false;
+      _errorMessage = '';
       _applyFilters();
       _lastUpdate = DateTime.now();
 
@@ -15056,8 +15282,11 @@ class RoomProvider with ChangeNotifier {
         }
       }
 
-      if (hasChanges) {
+      final hadError = _hasError;
+      if (hasChanges || hadError) {
         _rooms = newRooms;
+        _hasError = false;
+        _errorMessage = '';
         _applyFilters();
         _lastUpdate = DateTime.now();
         notifyListeners();

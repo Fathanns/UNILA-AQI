@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:unila_aqi/core/services/socket_service.dart';
+import 'package:unila_aqi/core/services/server_status_service.dart';
 import '../../../data/models/room.dart';
 import '../../../presentation/providers/room_provider.dart';
 import '../../../presentation/providers/auth_provider.dart';
@@ -33,6 +34,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
   // Layar ini hanya menampilkan notifikasi perubahan nama ruangan.
   StreamSubscription<Map<String, dynamic>>? _realtimeSubscription;
 
+  final ServerStatusService _serverStatusService = ServerStatusService();
+  bool _wasOffline = false;
   bool _isMounted = false;
   bool _isRefreshing = false;
 
@@ -50,6 +53,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
       if (roomProvider.searchQuery.isNotEmpty) {
         _searchController.text = roomProvider.searchQuery;
       }
+
+      _wasOffline =
+          !(_serverStatusService.status.value ?? SocketService().isConnected);
+      _serverStatusService.status.addListener(_onServerStatusChanged);
 
       _loadInitialData();
       _subscribeRoomNameNotification();
@@ -77,9 +84,41 @@ class _DashboardScreenState extends State<DashboardScreen> {
     });
   }
 
+  void _onServerStatusChanged() {
+    if (!_isMounted) return;
+    final online = _serverStatusService.status.value;
+    if (online == null) return;
+
+    if (!online) {
+      _wasOffline = true;
+      return;
+    }
+
+    final roomProvider = Provider.of<RoomProvider>(context, listen: false);
+    final needsRecovery =
+        _wasOffline || (roomProvider.hasError && roomProvider.rooms.isEmpty);
+
+    if (needsRecovery) {
+      _wasOffline = false;
+      _handleAutoRecover();
+    }
+  }
+
+  Future<void> _handleAutoRecover() async {
+    if (!_isMounted || _isRefreshing) return;
+    setState(() => _isRefreshing = true);
+    try {
+      final roomProvider = Provider.of<RoomProvider>(context, listen: false);
+      await roomProvider.refresh(forcePoll: false);
+    } finally {
+      if (mounted) setState(() => _isRefreshing = false);
+    }
+  }
+
   @override
   void dispose() {
     _isMounted = false;
+    _serverStatusService.status.removeListener(_onServerStatusChanged);
     _realtimeSubscription?.cancel();
     _searchController.dispose();
     super.dispose();
@@ -331,45 +370,51 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             ),
           ),
-          // Loading State — hanya jika belum ada data
-          if (roomProvider.isLoading && roomProvider.rooms.isEmpty)
+          // Loading State — hanya jika belum ada data dan bukan sedang menampilkan error
+          if ((roomProvider.isLoading || roomProvider.isRefreshing) &&
+              roomProvider.rooms.isEmpty &&
+              !roomProvider.hasError)
             const SliverFillRemaining(
               child: Center(child: CircularProgressIndicator()),
             )
-          // Error State — hanya jika TIDAK ada data sama sekali
+          // Error State — tetap tampil (redup saat refresh) agar tidak berkedip ke state kosong
           else if (roomProvider.hasError && roomProvider.rooms.isEmpty)
             SliverFillRemaining(
               hasScrollBody: false,
               child: Center(
-                child: Padding(
-                  // Kompensasi tinggi search + filter di atas agar posisi visual
-                  // lebih tepat berada di tengah layar smartphone.
-                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 96),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(
-                        Icons.cloud_off_rounded,
-                        size: 72,
-                        color: AppColors.textHint,
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        'Tidak dapat memuat data ruangan',
-                        style: Theme.of(context).textTheme.titleLarge,
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        Helpers.friendlyErrorMessage(roomProvider.errorMessage),
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          color: AppColors.textSecondary,
-                          height: 1.5,
+                child: AnimatedOpacity(
+                  opacity: roomProvider.isRefreshing ? 0.55 : 1.0,
+                  duration: const Duration(milliseconds: 150),
+                  child: Padding(
+                    // Kompensasi tinggi search + filter di atas agar posisi visual
+                    // lebih tepat berada di tengah layar smartphone.
+                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 96),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(
+                          Icons.cloud_off_rounded,
+                          size: 72,
+                          color: AppColors.textHint,
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 16),
+                        Text(
+                          'Tidak dapat memuat data ruangan',
+                          style: Theme.of(context).textTheme.titleLarge,
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          Helpers.friendlyErrorMessage(roomProvider.errorMessage),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            color: AppColors.textSecondary,
+                            height: 1.5,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

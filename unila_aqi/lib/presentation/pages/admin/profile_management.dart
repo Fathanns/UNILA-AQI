@@ -10,6 +10,7 @@ import '../../../data/repositories/room_repository.dart';
 import '../../../data/repositories/iot_device_repository.dart';
 import '../../providers/auth_provider.dart';
 import '../../../core/services/storage_service.dart';
+import '../../../core/services/server_status_service.dart';
 import '../../widgets/common/server_status_indicator.dart';
 
 class ProfileManagementScreen extends StatefulWidget {
@@ -27,6 +28,8 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
   final _deviceRepository = IoTDeviceRepository();
   final StorageService _storage = StorageService();
   static const String _cacheKey = 'cache_profile';
+  final ServerStatusService _serverStatusService = ServerStatusService();
+  bool _wasOffline = false;
 
   bool _isLoading = true;
   bool _isRefreshing = false;
@@ -44,7 +47,31 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
   @override
   void initState() {
     super.initState();
+    _wasOffline = _serverStatusService.status.value == false;
+    _serverStatusService.status.addListener(_onServerStatusChanged);
     _loadData();
+  }
+
+  @override
+  void dispose() {
+    _serverStatusService.status.removeListener(_onServerStatusChanged);
+    super.dispose();
+  }
+
+  void _onServerStatusChanged() {
+    if (!mounted) return;
+    final online = _serverStatusService.status.value;
+    if (online == null) return;
+
+    if (!online) {
+      _wasOffline = true;
+      return;
+    }
+
+    if (_wasOffline || (_hasError && _username.isEmpty)) {
+      _wasOffline = false;
+      _handleManualRefresh();
+    }
   }
 
   Future<int> _safeCount<T>(Future<List<T>> future) async {
@@ -83,9 +110,7 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
     }
 
     setState(() {
-      _isLoading = !hadCache;
-      _hasError = false;
-      _errorForLog = '';
+      _isLoading = !hadCache && !_hasError;
     });
 
     // 2) Fetch dari server
@@ -247,7 +272,11 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _hasError
-              ? _buildErrorState()
+              ? AnimatedOpacity(
+                  opacity: _isRefreshing ? 0.55 : 1.0,
+                  duration: const Duration(milliseconds: 150),
+                  child: _buildErrorState(),
+                )
               : _buildContent(),
     );
   }

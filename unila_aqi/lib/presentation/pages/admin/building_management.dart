@@ -4,6 +4,7 @@ import '../../../data/models/building.dart';
 import '../../../core/utils/helpers.dart';
 import '../../../core/constants/colors.dart';
 import '../../../core/services/storage_service.dart';
+import '../../../core/services/server_status_service.dart';
 import '../../widgets/common/server_status_indicator.dart';
 
 class BuildingManagementScreen extends StatefulWidget {
@@ -18,6 +19,8 @@ class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
   final BuildingRepository _buildingRepository = BuildingRepository();
   final StorageService _storage = StorageService();
   final TextEditingController _searchController = TextEditingController();
+  final ServerStatusService _serverStatusService = ServerStatusService();
+  bool _wasOffline = false;
 
   static const String _cacheKey = 'cache_buildings';
 
@@ -31,13 +34,32 @@ class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
   @override
   void initState() {
     super.initState();
+    _wasOffline = _serverStatusService.status.value == false;
+    _serverStatusService.status.addListener(_onServerStatusChanged);
     _loadCacheThenFetch();
   }
 
   @override
   void dispose() {
+    _serverStatusService.status.removeListener(_onServerStatusChanged);
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _onServerStatusChanged() {
+    if (!mounted) return;
+    final online = _serverStatusService.status.value;
+    if (online == null) return;
+
+    if (!online) {
+      _wasOffline = true;
+      return;
+    }
+
+    if (_wasOffline || (_hasError && _buildings.isEmpty)) {
+      _wasOffline = false;
+      _handleManualRefresh();
+    }
   }
 
   Future<void> _loadCacheThenFetch() async {
@@ -70,8 +92,7 @@ class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
 
   Future<void> _loadBuildings() async {
     setState(() {
-      _isLoading = _buildings.isEmpty;
-      _hasError = false;
+      _isLoading = _buildings.isEmpty && !_hasError;
     });
 
     try {
@@ -80,6 +101,8 @@ class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
 
       setState(() {
         _buildings = buildings;
+        _hasError = false;
+        _errorMessage = '';
       });
       _filterBuildings(_searchController.text);
 
@@ -650,7 +673,11 @@ class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
           else if (_hasError && _filteredBuildings.isEmpty)
             SizedBox(
               height: MediaQuery.of(context).size.height * 0.6,
-              child: _buildErrorState(),
+              child: AnimatedOpacity(
+                opacity: _isRefreshing ? 0.55 : 1.0,
+                duration: const Duration(milliseconds: 150),
+                child: _buildErrorState(),
+              ),
             )
           else if (_filteredBuildings.isEmpty)
             SizedBox(

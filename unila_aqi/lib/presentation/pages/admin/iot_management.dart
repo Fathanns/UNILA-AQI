@@ -6,6 +6,7 @@ import '../../../core/utils/helpers.dart';
 import '../../../core/constants/colors.dart';
 import '../../../core/services/storage_service.dart';
 import '../../../core/services/socket_service.dart';
+import '../../../core/services/server_status_service.dart';
 import '../../widgets/common/server_status_indicator.dart';
 
 class IoTManagementScreen extends StatefulWidget {
@@ -25,6 +26,8 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
 
   List<IoTDevice> _devices = [];
   List<IoTDevice> _filteredDevices = [];
+  final ServerStatusService _serverStatusService = ServerStatusService();
+  bool _wasOffline = false;
   bool _isLoading = false;
   bool _isRefreshing = false;
   bool _hasError = false;
@@ -37,6 +40,9 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
   @override
   void initState() {
     super.initState();
+    _wasOffline =
+        !(_serverStatusService.status.value ?? _socketService.isConnected);
+    _serverStatusService.status.addListener(_onServerStatusChanged);
     _loadCacheThenFetch();
     _subscribeRealtime();
   }
@@ -149,8 +155,25 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
     } catch (_) {}
   }
 
+  void _onServerStatusChanged() {
+    if (!mounted) return;
+    final online = _serverStatusService.status.value;
+    if (online == null) return;
+
+    if (!online) {
+      _wasOffline = true;
+      return;
+    }
+
+    if (_wasOffline || (_hasError && _devices.isEmpty)) {
+      _wasOffline = false;
+      _handleManualRefresh();
+    }
+  }
+
   @override
   void dispose() {
+    _serverStatusService.status.removeListener(_onServerStatusChanged);
     _dataSubscription?.cancel();
     _connectionSubscription?.cancel();
     _searchController.dispose();
@@ -179,8 +202,7 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
 
   Future<void> _loadData() async {
     setState(() {
-      _isLoading = _devices.isEmpty;
-      _hasError = false;
+      _isLoading = _devices.isEmpty && !_hasError;
     });
 
     try {
@@ -189,6 +211,8 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
 
       setState(() {
         _devices = devices;
+        _hasError = false;
+        _errorMessage = '';
       });
       _filterDevices(_searchController.text);
       await _saveCache();
@@ -865,7 +889,11 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
           else if (_hasError && _filteredDevices.isEmpty)
             SizedBox(
               height: MediaQuery.of(context).size.height * 0.6,
-              child: _buildErrorState(),
+              child: AnimatedOpacity(
+                opacity: _isRefreshing ? 0.55 : 1.0,
+                duration: const Duration(milliseconds: 150),
+                child: _buildErrorState(),
+              ),
             )
           else if (_filteredDevices.isEmpty)
             SizedBox(

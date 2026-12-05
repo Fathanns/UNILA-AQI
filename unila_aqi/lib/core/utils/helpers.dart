@@ -773,12 +773,41 @@ class Helpers {
   // ============================================================
   // UI HELPERS
   // ============================================================
+  static String? _lastSnackMessage;
+  static bool? _lastSnackIsError;
+  static DateTime? _lastSnackTime;
+  static const Duration _snackDuration = Duration(milliseconds: 2500);
+
+  /// Menampilkan SnackBar tanpa menumpuk antrean (anti-spam):
+  /// - Jika pesan identik baru saja tampil (< 2.5 detik, mis. hapus banyak item cepat),
+  ///   abaikan duplikatnya agar tidak spam atau berkedip berulang.
+  /// - Jika pesan berbeda (mis. habis hapus cepat lalu langsung edit), langsung
+  ///   bersihkan SnackBar lama dan tampilkan pesan baru seketika.
   static void showSnackBar(BuildContext context, String message, {bool isError = false}) {
-    ScaffoldMessenger.of(context).showSnackBar(
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+
+    final now = DateTime.now();
+    final isSameRecentMessage = _lastSnackMessage == message &&
+        _lastSnackIsError == isError &&
+        _lastSnackTime != null &&
+        now.difference(_lastSnackTime!) < _snackDuration;
+
+    if (isSameRecentMessage) {
+      return;
+    }
+
+    _lastSnackMessage = message;
+    _lastSnackIsError = isError;
+    _lastSnackTime = now;
+
+    messenger.clearSnackBars();
+    messenger.showSnackBar(
       SnackBar(
         content: Text(message),
         backgroundColor: isError ? AppColors.error : AppColors.success,
         behavior: SnackBarBehavior.floating,
+        duration: _snackDuration,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       ),
     );

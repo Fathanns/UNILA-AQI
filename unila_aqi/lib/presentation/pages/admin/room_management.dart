@@ -12,6 +12,7 @@ import '../../../core/services/socket_service.dart';
 import '../../../core/services/api_service.dart';
 import '../../../data/repositories/iot_device_repository.dart';
 import '../../../data/models/iot_device.dart';
+import '../../../core/services/server_status_service.dart';
 import '../../widgets/common/server_status_indicator.dart';
 
 class RoomManagementScreen extends StatefulWidget {
@@ -36,6 +37,8 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
   List<Room> _filteredRooms = [];
   List<Building> _buildings = [];
   String _selectedBuildingFilter = 'Semua Gedung';
+  final ServerStatusService _serverStatusService = ServerStatusService();
+  bool _wasOffline = false;
   bool _isLoading = false;
   bool _hasError = false;
   bool _isRefreshing = false;
@@ -65,6 +68,9 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
   @override
   void initState() {
     super.initState();
+    _wasOffline =
+        !(_serverStatusService.status.value ?? _socketService.isConnected);
+    _serverStatusService.status.addListener(_onServerStatusChanged);
     _loadCacheThenFetch();
     _subscribeRealtime();
   }
@@ -141,8 +147,35 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
     });
   }
 
+  void _onServerStatusChanged() {
+    if (!mounted) return;
+    final online = _serverStatusService.status.value;
+    if (online == null) return;
+
+    if (!online) {
+      _wasOffline = true;
+      return;
+    }
+
+    if (_wasOffline || (_hasError && _rooms.isEmpty)) {
+      _wasOffline = false;
+      _handleAutoRecover();
+    }
+  }
+
+  Future<void> _handleAutoRecover() async {
+    if (!mounted || _isRefreshing) return;
+    setState(() => _isRefreshing = true);
+    try {
+      await _loadData();
+    } finally {
+      if (mounted) setState(() => _isRefreshing = false);
+    }
+  }
+
   @override
   void dispose() {
+    _serverStatusService.status.removeListener(_onServerStatusChanged);
     _reloadTimer?.cancel();
     _dataSubscription?.cancel();
     _connectionSubscription?.cancel();
@@ -192,8 +225,7 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
 
   Future<void> _loadData() async {
     setState(() {
-      _isLoading = _rooms.isEmpty;
-      _hasError = false;
+      _isLoading = _rooms.isEmpty && !_hasError;
     });
 
     try {
@@ -210,6 +242,8 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
       setState(() {
         _rooms = rooms;
         _buildings = buildings;
+        _hasError = false;
+        _errorMessage = '';
       });
 
       _filterRooms();
@@ -953,7 +987,11 @@ class _RoomManagementScreenState extends State<RoomManagementScreen> {
           else if (_hasError && _rooms.isEmpty)
             SizedBox(
               height: MediaQuery.of(context).size.height * 0.6,
-              child: _buildErrorState(),
+              child: AnimatedOpacity(
+                opacity: _isRefreshing ? 0.55 : 1.0,
+                duration: const Duration(milliseconds: 150),
+                child: _buildErrorState(),
+              ),
             )
           else if (_filteredRooms.isEmpty)
             SizedBox(
@@ -1003,8 +1041,10 @@ class _AddEditRoomScreenState extends State<AddEditRoomScreen> {
 
   String? _selectedBuildingId;
   String? _selectedIotDeviceId;
+  final ServerStatusService _serverStatusService = ServerStatusService();
   bool _isLoading = false;
   bool _isLoadingDevices = true;
+  bool _devicesLoadError = false;
   List<IoTDevice> _iotDevices = [];
 
   @override
@@ -1022,7 +1062,21 @@ class _AddEditRoomScreenState extends State<AddEditRoomScreen> {
       _selectedIotDeviceId = room.iotDeviceId;
     }
 
+    _serverStatusService.status.addListener(_onServerStatusChanged);
     _loadIoTDevices();
+  }
+
+  void _onServerStatusChanged() {
+    if (!mounted) return;
+    if (_serverStatusService.status.value == true &&
+        _devicesLoadError &&
+        !_isLoadingDevices) {
+      setState(() {
+        _isLoadingDevices = true;
+        _devicesLoadError = false;
+      });
+      _loadIoTDevices();
+    }
   }
 
   /// Gedung yang terpilih tapi tidak ada di daftar akan dianggap null,
@@ -1053,17 +1107,22 @@ class _AddEditRoomScreenState extends State<AddEditRoomScreen> {
       setState(() {
         _iotDevices = devices;
         _isLoadingDevices = false;
+        _devicesLoadError = false;
       });
     } catch (e) {
       debugPrint('Error loading IoT devices: $e');
       if (mounted) {
-        setState(() => _isLoadingDevices = false);
+        setState(() {
+          _isLoadingDevices = false;
+          _devicesLoadError = true;
+        });
       }
     }
   }
 
   @override
   void dispose() {
+    _serverStatusService.status.removeListener(_onServerStatusChanged);
     _nameController.dispose();
     super.dispose();
   }
@@ -1262,7 +1321,15 @@ class _AddEditRoomScreenState extends State<AddEditRoomScreen> {
                   ),
                 ),
               ),
-              if (!_isLoadingDevices && _iotDevices.isEmpty)
+              if (!_isLoadingDevices && _devicesLoadError)
+                const Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: Text(
+                    'Saat ini tidak bisa menampilkan device IoT yang tersedia, mohon periksa koneksi internet Anda atau coba beberapa saat lagi.',
+                    style: TextStyle(fontSize: 12, color: Colors.red),
+                  ),
+                )
+              else if (!_isLoadingDevices && _iotDevices.isEmpty)
                 const Padding(
                   padding: EdgeInsets.only(top: 6),
                   child: Text(

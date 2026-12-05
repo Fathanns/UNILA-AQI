@@ -261,7 +261,6 @@ class RoomProvider with ChangeNotifier {
     if (_isRefreshing) return;
 
     _isRefreshing = true;
-    _hasError = false;
     notifyListeners();
 
     try {
@@ -277,6 +276,8 @@ class RoomProvider with ChangeNotifier {
         } catch (_) {}
       }
       _rooms = freshRooms ?? await _roomRepository.getRooms();
+      _hasError = false;
+      _errorMessage = '';
       _applyFilters();
       _lastUpdate = DateTime.now();
 
@@ -316,8 +317,11 @@ class RoomProvider with ChangeNotifier {
         }
       }
 
-      if (hasChanges) {
+      final hadError = _hasError;
+      if (hasChanges || hadError) {
         _rooms = newRooms;
+        _hasError = false;
+        _errorMessage = '';
         _applyFilters();
         _lastUpdate = DateTime.now();
         notifyListeners();
