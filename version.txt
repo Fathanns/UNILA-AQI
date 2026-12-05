@@ -1,8 +1,6 @@
-UNILA AQI
+FRONTEND:
 
-FRONTEND
-
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\core\constants\app_constants.dart
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\core\constants\app_constants.dart
 
 class AppConstants {
   // API Configuration
@@ -96,8 +94,10 @@ class AppConstants {
     'dangerous': 'Kualitas udara sangat berbahaya. Tetap di dalam ruangan.',
   };
 }
+
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\core\constants\assets.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\core\constants\assets.dart
 
 class AppAssets {
   // Images
@@ -122,7 +122,8 @@ class AppAssets {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\core\constants\colors.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\core\constants\colors.dart
 
 import 'package:flutter/material.dart';
 
@@ -172,7 +173,8 @@ class AppColors {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\core\constants\parameter_colors.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\core\constants\parameter_colors.dart
 
 import 'package:flutter/material.dart';
 import 'colors.dart';
@@ -197,7 +199,8 @@ class ParameterColors {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\core\services\api_service.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\core\services\api_service.dart
 
 import 'dart:convert';
 import 'package:http/http.dart' as http;
@@ -726,7 +729,8 @@ class ApiService {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\core\services\auth_service.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\core\services\auth_service.dart
 
 import 'package:shared_preferences/shared_preferences.dart';
 import 'api_service.dart';
@@ -832,7 +836,8 @@ class AuthService {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\core\services\server_status_service.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\core\services\server_status_service.dart
 
 import 'dart:async';
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -1015,7 +1020,8 @@ class ServerStatusService {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\core\services\socket_service.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\core\services\socket_service.dart
 
 import 'dart:async';
 
@@ -1700,7 +1706,8 @@ class SocketService {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\core\services\storage_service.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\core\services\storage_service.dart
 
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1837,7 +1844,8 @@ class StorageService {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\core\themes\app_theme.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\core\themes\app_theme.dart
 
 import 'package:flutter/material.dart';
 import '../constants/colors.dart';
@@ -2060,7 +2068,8 @@ class AppTheme {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\core\utils\date_formatter.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\core\utils\date_formatter.dart
 
 import 'package:intl/intl.dart';
 
@@ -2098,7 +2107,8 @@ class DateFormatter {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\core\utils\helpers.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\core\utils\helpers.dart
 
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -3209,7 +3219,8 @@ class Helpers {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\core\utils\validators.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\core\utils\validators.dart
 
 class Validators {
   static String? validateEmail(String? value) {
@@ -3302,7 +3313,8 @@ class Validators {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\data\models\aqi_info.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\data\models\aqi_info.dart
 
 import 'dart:ui';
 
@@ -3381,7 +3393,8 @@ class UnitInfo {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\data\models\building.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\data\models\building.dart
 
 class Building {
   final String id;
@@ -3432,7 +3445,8 @@ class Building {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\data\models\daily_history.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\data\models\daily_history.dart
 
 import 'package:unila_aqi/data/models/monthly_trend.dart';
 
@@ -3528,7 +3542,8 @@ class DailyHistoryDayData {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\data\models\iot_device.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\data\models\iot_device.dart
 
 import 'package:flutter/material.dart';
 
@@ -3616,7 +3631,8 @@ class IoTDevice {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\data\models\monthly_trend.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\data\models\monthly_trend.dart
 
 class MonthlyTrendResponse {
   final int year;
@@ -3709,8 +3725,10 @@ class ParamStats {
     }
   }
 }
+
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\data\models\room_realtime.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\data\models\room_realtime.dart
 
 import 'room.dart';
 
@@ -3781,7 +3799,8 @@ class RoomRealtime {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\data\models\room.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\data\models\room.dart
 
 class Room {
   final String id;
@@ -3946,7 +3965,8 @@ class RoomData {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\data\models\sensor_data.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\data\models\sensor_data.dart
 
 class SensorData {
   final String id;
@@ -4043,7 +4063,8 @@ class SensorData {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\data\models\user.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\data\models\user.dart
 
 class User {
   final String id;
@@ -4092,7 +4113,8 @@ class User {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\data\repositories\aqi_info_repository.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\data\repositories\aqi_info_repository.dart
 
 import 'package:unila_aqi/core/constants/colors.dart';
 import 'package:unila_aqi/data/models/aqi_info.dart';
@@ -4286,7 +4308,8 @@ class AQIInfoRepository {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\data\repositories\building_repository.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\data\repositories\building_repository.dart
 
 // File: lib/data/repositories/building_repository.dart
 
@@ -4552,7 +4575,8 @@ class BuildingRepository {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\data\repositories\history_repository.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\data\repositories\history_repository.dart
 
 import 'dart:convert';
 import 'package:http/http.dart' as http;
@@ -4751,7 +4775,8 @@ class HistoryDataResponse {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\data\repositories\iot_device_repository.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\data\repositories\iot_device_repository.dart
 
 import 'dart:convert';
 import 'package:http/http.dart' as http;
@@ -4963,7 +4988,8 @@ class IoTDeviceRepository {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\data\repositories\profile_repository.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\data\repositories\profile_repository.dart
 
 import 'dart:convert';
 import 'package:http/http.dart' as http;
@@ -5091,7 +5117,8 @@ class ProfileRepository {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\data\repositories\room_repository.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\data\repositories\room_repository.dart
 
 import 'dart:convert';
 import 'package:http/http.dart' as http;
@@ -5338,7 +5365,102 @@ class RoomRepository {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\admin\building_management.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\main.dart
+
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:provider/provider.dart';
+import 'package:unila_aqi/presentation/pages/admin/building_management.dart';
+import 'package:unila_aqi/presentation/pages/admin/iot_management.dart';
+import 'package:unila_aqi/presentation/pages/admin/room_management.dart';
+import 'core/themes/app_theme.dart';
+import 'presentation/providers/auth_provider.dart';
+import 'presentation/providers/room_provider.dart';
+import 'presentation/providers/building_provider.dart';
+import 'presentation/pages/auth/mode_selection_screen.dart';
+import 'presentation/pages/dashboard/dashboard_screen.dart';
+import 'core/services/storage_service.dart';
+import 'presentation/pages/admin/profile_management.dart';
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // Initialize services
+  await StorageService().init();
+
+  runApp(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => AuthProvider()),
+        ChangeNotifierProvider(create: (_) => RoomProvider()),
+        ChangeNotifierProvider(create: (_) => BuildingProvider()),
+      ],
+      child: const MyApp(),
+    ),
+  );
+}
+
+class MyApp extends StatelessWidget {
+  const MyApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    // Initialize socket connection when app starts
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final roomProvider = Provider.of<RoomProvider>(context, listen: false);
+      // FIXED: catchError agar rejection dari initSocket tidak unhandled.
+      roomProvider.initSocket().catchError((e) {
+        debugPrint('❌ initSocket error: $e');
+      });
+    });
+
+    return MaterialApp(
+      title: 'UNILA Air Quality Index',
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.lightTheme,
+      initialRoute: '/',
+
+      // ✅ Localization: dukung Bahasa Indonesia
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      supportedLocales: const [
+        Locale('id', 'ID'), // Bahasa Indonesia
+        Locale('en', 'US'), // Fallback (opsional)
+      ],
+      locale: const Locale('id', 'ID'), // Default seluruh app ke Indonesia
+
+      routes: {
+        '/': (context) => const ModeSelectionScreen(),
+        '/dashboard': (context) => const DashboardScreen(isAdminMode: false),
+        '/admin-dashboard': (context) => const DashboardScreen(isAdminMode: true),
+        '/admin/buildings': (context) => const BuildingManagementScreen(),
+        '/admin/rooms': (context) => const RoomManagementScreen(),
+        '/admin/iot-devices': (context) => const IoTManagementScreen(),
+        '/admin/profile': (context) => const ProfileManagementScreen(),
+      },
+      // Enable smooth scrolling
+      scrollBehavior: const MaterialScrollBehavior().copyWith(
+        physics: const BouncingScrollPhysics(),
+      ),
+      builder: (context, child) {
+        return MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: const TextScaler.linear(1.0),
+          ),
+          child: child ?? const SizedBox(),
+        );
+      },
+    );
+  }
+}
+
+================================================================================================================================================================================================
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\admin\building_management.dart
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -6246,7 +6368,8 @@ class _AddEditBuildingScreenState extends State<AddEditBuildingScreen> {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\admin\iot_management.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\admin\iot_management.dart
 
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -7371,7 +7494,8 @@ class _AddEditIoTDeviceScreenState extends State<AddEditIoTDeviceScreen> {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\admin\profile_management.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\admin\profile_management.dart
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -8605,7 +8729,8 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\admin\room_management.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\admin\room_management.dart
 
 import 'dart:async';
   import 'package:flutter/material.dart';
@@ -9982,7 +10107,8 @@ import 'dart:async';
   }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\auth\admin_login_screen.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\auth\admin_login_screen.dart
 
 import 'package:flutter/material.dart';
 import '../../../core/constants/colors.dart';
@@ -10175,7 +10301,8 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\auth\forgot_password_screen.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\auth\forgot_password_screen.dart
 
 import 'package:flutter/material.dart';
 import '../../../core/constants/colors.dart';
@@ -10334,7 +10461,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\auth\mode_selection_screen.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\auth\mode_selection_screen.dart
 
 import 'package:flutter/material.dart';
 import 'package:unila_aqi/presentation/pages/auth/admin_login_screen.dart';
@@ -10479,7 +10607,8 @@ class ModeSelectionScreen extends StatelessWidget {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\auth\reset_password_screen.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\auth\reset_password_screen.dart
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11011,7 +11140,8 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\dashboard\dashboard_screen.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\dashboard\dashboard_screen.dart
 
 import 'dart:async';
 
@@ -11579,7 +11709,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\info\aqi_info_screen.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\info\aqi_info_screen.dart
 
 import 'package:flutter/material.dart';
 import '../../../data/repositories/aqi_info_repository.dart';
@@ -13685,7 +13816,8 @@ class _ExpandableSectionState extends State<_ExpandableSection>
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\room\room_detail_screen.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\room\room_detail_screen.dart
 
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -14688,7 +14820,8 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\providers\auth_provider.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\providers\auth_provider.dart
 
 import 'package:flutter/material.dart';
 import '../../core/services/auth_service.dart';
@@ -14783,7 +14916,8 @@ class AuthProvider with ChangeNotifier {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\providers\building_provider.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\providers\building_provider.dart
 
 import 'package:flutter/material.dart';
 import '../../data/models/building.dart';
@@ -14923,7 +15057,8 @@ class BuildingProvider with ChangeNotifier {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\providers\room_provider.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\providers\room_provider.dart
 
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -15462,7 +15597,8 @@ class RoomProvider with ChangeNotifier {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\widgets\chart\daily_history_chart.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\widgets\chart\daily_history_chart.dart
 
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -16323,7 +16459,8 @@ class _DailyHistoryBarChartState extends State<_DailyHistoryBarChart> {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\widgets\chart\history_chart.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\widgets\chart\history_chart.dart
 
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -17312,11 +17449,11 @@ class _LabeledDotPainter extends FlDotCirclePainter {
 
   @override
   List<Object?> get props => [...super.props, label, labelColor];
-}Object?> get props => [...super.props, label, labelColor];
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\widgets\chart\monthly_trend_chart.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\widgets\chart\monthly_trend_chart.dart
 
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -18125,7 +18262,8 @@ class _MonthlyBarChart extends StatelessWidget {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\widgets\common\building_section.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\widgets\common\building_section.dart
 
 import 'package:flutter/material.dart';
 import '../../../data/models/room.dart';
@@ -18231,7 +18369,8 @@ Container(
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\widgets\common\drawer.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\widgets\common\drawer.dart
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -18475,7 +18614,8 @@ class AppDrawer extends StatelessWidget {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\widgets\common\room_card.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\widgets\common\room_card.dart
 
 import 'package:flutter/material.dart';
 import '../../../data/models/room.dart';
@@ -18900,7 +19040,8 @@ class RoomCard extends StatelessWidget {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\widgets\common\server_status_indicator.dart
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\widgets\common\server_status_indicator.dart
 
 import 'package:flutter/material.dart';
 import '../../../core/services/server_status_service.dart';
@@ -18978,99 +19119,8 @@ class _ServerStatusIndicatorState extends State<ServerStatusIndicator> {
 }
 
 ================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\main.dart
 
-import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:provider/provider.dart';
-import 'package:unila_aqi/presentation/pages/admin/building_management.dart';
-import 'package:unila_aqi/presentation/pages/admin/iot_management.dart';
-import 'package:unila_aqi/presentation/pages/admin/room_management.dart';
-import 'core/themes/app_theme.dart';
-import 'presentation/providers/auth_provider.dart';
-import 'presentation/providers/room_provider.dart';
-import 'presentation/providers/building_provider.dart';
-import 'presentation/pages/auth/mode_selection_screen.dart';
-import 'presentation/pages/dashboard/dashboard_screen.dart';
-import 'core/services/storage_service.dart';
-import 'presentation/pages/admin/profile_management.dart';
-
-void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-
-  // Initialize services
-  await StorageService().init();
-
-  runApp(
-    MultiProvider(
-      providers: [
-        ChangeNotifierProvider(create: (_) => AuthProvider()),
-        ChangeNotifierProvider(create: (_) => RoomProvider()),
-        ChangeNotifierProvider(create: (_) => BuildingProvider()),
-      ],
-      child: const MyApp(),
-    ),
-  );
-}
-
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    // Initialize socket connection when app starts
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final roomProvider = Provider.of<RoomProvider>(context, listen: false);
-      // FIXED: catchError agar rejection dari initSocket tidak unhandled.
-      roomProvider.initSocket().catchError((e) {
-        debugPrint('❌ initSocket error: $e');
-      });
-    });
-
-    return MaterialApp(
-      title: 'UNILA Air Quality Index',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
-      initialRoute: '/',
-
-      // ✅ Localization: dukung Bahasa Indonesia
-      localizationsDelegates: const [
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
-      supportedLocales: const [
-        Locale('id', 'ID'), // Bahasa Indonesia
-        Locale('en', 'US'), // Fallback (opsional)
-      ],
-      locale: const Locale('id', 'ID'), // Default seluruh app ke Indonesia
-
-      routes: {
-        '/': (context) => const ModeSelectionScreen(),
-        '/dashboard': (context) => const DashboardScreen(isAdminMode: false),
-        '/admin-dashboard': (context) => const DashboardScreen(isAdminMode: true),
-        '/admin/buildings': (context) => const BuildingManagementScreen(),
-        '/admin/rooms': (context) => const RoomManagementScreen(),
-        '/admin/iot-devices': (context) => const IoTManagementScreen(),
-        '/admin/profile': (context) => const ProfileManagementScreen(),
-      },
-      // Enable smooth scrolling
-      scrollBehavior: const MaterialScrollBehavior().copyWith(
-        physics: const BouncingScrollPhysics(),
-      ),
-      builder: (context, child) {
-        return MediaQuery(
-          data: MediaQuery.of(context).copyWith(
-            textScaler: const TextScaler.linear(1.0),
-          ),
-          child: child ?? const SizedBox(),
-        );
-      },
-    );
-  }
-}
-================================================================================================================================================================================================
-C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\pubspec.yaml
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\pubspec.yaml
 
 # File: pubspec.yaml
 
@@ -19187,9 +19237,645 @@ flutter_native_splash:
 
 ================================================================================================================================================================================================
 
+
 BACKEND:
 
-/home/fathannursidiq/UNILA-AQI/unila-aqi-backend/src/controllers/authController.js
+c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\src\app.js
+
+const mongoose = require('mongoose');
+const express = require('express');
+const cors = require('cors');
+const http = require('http');
+const socketIo = require('socket.io');
+const iotService = require('./services/iotService');
+const seedRoutes = require('./routes/seedRoutes');
+const testRoutes = require('./routes/testRoutes');
+const buildingRoutes = require('./routes/buildingRoutes');
+const roomRoutes = require('./routes/roomRoutes');
+const iotDeviceRoutes = require('./routes/iotDeviceRoutes');
+const sensorDataRoutes = require('./routes/sensorDataRoutes');
+const ingestRoutes = require('./routes/ingestRoutes'); // ✅ endpoint push dari device IoT
+
+require('dotenv').config();
+
+const User = require('./models/User');
+const Building = require('./models/Building');
+const Room = require('./models/Room');
+const IoTDevice = require('./models/IoTDevice');
+const authRoutes = require('./routes/authRoutes');
+
+// ============================================================
+// 1) VALIDASI ENVIRONMENT VARIABLE (FAIL FAST)
+// ============================================================
+if (!process.env.JWT_SECRET) {
+  console.error('❌ FATAL: JWT_SECRET is not defined in environment variables');
+  process.exit(1);
+}
+
+if (!process.env.MONGODB_URI) {
+  console.error('❌ FATAL: MONGODB_URI is not defined in environment variables');
+  process.exit(1);
+}
+
+const PORT = process.env.PORT || 5000;
+const HOST = '0.0.0.0'; // ✅ WAJIB untuk Render / Docker / VPS
+const DB_NAME = process.env.MONGODB_DB_NAME || 'data';
+
+// ============================================================
+// 2) SETUP EXPRESS + HTTP SERVER + SOCKET.IO
+// ============================================================
+const app = express();
+const server = http.createServer(app);
+
+// Handler error di level HTTP server (mis. port bentrok)
+server.on('error', (err) => {
+  console.error('❌ Server error:', err.message);
+  if (err.code === 'EADDRINUSE') {
+    console.error(`   Port ${PORT} sudah digunakan.`);
+    console.error('   Hentikan proses lain di port tersebut atau ubah PORT di .env');
+  }
+  process.exit(1);
+});
+
+const io = socketIo(server, {
+  cors: {
+    origin: '*',
+    methods: ['GET', 'POST', 'PUT', 'DELETE'],
+    credentials: true,
+  },
+  // ✅ Timeout lebih longgar untuk koneksi mobile (jaringan tidak stabil)
+  pingTimeout: 60000,
+  pingInterval: 25000,
+});
+
+// ============================================================
+// 3) MIDDLEWARE
+// ============================================================
+app.use(cors());
+app.use(express.json({ limit: '1mb' })); // batasi payload agar tidak disalahgunakan
+app.set('socketio', io);
+
+// ============================================================
+// 4) ROUTES
+// ============================================================
+app.use('/api/auth', authRoutes);
+app.use('/api/seed', seedRoutes);
+app.use('/api/test', testRoutes);
+app.use('/api/buildings', buildingRoutes);
+app.use('/api/rooms', roomRoutes);
+app.use('/api/iot-devices', iotDeviceRoutes);
+app.use('/api/sensor-data', sensorDataRoutes);
+app.use('/api/ingest', ingestRoutes); // ✅ device mengirim data ke sini (POST /api/ingest/iot)
+const dns = require('dns');
+dns.setServers(['8.8.8.8', '1.1.1.1']);
+
+// Basic route (health check)
+app.get('/', (req, res) => {
+  res.json({
+    message: 'UNILA AQI Backend API is running',
+    database: mongoose.connection.readyState === 1 ? 'Connected' : 'Disconnected',
+    dbName: mongoose.connection.db?.databaseName || DB_NAME,
+    timestamp: new Date(),
+    socketIO: 'Active',
+    env: process.env.NODE_ENV || 'development',
+  });
+});
+
+app.get('/api/simple-test', (req, res) => {
+  res.json({
+    message: 'Simple test endpoint working',
+    timestamp: new Date(),
+    status: 'OK',
+    dbConnected: mongoose.connection.readyState === 1,
+    socketConnected: io !== undefined,
+  });
+});
+
+// ============================================================
+// 5) SOCKET.IO CONNECTION HANDLER
+// ============================================================
+io.on('connection', (socket) => {
+  console.log(`🔌 New client connected: ${socket.id}`);
+
+  socket.on('join-room', (roomId) => {
+    socket.join(roomId);
+    console.log(`📡 Socket ${socket.id} joined room: ${roomId}`);
+    socket.emit('room-joined', {
+      roomId: roomId,
+      message: `Connected to room ${roomId}`,
+      timestamp: new Date(),
+    });
+  });
+
+  socket.on('leave-room', (roomId) => {
+    socket.leave(roomId);
+    console.log(`📡 Socket ${socket.id} left room: ${roomId}`);
+  });
+
+  socket.on('subscribe-dashboard', () => {
+    socket.join('dashboard');
+    console.log(`📊 Socket ${socket.id} subscribed to dashboard updates`);
+    socket.emit('dashboard-subscribed', {
+      message: 'Subscribed to dashboard updates',
+      timestamp: new Date(),
+    });
+  });
+
+  socket.on('unsubscribe-dashboard', () => {
+    socket.leave('dashboard');
+    console.log(`📊 Socket ${socket.id} unsubscribed from dashboard`);
+  });
+
+  socket.on('subscribe-room-updates', (roomId) => {
+    socket.join(`room-updates-${roomId}`);
+    console.log(`📡 Socket ${socket.id} subscribed to room ${roomId} updates`);
+  });
+
+  socket.on('request-refresh', (data) => {
+    const roomId = data?.roomId;
+    console.log(`🔄 Socket ${socket.id} requested refresh${roomId ? ` for room ${roomId}` : ''}`);
+
+    if (roomId) {
+      socket.to(roomId).emit('room-refresh-requested', {
+        requestedBy: socket.id,
+        timestamp: new Date(),
+      });
+    } else {
+      iotService.pollAllIoTDevices().catch((e) => {
+        console.error('❌ iotService.pollAllIoTDevices error:', e.message);
+      });
+
+      io.emit('refresh-started', {
+        requestedBy: socket.id,
+        timestamp: new Date(),
+      });
+    }
+
+    socket.emit('refresh-acknowledged', {
+      message: 'Refresh request received',
+      timestamp: new Date(),
+    });
+  });
+
+  socket.on('disconnect', (reason) => {
+    console.log(`🔌 Client disconnected: ${socket.id} (reason: ${reason})`);
+    socket.to('dashboard').emit('client-disconnected', {
+      socketId: socket.id,
+      timestamp: new Date(),
+      reason: reason,
+    });
+  });
+
+  socket.on('ping', (data) => {
+    const clientTime = data?.timestamp;
+    socket.emit('pong', {
+      serverTime: new Date(),
+      clientTime: clientTime,
+      latency: clientTime ? Date.now() - new Date(clientTime).getTime() : null,
+    });
+  });
+
+  socket.emit('connected', {
+    socketId: socket.id,
+    message: 'Connected to UNILA AQI WebSocket server',
+    timestamp: new Date(),
+    serverInfo: {
+      name: 'UNILA AQI Backend',
+      version: '1.0.0',
+      features: ['real-time-updates', 'room-monitoring', 'dashboard-updates', 'device-push'],
+    },
+  });
+});
+
+// ============================================================
+// 6) HELPER BROADCAST (opsional — dipakai modul lain bila perlu)
+// ============================================================
+const broadcastRoomUpdate = (roomId, data) => {
+  if (io) {
+    io.to(roomId).emit('room-update', {
+      roomId,
+      data,
+      timestamp: new Date(),
+    });
+    console.log(`📢 Broadcast update to room ${roomId}: AQI ${data.aqi}`);
+  }
+};
+
+const broadcastToAll = (event, data) => {
+  if (io) {
+    io.emit(event, data);
+  }
+};
+
+module.exports = { broadcastRoomUpdate, broadcastToAll };
+
+// ============================================================
+// 7) SEED ADMIN & SYNC HELPERS
+// ============================================================
+async function syncBuildingNames() {
+  try {
+    console.log('🔄 Syncing building names in rooms...');
+    const rooms = await Room.find().populate('building', 'name');
+    let updatedCount = 0;
+
+    for (const room of rooms) {
+      if (room.building && room.buildingName !== room.building.name) {
+        room.buildingName = room.building.name;
+        await room.save();
+        updatedCount++;
+      }
+    }
+
+    if (updatedCount > 0) {
+      console.log(`✅ Synced building names for ${updatedCount} rooms`);
+    } else {
+      console.log('✅ All room building names are already synced');
+    }
+  } catch (error) {
+    console.error('❌ Error syncing building names:', error.message);
+  }
+}
+
+const seedInitialAdmin = async () => {
+  try {
+    const { hashPassword } = require('./utils/auth');
+    const adminExists = await User.findOne({ role: 'admin' });
+
+    if (!adminExists) {
+      const hashedPassword = await hashPassword('admin123');
+      const admin = new User({
+        username: 'admin',
+        password: hashedPassword,
+        email: 'admin@unila-aqi.ac.id',
+        role: 'admin',
+      });
+
+      await admin.save();
+      console.log('✅ Initial admin user created');
+      console.log('👤 Username: admin');
+      console.log('🔑 Password: admin123');
+    } else {
+      console.log('✅ Admin user already exists');
+    }
+  } catch (error) {
+    console.error('❌ Error seeding admin:', error);
+  }
+};
+
+// ============================================================
+// 8) ENDPOINT FORCE-REFRESH (publik + throttle ringan 2 detik)
+// ============================================================
+let _lastForceRefreshAt = 0;
+const FORCE_REFRESH_COOLDOWN_MS = 2000;
+
+async function _fetchEnrichedRooms() {
+  const [rooms, devices] = await Promise.all([
+    Room.find().populate('building', 'name code').sort({ name: 1 }),
+    IoTDevice.find({}, 'name').lean(),
+  ]);
+  const deviceNameById = new Map(
+    devices.map((d) => [d._id.toString(), d.name])
+  );
+  return rooms.map((room) => {
+    const obj = room.toObject();
+    const deviceId = obj.iotDeviceId ? obj.iotDeviceId.toString() : null;
+    obj.iotDeviceName = deviceId ? (deviceNameById.get(deviceId) ?? null) : null;
+    return obj;
+  });
+}
+
+app.post('/api/force-refresh', async (req, res) => {
+  try {
+    const now = Date.now();
+    if (now - _lastForceRefreshAt < FORCE_REFRESH_COOLDOWN_MS) {
+      const rooms = await _fetchEnrichedRooms();
+      return res.json({
+        success: true,
+        throttled: true,
+        message: 'Data baru saja diperbarui',
+        timestamp: new Date(),
+        rooms,
+      });
+    }
+    _lastForceRefreshAt = now;
+
+    const result = await iotService.forcePollAll();
+    const rooms = await _fetchEnrichedRooms();
+
+    res.json({
+      success: true,
+      message: 'Force refresh completed',
+      timestamp: new Date(),
+      result,
+      rooms,
+      services: {
+        iot: 'Forced polling completed',
+      },
+    });
+  } catch (error) {
+    console.error('❌ Force refresh error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Gagal melakukan refresh',
+      error: error.message,
+    });
+  }
+});
+
+// ============================================================
+// 9) 404 & ERROR HANDLER (setelah semua route)
+// ============================================================
+app.use((req, res) => {
+  res.status(404).json({
+    success: false,
+    message: 'Endpoint not found',
+    path: req.originalUrl,
+    method: req.method,
+  });
+});
+
+app.use((err, req, res, next) => {
+  console.error('❌ Unhandled error:', err.message);
+  res.status(err.status || 500).json({
+    success: false,
+    message: err.message || 'Internal server error',
+  });
+});
+
+// ============================================================
+// 10) MONGODB CONNECT + START SERVER
+// ============================================================
+mongoose
+  .connect(process.env.MONGODB_URI, {
+    dbName: DB_NAME,
+    serverSelectionTimeoutMS: 15000, // toleransi cold start Atlas
+  })
+  .then(async () => {
+    console.log('✅ Connected to MongoDB Atlas');
+    console.log(`📊 Database: ${mongoose.connection.db.databaseName}`);
+    console.log(`📍 Host: ${mongoose.connection.host}`);
+
+    // Drop index lama & buat ulang yang sparse untuk Building.code
+    try {
+      await Building.syncIndexes();
+      console.log('✅ Building indexes synced (code sparse)');
+    } catch (syncErr) {
+      console.error('⚠️  Building index sync warning:', syncErr.message);
+    }
+
+    // Seed admin awal (jika belum ada) & sync nama gedung pada ruangan
+    await seedInitialAdmin();
+    await syncBuildingNames();
+
+    // Start background services (push mode + auto health probe 5 detik)
+    iotService.start(io);
+
+    console.log('✅ All services started');
+    console.log('   - IoT Service: ACTIVE (device push mode, auto health probe 5s)');
+
+    // ✅ START SERVER SETELAH SEMUA SIAP
+    server.listen(PORT, HOST, () => {
+      console.log('═══════════════════════════════════════════════════════');
+      console.log(`🚀 Server running on http://${HOST}:${PORT}`);
+      console.log(`🌐 API Base URL: /api`);
+      console.log(`📥 Device ingest: POST /api/ingest/iot`);
+      console.log(`📡 WebSocket ready`);
+      console.log(`🔌 Socket.IO ready for real-time updates`);
+      console.log(`🌍 Environment: ${process.env.NODE_ENV || 'development'}`);
+      console.log('═══════════════════════════════════════════════════════');
+    });
+  })
+  .catch((err) => {
+    console.error('❌ MongoDB connection error:', err.message);
+    const uri = process.env.MONGODB_URI || '';
+    const maskedUri = uri.replace(/:[^:@]*@/, ':****@');
+    console.error('Connection string:', maskedUri);
+    console.error('⚠️  Server tidak akan dijalankan sampai DB tersambung.');
+    process.exit(1); // ✅ Render akan tahu deploy gagal
+  });
+
+// ============================================================
+// 11) GRACEFUL SHUTDOWN (penting untuk Render)
+// ============================================================
+let isShuttingDown = false;
+
+const shutdown = async (signal) => {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
+
+  console.log(`\n⚠️  Received ${signal}. Shutting down gracefully...`);
+
+  try {
+    iotService.stop();
+    console.log('⏹️  Background services stopped');
+  } catch (e) {
+    console.error('⚠️  Error stopping services:', e.message);
+  }
+
+  try {
+    io.close(() => console.log('🔌 Socket.IO closed'));
+  } catch (e) {
+    console.error('⚠️  Error closing Socket.IO:', e.message);
+  }
+
+  server.close(() => {
+    console.log('🛑 HTTP server closed');
+  });
+
+  try {
+    await mongoose.disconnect();
+    console.log('🔌 MongoDB disconnected');
+  } catch (e) {
+    console.error('⚠️  Error disconnecting MongoDB:', e.message);
+  }
+
+  setTimeout(() => {
+    console.error('⏱️  Forcing exit after 10s');
+    process.exit(1);
+  }, 10000).unref();
+
+  process.exit(0);
+};
+
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
+
+process.on('unhandledRejection', (reason) => {
+  console.error('❌ Unhandled Rejection:', reason);
+});
+
+process.on('uncaughtException', (err) => {
+  console.error('❌ Uncaught Exception:', err);
+  shutdown('uncaughtException');
+});
+
+================================================================================================================================================================================================
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\src\checkDatabase.js
+
+const mongoose = require('mongoose');
+require('dotenv').config();
+
+async function checkDatabase() {
+  try {
+    console.log('🔍 Checking MongoDB Atlas Connection...');
+    
+    // Check if MONGODB_URI is set
+    if (!process.env.MONGODB_URI) {
+      throw new Error('MONGODB_URI is not set in environment variables');
+    }
+    
+    // Mask password for logging (before connection attempt)
+    const uri = process.env.MONGODB_URI;
+    const maskedUri = uri.replace(/:[^:@]*@/, ':****@');
+    console.log(`Using connection string: ${maskedUri}`);
+    
+    // Connect with timeout
+    await mongoose.connect(process.env.MONGODB_URI, {
+      serverSelectionTimeoutMS: 10000, // 10 seconds timeout
+      socketTimeoutMS: 45000, // 45 seconds socket timeout
+    });
+    
+    console.log('✅ Connected to MongoDB Atlas');
+    console.log(`📍 Host: ${mongoose.connection.host}`);
+    console.log(`📊 Database: ${mongoose.connection.db.databaseName}`);
+    console.log(`📡 State: ${mongoose.connection.readyState === 1 ? 'Connected' : 'Disconnected'}`);
+    
+    // List all collections
+    console.log('\n📚 Collections:');
+    const collections = await mongoose.connection.db.listCollections().toArray();
+    
+    if (collections.length === 0) {
+      console.log('   No collections found in database');
+    } else {
+      collections.forEach(col => {
+        console.log(`   - ${col.name}`);
+      });
+    }
+    
+    // Count documents in each collection (including dynamically found ones)
+    console.log('\n📊 Document Counts:');
+    
+    // Use the actual collection names we found, or fall back to expected ones
+    const collectionNames = collections.length > 0 
+      ? collections.map(col => col.name)
+      : ['buildings', 'rooms', 'users', 'iotdevices', 'sensordatas'];
+    
+    for (const colName of collectionNames) {
+      try {
+        const count = await mongoose.connection.db.collection(colName).countDocuments();
+        console.log(`   ${colName}: ${count} documents`);
+      } catch (err) {
+        if (err.codeName === 'NamespaceNotFound') {
+          console.log(`   ${colName}: Collection doesn't exist`);
+        } else {
+          console.log(`   ${colName}: Error - ${err.message}`);
+        }
+      }
+    }
+    
+    // Additional info with safer version checking
+    console.log('\n🔧 Additional Info:');
+    console.log(`   Mongoose version: ${mongoose.version}`);
+    
+    // Safer way to get MongoDB driver version
+    try {
+      const client = mongoose.connection.getClient();
+      let driverVersion = 'Unknown';
+      
+      // Try different ways to get driver version
+      if (client && client.options && client.options.metadata && client.options.metadata.driver) {
+        driverVersion = client.options.metadata.driver.version;
+      } else if (client && client.options && client.options.driverInfo) {
+        driverVersion = client.options.driverInfo.version || 'Available in driverInfo';
+      } else if (client && client.topology && client.topology.s && client.topology.s.options) {
+        driverVersion = client.topology.s.options.metadata?.driver?.version || 'Available in topology';
+      }
+      
+      console.log(`   MongoDB driver version: ${driverVersion}`);
+    } catch (driverErr) {
+      console.log(`   MongoDB driver version: Could not retrieve (${driverErr.message})`);
+    }
+    
+    // Get server info
+    try {
+      const serverStatus = await mongoose.connection.db.admin().serverStatus();
+      console.log(`   MongoDB server version: ${serverStatus.version}`);
+      console.log(`   MongoDB storage engine: ${serverStatus.storageEngine?.name || 'Unknown'}`);
+    } catch (statusErr) {
+      console.log(`   MongoDB server info: Could not retrieve (${statusErr.message})`);
+    }
+    
+    // Close connection gracefully
+    await mongoose.disconnect();
+    console.log('\n🔌 Disconnected from MongoDB');
+    
+    process.exit(0);
+  } catch (error) {
+    console.error('\n❌ Connection Error:', error.message);
+    
+    // More detailed error analysis
+    if (error.name === 'MongooseServerSelectionError') {
+      console.error('   This is a connection error. Possible causes:');
+      console.error('   - Network connectivity issues');
+      console.error('   - Incorrect connection string');
+      console.error('   - IP not whitelisted in Atlas');
+      console.error('   - Database cluster is paused or down');
+    } else if (error.name === 'MongooseError') {
+      console.error('   Mongoose-specific error occurred');
+    }
+    
+    console.error('\n🔧 Debug Information:');
+    console.error(`   Error name: ${error.name}`);
+    console.error(`   Error code: ${error.code || 'N/A'}`);
+    
+    // Check if it's an authentication error
+    if (error.message.includes('authentication')) {
+      console.error('   Authentication failed. Check username/password in connection string.');
+    }
+    
+    // Check if it's a DNS error
+    if (error.message.includes('getaddrinfo') || error.message.includes('ENOTFOUND')) {
+      console.error('   DNS resolution failed. Check the hostname in your connection string.');
+    }
+    
+    // Try to parse the connection string for debugging
+    try {
+      const uri = process.env.MONGODB_URI || '';
+      const match = uri.match(/mongodb\+srv:\/\/([^:]+):[^@]+@([^/]+)\/([^?]+)/);
+      if (match) {
+        console.error('\n📋 Connection String Analysis:');
+        console.error(`   Username: ${match[1]}`);
+        console.error(`   Cluster: ${match[2]}`);
+        console.error(`   Database: ${match[3]}`);
+      }
+    } catch (parseErr) {
+      // Ignore parse errors
+    }
+    
+    process.exit(1);
+  }
+}
+
+// Handle script termination
+process.on('SIGINT', async () => {
+  console.log('\n\n⚠️  Script interrupted by user');
+  try {
+    if (mongoose.connection.readyState === 1) {
+      await mongoose.disconnect();
+      console.log('🔌 Disconnected from MongoDB');
+    }
+  } catch (err) {
+    console.error('Error during disconnect:', err.message);
+  }
+  process.exit(0);
+});
+
+checkDatabase();
+
+================================================================================================================================================================================================
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\src\controllers\authController.js
 
 const User = require('../models/User');
 const { generateToken, hashPassword, comparePassword } = require('../utils/auth');
@@ -19897,7 +20583,105 @@ module.exports = {
 };
 
 ================================================================================================================================================================================================
-/home/fathannursidiq/UNILA-AQI/unila-aqi-backend/src/middleware/authMiddleware.js
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\src\generateSampleData.js
+
+// File: src/generateSampleData.js
+const mongoose = require('mongoose');
+const SensorData = require('./models/SensorData');
+const Room = require('./models/Room');
+const { calculateAQIFromPM25 } = require('./utils/aqiCalculator');
+require('dotenv').config();
+
+async function generateSampleData() {
+  try {
+    await mongoose.connect(process.env.MONGODB_URI);
+    console.log('✅ Connected to MongoDB');
+    
+    // Get all rooms
+    const rooms = await Room.find({ isActive: true });
+    console.log(`Found ${rooms.length} active rooms`);
+    
+    for (const room of rooms) {
+      console.log(`\n📊 Generating sample data for ${room.name}...`);
+      
+      // Delete existing historical data for this room
+      await SensorData.deleteMany({ roomId: room._id });
+      console.log(`   Cleared existing data`);
+      
+      const sampleData = [];
+      const now = new Date();
+      
+      // Generate 7 days of data (every 15 minutes)
+      for (let day = 7; day >= 0; day--) {
+        for (let hour = 0; hour < 24; hour++) {
+          for (let minute = 0; minute < 60; minute += 15) {
+            const timestamp = new Date(now);
+            timestamp.setDate(now.getDate() - day);
+            timestamp.setHours(hour, minute, 0, 0);
+            
+            // Add realistic variation based on time of day
+            let variation = 1.0;
+            if (hour >= 8 && hour <= 17) {
+              // Office hours - higher pollution
+              variation = 1.2 + Math.random() * 0.3;
+            } else if (hour >= 18 && hour <= 22) {
+              // Evening - moderate
+              variation = 1.0 + Math.random() * 0.2;
+            } else {
+              // Night - lower
+              variation = 0.8 + Math.random() * 0.2;
+            }
+            
+            const pm25 = Math.max(5, Math.min(150, room.currentData.pm25 * variation));
+            const pm10 = Math.max(10, Math.min(200, room.currentData.pm10 * variation));
+            const co2 = Math.max(400, Math.min(1500, room.currentData.co2 * variation));
+            const temperature = room.currentData.temperature + (Math.random() * 4 - 2);
+            const humidity = Math.max(30, Math.min(80, room.currentData.humidity + (Math.random() * 10 - 5)));
+            
+            const { aqi, category } = calculateAQIFromPM25(pm25);
+            
+            sampleData.push({
+              roomId: room._id,
+              roomName: room.name,
+              buildingName: room.buildingName,
+              aqi: aqi,
+              pm25: parseFloat(pm25.toFixed(1)),
+              pm10: parseFloat(pm10.toFixed(1)),
+              co2: Math.round(co2),
+              temperature: parseFloat(temperature.toFixed(1)),
+              humidity: Math.round(humidity),
+              category: category,
+              timestamp: timestamp
+            });
+          }
+        }
+      }
+      
+      // Insert in batches
+      const batchSize = 100;
+      for (let i = 0; i < sampleData.length; i += batchSize) {
+        const batch = sampleData.slice(i, i + batchSize);
+        await SensorData.insertMany(batch);
+        console.log(`   Inserted batch ${Math.floor(i/batchSize) + 1}/${Math.ceil(sampleData.length/batchSize)}`);
+      }
+      
+      console.log(`✅ Generated ${sampleData.length} data points for ${room.name}`);
+    }
+    
+    console.log('\n🎉 Sample data generation completed!');
+    process.exit(0);
+  } catch (error) {
+    console.error('❌ Error:', error);
+    process.exit(1);
+  }
+}
+
+generateSampleData();
+
+================================================================================================================================================================================================
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\src\middleware\authMiddleware.js
 
 const { verifyToken } = require('../utils/auth');
 
@@ -19947,7 +20731,8 @@ const adminMiddleware = (req, res, next) => {
 module.exports = { authMiddleware, adminMiddleware };
 
 ================================================================================================================================================================================================
-/home/fathannursidiq/UNILA-AQI/unila-aqi-backend/src/models/Building.js
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\src\models\Building.js
 
 const mongoose = require('mongoose');
 
@@ -19997,7 +20782,8 @@ const buildingSchema = new mongoose.Schema({
 module.exports = mongoose.model('Building', buildingSchema);
 
 ================================================================================================================================================================================================
-/home/fathannursidiq/UNILA-AQI/unila-aqi-backend/src/models/IoTDevice.js
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\src\models\IoTDevice.js
 
 const mongoose = require('mongoose');
 
@@ -20037,7 +20823,8 @@ const iotDeviceSchema = new mongoose.Schema({
 module.exports = mongoose.model('IoTDevice', iotDeviceSchema);
 
 ================================================================================================================================================================================================
-/home/fathannursidiq/UNILA-AQI/unila-aqi-backend/src/models/Room.js
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\src\models\Room.js
 
 const mongoose = require('mongoose');
 
@@ -20096,7 +20883,8 @@ const roomSchema = new mongoose.Schema({
 module.exports = mongoose.model('Room', roomSchema);
 
 ================================================================================================================================================================================================
-/home/fathannursidiq/UNILA-AQI/unila-aqi-backend/src/models/SensorData.js
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\src\models\SensorData.js
 
 const mongoose = require('mongoose');
 
@@ -20147,7 +20935,8 @@ sensorDataSchema.index({ roomId: 1, timestamp: 1, isAnomaly: 1 });
 module.exports = mongoose.model('SensorData', sensorDataSchema);
 
 ================================================================================================================================================================================================
-/home/fathannursidiq/UNILA-AQI/unila-aqi-backend/src/models/User.js
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\src\models\User.js
 
 const mongoose = require('mongoose');
 
@@ -20203,7 +20992,120 @@ emailChangeCodeExpiry: {
 module.exports = mongoose.model('User', userSchema);
 
 ================================================================================================================================================================================================
-/home/fathannursidiq/UNILA-AQI/unila-aqi-backend/src/routes/authRoutes.js
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\src\resetDatabase.js
+
+const mongoose = require('mongoose');
+const { clearSampleData } = require('./utils/seedData');
+const User = require('./models/User');
+const Building = require('./models/Building');
+const Room = require('./models/Room');
+const IoTDevice = require('./models/IoTDevice');
+const { hashPassword } = require('./utils/auth');
+require('dotenv').config();
+
+const DB_NAME = process.env.MONGODB_DB_NAME || 'data';
+
+async function dropCollectionIfExists(db, collectionName) {
+  const collections = await db
+    .listCollections({ name: collectionName }, { nameOnly: true })
+    .toArray();
+  if (collections.length > 0) {
+    await db.dropCollection(collectionName);
+    return true;
+  }
+  return false;
+}
+
+async function resetDatabase() {
+  try {
+    console.log('🔄 Resetting database...');
+
+    // autoCreate: false & autoIndex: false agar Mongoose tidak otomatis
+    // membuat ulang koleksi kosong (seperti sensordatas) saat reset.
+    await mongoose.connect(process.env.MONGODB_URI, {
+      dbName: DB_NAME,
+      autoCreate: false,
+      autoIndex: false,
+    });
+
+    const db = mongoose.connection.db;
+    console.log('✅ Connected to MongoDB Atlas');
+    console.log(`📊 Database: ${db.databaseName}`);
+
+    // Hapus seluruh data operasional (SensorData, Room, Building, IoTDevice)
+    // tanpa mengisi ulang data dummy.
+    console.log('🗑️  Menghapus seluruh data (SensorData, Room, Building, IoTDevice)...');
+    const clearResult = await clearSampleData();
+    if (!clearResult.success) {
+      throw new Error(clearResult.message || 'Gagal menghapus data');
+    }
+
+    // Drop koleksi sensordatas agar folder/koleksinya tidak ada setelah reset
+    // (akan otomatis terbuat lagi oleh MongoDB saat ada data sensor masuk).
+    const sensorDropped = await dropCollectionIfExists(db, 'sensordatas');
+    if (sensorDropped) {
+      console.log('🧹 Koleksi sensordatas dihapus (dropped)');
+    } else {
+      console.log('ℹ️  Koleksi sensordatas tidak ada (tidak dibuat)');
+    }
+
+    // Pastikan akun admin tetap tersedia agar tetap bisa login ke aplikasi
+    console.log('👤 Memeriksa akun admin...');
+    const adminExists = await User.findOne({ role: 'admin' });
+
+    if (!adminExists) {
+      const hashedPassword = await hashPassword('admin123');
+      const admin = new User({
+        username: 'admin',
+        password: hashedPassword,
+        email: 'admin@unila-aqi.ac.id',
+        role: 'admin',
+      });
+
+      await admin.save();
+      console.log('✅ Admin default dibuat');
+      console.log('👤 Username: admin');
+      console.log('🔑 Password: admin123');
+    } else {
+      console.log(`✅ Akun admin dipertahankan (${adminExists.username})`);
+    }
+
+    const [buildingCount, roomCount, deviceCount, userCount] =
+      await Promise.all([
+        Building.countDocuments(),
+        Room.countDocuments(),
+        IoTDevice.countDocuments(),
+        User.countDocuments(),
+      ]);
+
+    console.log('\n🎉 Database berhasil direset (kosong tanpa data dummy)!');
+    console.log('\n📊 Database Statistics:');
+    console.log(`🏢 Buildings   : ${buildingCount}`);
+    console.log(`🚪 Rooms       : ${roomCount}`);
+    console.log(`📡 IoT Devices : ${deviceCount}`);
+    console.log('📈 SensorData  : 0 (koleksi tidak dibuat)');
+    console.log(`👤 Users       : ${userCount}`);
+
+    await mongoose.disconnect();
+    process.exit(0);
+  } catch (error) {
+    console.error('❌ Error resetting database:', error.message);
+    console.error('Stack:', error.stack);
+
+    const uri = process.env.MONGODB_URI || '';
+    const maskedUri = uri.replace(/:[^:@]*@/, ':****@');
+    console.error('Connection string:', maskedUri);
+
+    process.exit(1);
+  }
+}
+
+resetDatabase();
+
+================================================================================================================================================================================================
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\src\routes\authRoutes.js
 
 const express = require('express');
 const router = express.Router();
@@ -20243,7 +21145,8 @@ router.post('/request-email-change', authMiddleware, requestEmailChangeCode);
 module.exports = router;
 
 ================================================================================================================================================================================================
-/home/fathannursidiq/UNILA-AQI/unila-aqi-backend/src/routes/buildingRoutes.js
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\src\routes\buildingRoutes.js
 
 const express = require('express');
 const router = express.Router();
@@ -20496,7 +21399,8 @@ router.delete('/:id', authMiddleware, adminMiddleware, async (req, res) => {
 module.exports = router;
 
 ================================================================================================================================================================================================
-/home/fathannursidiq/UNILA-AQI/unila-aqi-backend/src/routes/ingestRoutes.js
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\src\routes\ingestRoutes.js
 
 const express = require('express');
 const router = express.Router();
@@ -20527,8 +21431,8 @@ router.post('/iot', async (req, res) => {
 module.exports = router;
 
 ================================================================================================================================================================================================
-/home/fathannursidiq/UNILA-AQI/unila-aqi-backend/src/routes/iotDeviceRoutes.js
 
+c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\src\routes\iotDeviceRoutes.js
 
 const express = require('express');
 const net = require('net');
@@ -20964,7 +21868,8 @@ router.get('/service/status', authMiddleware, async (req, res) => {
 module.exports = router;
 
 ================================================================================================================================================================================================
-/home/fathannursidiq/UNILA-AQI/unila-aqi-backend/src/routes/iotDeviceRoutes.js
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\src\routes\roomRoutes.js
 
 const express = require('express');
 const router = express.Router();
@@ -21793,7 +22698,8 @@ router.post('/:id/sync-building', authMiddleware, adminMiddleware, async (req, r
 module.exports = router;
 
 ================================================================================================================================================================================================
-/home/fathannursidiq/UNILA-AQI/unila-aqi-backend/src/routes/seedRoutes.js
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\src\routes\seedRoutes.js
 
 const express = require('express');
 const router = express.Router();
@@ -21834,7 +22740,8 @@ router.post('/clear', authMiddleware, adminMiddleware, async (req, res) => {
 module.exports = router;
 
 ================================================================================================================================================================================================
-/home/fathannursidiq/UNILA-AQI/unila-aqi-backend/src/routes/sensorDataRoutes.js
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\src\routes\sensorDataRoutes.js
 
 const express = require('express');
 const router = express.Router();
@@ -22436,7 +23343,8 @@ router.get('/:roomId/daily', async (req, res) => {
 module.exports = router;
 
 ================================================================================================================================================================================================
-/home/fathannursidiq/UNILA-AQI/unila-aqi-backend/src/routes/testRoutes.js
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\src\routes\testRoutes.js
 
 const express = require('express');
 const router = express.Router();
@@ -22512,7 +23420,8 @@ router.get('/rooms', async (req, res) => {
 module.exports = router;
 
 ================================================================================================================================================================================================
-/home/fathannursidiq/UNILA-AQI/unila-aqi-backend/src/services/iotService.js
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\src\services\iotService.js
 
 const axios = require('axios');
 const crypto = require('crypto');
@@ -23402,7 +24311,204 @@ const iotService = new IoTService();
 module.exports = iotService;
 
 ================================================================================================================================================================================================
-/home/fathannursidiq/UNILA-AQI/unila-aqi-backend/src/utils/__tests__/aqiCalculator.test.js
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\src\syncBuildingNames.js
+
+const mongoose = require('mongoose');
+require('dotenv').config();
+
+async function syncBuildingNames() {
+  try {
+    console.log('🔄 Starting building name sync...');
+    
+    // Connect to MongoDB
+    console.log('🔗 Connecting to MongoDB...');
+    await mongoose.connect(process.env.MONGODB_URI);
+    console.log('✅ Connected to MongoDB');
+    
+    // Import models after connection
+    const Building = require('./models/Building');
+    const Room = require('./models/Room');
+    
+    // Get all buildings
+    const buildings = await Building.find();
+    console.log(`📊 Found ${buildings.length} buildings`);
+    
+    let totalUpdated = 0;
+    
+    // For each building, update all related rooms
+    for (const building of buildings) {
+      try {
+        const result = await Room.updateMany(
+          { building: building._id },
+          { $set: { buildingName: building.name } }
+        );
+        
+        if (result.modifiedCount > 0) {
+          console.log(`✅ Updated ${result.modifiedCount} rooms in ${building.name}`);
+          totalUpdated += result.modifiedCount;
+        }
+      } catch (buildingError) {
+        console.error(`❌ Error updating rooms in ${building.name}:`, buildingError.message);
+      }
+    }
+    
+    console.log(`🎉 Sync completed! Total ${totalUpdated} rooms updated.`);
+    
+    // Verify sync
+    console.log('🔍 Verifying sync...');
+    const rooms = await Room.find();
+    let mismatched = 0;
+    
+    for (const room of rooms) {
+      try {
+        if (room.building) {
+          const building = await Building.findById(room.building);
+          if (building && room.buildingName !== building.name) {
+            mismatched++;
+            console.log(`❌ Mismatch: Room "${room.name}" has "${room.buildingName}" but building is "${building.name}"`);
+            
+            // Auto-fix mismatch
+            room.buildingName = building.name;
+            await room.save();
+            console.log(`   ↳ Fixed: Updated to "${building.name}"`);
+          }
+        }
+      } catch (roomError) {
+        console.error(`❌ Error checking room ${room.name}:`, roomError.message);
+      }
+    }
+    
+    if (mismatched > 0) {
+      console.log(`⚠️  Found and fixed ${mismatched} mismatches`);
+    } else {
+      console.log('✅ All room building names are correctly synced!');
+    }
+    
+    // Show summary
+    console.log('\n📊 SYNC SUMMARY:');
+    console.log('----------------');
+    console.log(`Total buildings: ${buildings.length}`);
+    console.log(`Total rooms: ${rooms.length}`);
+    console.log(`Rooms updated: ${totalUpdated}`);
+    console.log(`Mismatches fixed: ${mismatched}`);
+    
+    await mongoose.disconnect();
+    console.log('🔌 Disconnected from MongoDB');
+    process.exit(0);
+  } catch (error) {
+    console.error('❌ Error:', error.message);
+    console.error('Stack:', error.stack);
+    
+    // Show connection string for debugging
+    const uri = process.env.MONGODB_URI || '';
+    const maskedUri = uri.replace(/:[^:@]*@/, ':****@');
+    console.error('Connection string:', maskedUri);
+    
+    process.exit(1);
+  }
+}
+
+// Run the sync
+syncBuildingNames();
+
+================================================================================================================================================================================================
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\src\testApi.js
+
+const axios = require('axios');
+
+async function testApi() {
+  const baseUrl = 'http://localhost:5000/api';
+  
+  console.log('🧪 Testing API Endpoints...\n');
+  
+  try {
+    // Test 1: Public endpoints
+    console.log('1. Testing public endpoints...');
+    const statusRes = await axios.get(`${baseUrl}/test/status`);
+    console.log(`   Status: ${JSON.stringify(statusRes.data.data)}`);
+    
+    // Test 2: Get buildings
+    console.log('\n2. Testing buildings endpoint...');
+    const buildingsRes = await axios.get(`${baseUrl}/test/buildings`);
+    console.log(`   Buildings count: ${buildingsRes.data.count}`);
+    
+    // Test 3: Get rooms
+    console.log('\n3. Testing rooms endpoint...');
+    const roomsRes = await axios.get(`${baseUrl}/test/rooms`);
+    console.log(`   Rooms count: ${roomsRes.data.count}`);
+    
+    // Test 4: Auth check
+    console.log('\n4. Testing auth endpoint...');
+    const authRes = await axios.get(`${baseUrl}/auth/check-admin`);
+    console.log(`   Admin registered: ${authRes.data.isRegistered}`);
+    
+    console.log('\n✅ All API tests passed!');
+  } catch (error) {
+    console.error('❌ API Test failed:', error.message);
+  }
+}
+
+testApi();
+
+================================================================================================================================================================================================
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\src\testSocket.js
+
+const io = require('socket.io-client');
+
+const socket = io('http://localhost:5000');
+
+socket.on('connect', () => {
+  console.log('✅ Connected to server');
+  
+  // Join a test room
+  socket.emit('join-room', '694d0ebcdccf55038bed798a');
+  
+  // Send ping
+  socket.emit('ping');
+});
+
+socket.on('pong', (data) => {
+  console.log('🏓 Pong received:', data);
+});
+
+socket.on('room-update', (data) => {
+  console.log('📡 Room update:', data);
+});
+
+socket.on('disconnect', () => {
+  console.log('❌ Disconnected from server');
+});
+
+socket.on('error', (error) => {
+  console.error('❌ Socket error:', error);
+});
+
+// Test sending update after 5 seconds
+setTimeout(() => {
+  console.log('🔄 Testing room update...');
+  socket.emit('room-update', {
+    roomId: '694d0ebcdccf55038bed798a',
+    data: {
+      currentAQI: 45,
+      currentData: {
+        pm25: 10,
+        pm10: 20,
+        co2: 500,
+        temperature: 25,
+        humidity: 60,
+        updatedAt: new Date()
+      },
+      updatedAt: new Date()
+    }
+  });
+}, 5000);
+
+================================================================================================================================================================================================
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\src\utils\__tests__\aqiCalculator.test.js
 
 /**
  * ============================================================================
@@ -23605,7 +24711,8 @@ describe('getAQICategory — batas kategori Permen LHK P.14/2020 (mendukung desi
 });
 
 ================================================================================================================================================================================================
-/home/fathannursidiq/UNILA-AQI/unila-aqi-backend/src/utils/aqiCalculator.js
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\src\utils\aqiCalculator.js
 
 /**
  * ISPU Calculator — Permen LHK No. P.14/MENLHK/SETJEN/KUM.1/7/2020
@@ -23837,7 +24944,8 @@ module.exports = {
 };
 
 ================================================================================================================================================================================================
-/home/fathannursidiq/UNILA-AQI/unila-aqi-backend/src/utils/auth.js
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\src\utils\auth.js
 
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
@@ -23879,7 +24987,8 @@ module.exports = {
 };
 
 ================================================================================================================================================================================================
-/home/fathannursidiq/UNILA-AQI/unila-aqi-backend/src/utils/emailService.js
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\src\utils\emailService.js
 
 const nodemailer = require('nodemailer');
 
@@ -24003,7 +25112,8 @@ module.exports = {
 };
 
 ================================================================================================================================================================================================
-/home/fathannursidiq/UNILA-AQI/unila-aqi-backend/src/utils/seedData.js
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\src\utils\seedData.js
 
 const Building = require('../models/Building');
 const Room = require('../models/Room');
@@ -24202,7 +25312,8 @@ module.exports = {
 };
 
 ================================================================================================================================================================================================
-/home/fathannursidiq/UNILA-AQI/unila-aqi-backend/src/utils/serviceLock.js
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\src\utils\serviceLock.js
 
 /**
  * Service lock — memastikan hanya SATU siklus service
@@ -24232,606 +25343,8 @@ function runExclusive(fn) {
 module.exports = { runExclusive };
 
 ================================================================================================================================================================================================
-/home/fathannursidiq/UNILA-AQI/unila-aqi-backend/src/app.js
 
-const mongoose = require('mongoose');
-const express = require('express');
-const cors = require('cors');
-const http = require('http');
-const socketIo = require('socket.io');
-const iotService = require('./services/iotService');
-const seedRoutes = require('./routes/seedRoutes');
-const testRoutes = require('./routes/testRoutes');
-const buildingRoutes = require('./routes/buildingRoutes');
-const roomRoutes = require('./routes/roomRoutes');
-const iotDeviceRoutes = require('./routes/iotDeviceRoutes');
-const sensorDataRoutes = require('./routes/sensorDataRoutes');
-const ingestRoutes = require('./routes/ingestRoutes'); // ✅ endpoint push dari device IoT
-
-require('dotenv').config();
-
-const User = require('./models/User');
-const Building = require('./models/Building');
-const Room = require('./models/Room');
-const IoTDevice = require('./models/IoTDevice');
-const authRoutes = require('./routes/authRoutes');
-
-// ============================================================
-// 1) VALIDASI ENVIRONMENT VARIABLE (FAIL FAST)
-// ============================================================
-if (!process.env.JWT_SECRET) {
-  console.error('❌ FATAL: JWT_SECRET is not defined in environment variables');
-  process.exit(1);
-}
-
-if (!process.env.MONGODB_URI) {
-  console.error('❌ FATAL: MONGODB_URI is not defined in environment variables');
-  process.exit(1);
-}
-
-const PORT = process.env.PORT || 5000;
-const HOST = '0.0.0.0'; // ✅ WAJIB untuk Render / Docker / VPS
-const DB_NAME = process.env.MONGODB_DB_NAME || 'data';
-
-// ============================================================
-// 2) SETUP EXPRESS + HTTP SERVER + SOCKET.IO
-// ============================================================
-const app = express();
-const server = http.createServer(app);
-
-// Handler error di level HTTP server (mis. port bentrok)
-server.on('error', (err) => {
-  console.error('❌ Server error:', err.message);
-  if (err.code === 'EADDRINUSE') {
-    console.error(`   Port ${PORT} sudah digunakan.`);
-    console.error('   Hentikan proses lain di port tersebut atau ubah PORT di .env');
-  }
-  process.exit(1);
-});
-
-const io = socketIo(server, {
-  cors: {
-    origin: '*',
-    methods: ['GET', 'POST', 'PUT', 'DELETE'],
-    credentials: true,
-  },
-  // ✅ Timeout lebih longgar untuk koneksi mobile (jaringan tidak stabil)
-  pingTimeout: 60000,
-  pingInterval: 25000,
-});
-
-// ============================================================
-// 3) MIDDLEWARE
-// ============================================================
-app.use(cors());
-app.use(express.json({ limit: '1mb' })); // batasi payload agar tidak disalahgunakan
-app.set('socketio', io);
-
-// ============================================================
-// 4) ROUTES
-// ============================================================
-app.use('/api/auth', authRoutes);
-app.use('/api/seed', seedRoutes);
-app.use('/api/test', testRoutes);
-app.use('/api/buildings', buildingRoutes);
-app.use('/api/rooms', roomRoutes);
-app.use('/api/iot-devices', iotDeviceRoutes);
-app.use('/api/sensor-data', sensorDataRoutes);
-app.use('/api/ingest', ingestRoutes); // ✅ device mengirim data ke sini (POST /api/ingest/iot)
-const dns = require('dns');
-dns.setServers(['8.8.8.8', '1.1.1.1']);
-
-// Basic route (health check)
-app.get('/', (req, res) => {
-  res.json({
-    message: 'UNILA AQI Backend API is running',
-    database: mongoose.connection.readyState === 1 ? 'Connected' : 'Disconnected',
-    dbName: mongoose.connection.db?.databaseName || DB_NAME,
-    timestamp: new Date(),
-    socketIO: 'Active',
-    env: process.env.NODE_ENV || 'development',
-  });
-});
-
-app.get('/api/simple-test', (req, res) => {
-  res.json({
-    message: 'Simple test endpoint working',
-    timestamp: new Date(),
-    status: 'OK',
-    dbConnected: mongoose.connection.readyState === 1,
-    socketConnected: io !== undefined,
-  });
-});
-
-// ============================================================
-// 5) SOCKET.IO CONNECTION HANDLER
-// ============================================================
-io.on('connection', (socket) => {
-  console.log(`🔌 New client connected: ${socket.id}`);
-
-  socket.on('join-room', (roomId) => {
-    socket.join(roomId);
-    console.log(`📡 Socket ${socket.id} joined room: ${roomId}`);
-    socket.emit('room-joined', {
-      roomId: roomId,
-      message: `Connected to room ${roomId}`,
-      timestamp: new Date(),
-    });
-  });
-
-  socket.on('leave-room', (roomId) => {
-    socket.leave(roomId);
-    console.log(`📡 Socket ${socket.id} left room: ${roomId}`);
-  });
-
-  socket.on('subscribe-dashboard', () => {
-    socket.join('dashboard');
-    console.log(`📊 Socket ${socket.id} subscribed to dashboard updates`);
-    socket.emit('dashboard-subscribed', {
-      message: 'Subscribed to dashboard updates',
-      timestamp: new Date(),
-    });
-  });
-
-  socket.on('unsubscribe-dashboard', () => {
-    socket.leave('dashboard');
-    console.log(`📊 Socket ${socket.id} unsubscribed from dashboard`);
-  });
-
-  socket.on('subscribe-room-updates', (roomId) => {
-    socket.join(`room-updates-${roomId}`);
-    console.log(`📡 Socket ${socket.id} subscribed to room ${roomId} updates`);
-  });
-
-  socket.on('request-refresh', (data) => {
-    const roomId = data?.roomId;
-    console.log(`🔄 Socket ${socket.id} requested refresh${roomId ? ` for room ${roomId}` : ''}`);
-
-    if (roomId) {
-      socket.to(roomId).emit('room-refresh-requested', {
-        requestedBy: socket.id,
-        timestamp: new Date(),
-      });
-    } else {
-      iotService.pollAllIoTDevices().catch((e) => {
-        console.error('❌ iotService.pollAllIoTDevices error:', e.message);
-      });
-
-      io.emit('refresh-started', {
-        requestedBy: socket.id,
-        timestamp: new Date(),
-      });
-    }
-
-    socket.emit('refresh-acknowledged', {
-      message: 'Refresh request received',
-      timestamp: new Date(),
-    });
-  });
-
-  socket.on('disconnect', (reason) => {
-    console.log(`🔌 Client disconnected: ${socket.id} (reason: ${reason})`);
-    socket.to('dashboard').emit('client-disconnected', {
-      socketId: socket.id,
-      timestamp: new Date(),
-      reason: reason,
-    });
-  });
-
-  socket.on('ping', (data) => {
-    const clientTime = data?.timestamp;
-    socket.emit('pong', {
-      serverTime: new Date(),
-      clientTime: clientTime,
-      latency: clientTime ? Date.now() - new Date(clientTime).getTime() : null,
-    });
-  });
-
-  socket.emit('connected', {
-    socketId: socket.id,
-    message: 'Connected to UNILA AQI WebSocket server',
-    timestamp: new Date(),
-    serverInfo: {
-      name: 'UNILA AQI Backend',
-      version: '1.0.0',
-      features: ['real-time-updates', 'room-monitoring', 'dashboard-updates', 'device-push'],
-    },
-  });
-});
-
-// ============================================================
-// 6) HELPER BROADCAST (opsional — dipakai modul lain bila perlu)
-// ============================================================
-const broadcastRoomUpdate = (roomId, data) => {
-  if (io) {
-    io.to(roomId).emit('room-update', {
-      roomId,
-      data,
-      timestamp: new Date(),
-    });
-    console.log(`📢 Broadcast update to room ${roomId}: AQI ${data.aqi}`);
-  }
-};
-
-const broadcastToAll = (event, data) => {
-  if (io) {
-    io.emit(event, data);
-  }
-};
-
-module.exports = { broadcastRoomUpdate, broadcastToAll };
-
-// ============================================================
-// 7) SEED ADMIN & SYNC HELPERS
-// ============================================================
-async function syncBuildingNames() {
-  try {
-    console.log('🔄 Syncing building names in rooms...');
-    const rooms = await Room.find().populate('building', 'name');
-    let updatedCount = 0;
-
-    for (const room of rooms) {
-      if (room.building && room.buildingName !== room.building.name) {
-        room.buildingName = room.building.name;
-        await room.save();
-        updatedCount++;
-      }
-    }
-
-    if (updatedCount > 0) {
-      console.log(`✅ Synced building names for ${updatedCount} rooms`);
-    } else {
-      console.log('✅ All room building names are already synced');
-    }
-  } catch (error) {
-    console.error('❌ Error syncing building names:', error.message);
-  }
-}
-
-const seedInitialAdmin = async () => {
-  try {
-    const { hashPassword } = require('./utils/auth');
-    const adminExists = await User.findOne({ role: 'admin' });
-
-    if (!adminExists) {
-      const hashedPassword = await hashPassword('admin123');
-      const admin = new User({
-        username: 'admin',
-        password: hashedPassword,
-        email: 'admin@unila-aqi.ac.id',
-        role: 'admin',
-      });
-
-      await admin.save();
-      console.log('✅ Initial admin user created');
-      console.log('👤 Username: admin');
-      console.log('🔑 Password: admin123');
-    } else {
-      console.log('✅ Admin user already exists');
-    }
-  } catch (error) {
-    console.error('❌ Error seeding admin:', error);
-  }
-};
-
-// ============================================================
-// 8) ENDPOINT FORCE-REFRESH (publik + throttle ringan 2 detik)
-// ============================================================
-let _lastForceRefreshAt = 0;
-const FORCE_REFRESH_COOLDOWN_MS = 2000;
-
-async function _fetchEnrichedRooms() {
-  const [rooms, devices] = await Promise.all([
-    Room.find().populate('building', 'name code').sort({ name: 1 }),
-    IoTDevice.find({}, 'name').lean(),
-  ]);
-  const deviceNameById = new Map(
-    devices.map((d) => [d._id.toString(), d.name])
-  );
-  return rooms.map((room) => {
-    const obj = room.toObject();
-    const deviceId = obj.iotDeviceId ? obj.iotDeviceId.toString() : null;
-    obj.iotDeviceName = deviceId ? (deviceNameById.get(deviceId) ?? null) : null;
-    return obj;
-  });
-}
-
-app.post('/api/force-refresh', async (req, res) => {
-  try {
-    const now = Date.now();
-    if (now - _lastForceRefreshAt < FORCE_REFRESH_COOLDOWN_MS) {
-      const rooms = await _fetchEnrichedRooms();
-      return res.json({
-        success: true,
-        throttled: true,
-        message: 'Data baru saja diperbarui',
-        timestamp: new Date(),
-        rooms,
-      });
-    }
-    _lastForceRefreshAt = now;
-
-    const result = await iotService.forcePollAll();
-    const rooms = await _fetchEnrichedRooms();
-
-    res.json({
-      success: true,
-      message: 'Force refresh completed',
-      timestamp: new Date(),
-      result,
-      rooms,
-      services: {
-        iot: 'Forced polling completed',
-      },
-    });
-  } catch (error) {
-    console.error('❌ Force refresh error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Gagal melakukan refresh',
-      error: error.message,
-    });
-  }
-});
-
-// ============================================================
-// 9) 404 & ERROR HANDLER (setelah semua route)
-// ============================================================
-app.use((req, res) => {
-  res.status(404).json({
-    success: false,
-    message: 'Endpoint not found',
-    path: req.originalUrl,
-    method: req.method,
-  });
-});
-
-app.use((err, req, res, next) => {
-  console.error('❌ Unhandled error:', err.message);
-  res.status(err.status || 500).json({
-    success: false,
-    message: err.message || 'Internal server error',
-  });
-});
-
-// ============================================================
-// 10) MONGODB CONNECT + START SERVER
-// ============================================================
-mongoose
-  .connect(process.env.MONGODB_URI, {
-    dbName: DB_NAME,
-    serverSelectionTimeoutMS: 15000, // toleransi cold start Atlas
-  })
-  .then(async () => {
-    console.log('✅ Connected to MongoDB Atlas');
-    console.log(`📊 Database: ${mongoose.connection.db.databaseName}`);
-    console.log(`📍 Host: ${mongoose.connection.host}`);
-
-    // Drop index lama & buat ulang yang sparse untuk Building.code
-    try {
-      await Building.syncIndexes();
-      console.log('✅ Building indexes synced (code sparse)');
-    } catch (syncErr) {
-      console.error('⚠️  Building index sync warning:', syncErr.message);
-    }
-
-    // Seed admin awal (jika belum ada) & sync nama gedung pada ruangan
-    await seedInitialAdmin();
-    await syncBuildingNames();
-
-    // Start background services (push mode + auto health probe 5 detik)
-    iotService.start(io);
-
-    console.log('✅ All services started');
-    console.log('   - IoT Service: ACTIVE (device push mode, auto health probe 5s)');
-
-    // ✅ START SERVER SETELAH SEMUA SIAP
-    server.listen(PORT, HOST, () => {
-      console.log('═══════════════════════════════════════════════════════');
-      console.log(`🚀 Server running on http://${HOST}:${PORT}`);
-      console.log(`🌐 API Base URL: /api`);
-      console.log(`📥 Device ingest: POST /api/ingest/iot`);
-      console.log(`📡 WebSocket ready`);
-      console.log(`🔌 Socket.IO ready for real-time updates`);
-      console.log(`🌍 Environment: ${process.env.NODE_ENV || 'development'}`);
-      console.log('═══════════════════════════════════════════════════════');
-    });
-  })
-  .catch((err) => {
-    console.error('❌ MongoDB connection error:', err.message);
-    const uri = process.env.MONGODB_URI || '';
-    const maskedUri = uri.replace(/:[^:@]*@/, ':****@');
-    console.error('Connection string:', maskedUri);
-    console.error('⚠️  Server tidak akan dijalankan sampai DB tersambung.');
-    process.exit(1); // ✅ Render akan tahu deploy gagal
-  });
-
-// ============================================================
-// 11) GRACEFUL SHUTDOWN (penting untuk Render)
-// ============================================================
-let isShuttingDown = false;
-
-const shutdown = async (signal) => {
-  if (isShuttingDown) return;
-  isShuttingDown = true;
-
-  console.log(`\n⚠️  Received ${signal}. Shutting down gracefully...`);
-
-  try {
-    iotService.stop();
-    console.log('⏹️  Background services stopped');
-  } catch (e) {
-    console.error('⚠️  Error stopping services:', e.message);
-  }
-
-  try {
-    io.close(() => console.log('🔌 Socket.IO closed'));
-  } catch (e) {
-    console.error('⚠️  Error closing Socket.IO:', e.message);
-  }
-
-  server.close(() => {
-    console.log('🛑 HTTP server closed');
-  });
-
-  try {
-    await mongoose.disconnect();
-    console.log('🔌 MongoDB disconnected');
-  } catch (e) {
-    console.error('⚠️  Error disconnecting MongoDB:', e.message);
-  }
-
-  setTimeout(() => {
-    console.error('⏱️  Forcing exit after 10s');
-    process.exit(1);
-  }, 10000).unref();
-
-  process.exit(0);
-};
-
-process.on('SIGTERM', () => shutdown('SIGTERM'));
-process.on('SIGINT', () => shutdown('SIGINT'));
-
-process.on('unhandledRejection', (reason) => {
-  console.error('❌ Unhandled Rejection:', reason);
-});
-
-process.on('uncaughtException', (err) => {
-  console.error('❌ Uncaught Exception:', err);
-  shutdown('uncaughtException');
-});
-
-================================================================================================================================================================================================
-/home/fathannursidiq/UNILA-AQI/unila-aqi-backend/src/resetDatabase.js
-
-const mongoose = require('mongoose');
-const { clearSampleData } = require('./utils/seedData');
-const User = require('./models/User');
-const Building = require('./models/Building');
-const Room = require('./models/Room');
-const IoTDevice = require('./models/IoTDevice');
-const { hashPassword } = require('./utils/auth');
-require('dotenv').config();
-
-const DB_NAME = process.env.MONGODB_DB_NAME || 'data';
-
-async function dropCollectionIfExists(db, collectionName) {
-  const collections = await db
-    .listCollections({ name: collectionName }, { nameOnly: true })
-    .toArray();
-  if (collections.length > 0) {
-    await db.dropCollection(collectionName);
-    return true;
-  }
-  return false;
-}
-
-async function resetDatabase() {
-  try {
-    console.log('🔄 Resetting database...');
-
-    // autoCreate: false & autoIndex: false agar Mongoose tidak otomatis
-    // membuat ulang koleksi kosong (seperti sensordatas) saat reset.
-    await mongoose.connect(process.env.MONGODB_URI, {
-      dbName: DB_NAME,
-      autoCreate: false,
-      autoIndex: false,
-    });
-
-    const db = mongoose.connection.db;
-    console.log('✅ Connected to MongoDB Atlas');
-    console.log(`📊 Database: ${db.databaseName}`);
-
-    // Hapus seluruh data operasional (SensorData, Room, Building, IoTDevice)
-    // tanpa mengisi ulang data dummy.
-    console.log('🗑️  Menghapus seluruh data (SensorData, Room, Building, IoTDevice)...');
-    const clearResult = await clearSampleData();
-    if (!clearResult.success) {
-      throw new Error(clearResult.message || 'Gagal menghapus data');
-    }
-
-    // Drop koleksi sensordatas agar folder/koleksinya tidak ada setelah reset
-    // (akan otomatis terbuat lagi oleh MongoDB saat ada data sensor masuk).
-    const sensorDropped = await dropCollectionIfExists(db, 'sensordatas');
-    if (sensorDropped) {
-      console.log('🧹 Koleksi sensordatas dihapus (dropped)');
-    } else {
-      console.log('ℹ️  Koleksi sensordatas tidak ada (tidak dibuat)');
-    }
-
-    // Pastikan akun admin tetap tersedia agar tetap bisa login ke aplikasi
-    console.log('👤 Memeriksa akun admin...');
-    const adminExists = await User.findOne({ role: 'admin' });
-
-    if (!adminExists) {
-      const hashedPassword = await hashPassword('admin123');
-      const admin = new User({
-        username: 'admin',
-        password: hashedPassword,
-        email: 'admin@unila-aqi.ac.id',
-        role: 'admin',
-      });
-
-      await admin.save();
-      console.log('✅ Admin default dibuat');
-      console.log('👤 Username: admin');
-      console.log('🔑 Password: admin123');
-    } else {
-      console.log(`✅ Akun admin dipertahankan (${adminExists.username})`);
-    }
-
-    const [buildingCount, roomCount, deviceCount, userCount] =
-      await Promise.all([
-        Building.countDocuments(),
-        Room.countDocuments(),
-        IoTDevice.countDocuments(),
-        User.countDocuments(),
-      ]);
-
-    console.log('\n🎉 Database berhasil direset (kosong tanpa data dummy)!');
-    console.log('\n📊 Database Statistics:');
-    console.log(`🏢 Buildings   : ${buildingCount}`);
-    console.log(`🚪 Rooms       : ${roomCount}`);
-    console.log(`📡 IoT Devices : ${deviceCount}`);
-    console.log('📈 SensorData  : 0 (koleksi tidak dibuat)');
-    console.log(`👤 Users       : ${userCount}`);
-
-    await mongoose.disconnect();
-    process.exit(0);
-  } catch (error) {
-    console.error('❌ Error resetting database:', error.message);
-    console.error('Stack:', error.stack);
-
-    const uri = process.env.MONGODB_URI || '';
-    const maskedUri = uri.replace(/:[^:@]*@/, ':****@');
-    console.error('Connection string:', maskedUri);
-
-    process.exit(1);
-  }
-}
-
-resetDatabase();
-
-================================================================================================================================================================================================
-/home/fathannursidiq/UNILA-AQI/unila-aqi-backend/.env
-
-ALLOW_PRIVATE_IOT_ENDPOINTS=true
-EMAIL_USER=fathannursidiq01@gmail.com
-INGEST_SECRET=8942d3a892bfbe61d1e604f7d08bec8f81f71b67eda347a6d75f3cd1ae622d7b
-INGEST_URL=https://unila-aqi-lt8b.onrender.com/api/ingest/iot
-JWT_SECRET=unila_aqi_secret_key_2025_vvyynnssxx141
-MONGODB_URI=mongodb+srv://fathannursidiq:cVrpZXkJPWDESF2F@unila-aqi-cluster.oxakb3w.mongodb.net/
-NODE_ENV=development
-PORT=5000
-SMTP_FROM=unilaaqi@inboxtaken.com
-SMTP_HOST=smtp.emailsbit.com
-SMTP_PASSWORD=P489dFNLj5oODxOiUuTcTdKwYkK7
-SMTP_PORT=588
-SMTP_SECURITY=STARTTLS
-SMTP_USERNAME=graph-3c8f56b48e9c197d
-
-================================================================================================================================================================================================
-/home/fathannursidiq/UNILA-AQI/unila-aqi-backend/Dockerfile
+c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\Dockerfile
 
 FROM node:20-alpine
 
@@ -24847,7 +25360,8 @@ EXPOSE 5000
 CMD ["node", "src/app.js"]
 
 ================================================================================================================================================================================================
-/home/fathannursidiq/UNILA-AQI/unila-aqi-backend/package.json
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\package.json
 
 {
   "name": "unila-aqi-backend",
@@ -24897,9 +25411,10 @@ CMD ["node", "src/app.js"]
 
 ================================================================================================================================================================================================
 
+
 IOT SIMULATOR:
 
-/home/fathannursidiq/UNILA-AQI/unila-iot-simulator/csvLoader.js
+c:\Users\Fathan\Develop\UNILA-AQI\unila-iot-simulator\csvLoader.js
 
 const fs = require('fs');
 const path = require('path');
@@ -24960,7 +25475,7 @@ module.exports = { loadWeeklyBreakpoints };
 
 ================================================================================================================================================================================================
 
-/home/fathannursidiq/UNILA-AQI/unila-iot-simulator/iot-simulator-h18.js
+c:\Users\Fathan\Develop\UNILA-AQI\unila-iot-simulator\iot-simulator-h18.js
 
 const http = require('http');
 const url = require('url');
@@ -25560,7 +26075,8 @@ server.listen(PORT, HOST, () => {
 });
 
 ================================================================================================================================================================================================
-/home/fathannursidiq/UNILA-AQI/unila-iot-simulator/iot-simulator-h19.js
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila-iot-simulator\iot-simulator-h19.js
 
 const http = require('http');
 const url = require('url');
@@ -26160,7 +26676,8 @@ server.listen(PORT, HOST, () => {
 });
 
 ================================================================================================================================================================================================
-/home/fathannursidiq/UNILA-AQI/unila-iot-simulator/iot-simulator-labKom.js
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila-iot-simulator\iot-simulator-labKom.js
 
 const http = require('http');
 const url = require('url');
@@ -26760,7 +27277,8 @@ server.listen(PORT, HOST, () => {
 });
 
 ================================================================================================================================================================================================
-/home/fathannursidiq/UNILA-AQI/unila-iot-simulator/iot-simulator-labTd.js
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila-iot-simulator\iot-simulator-labTd.js
 
 const http = require('http');
 const url = require('url');
@@ -27360,7 +27878,8 @@ server.listen(PORT, HOST, () => {
 });
 
 ================================================================================================================================================================================================
-/home/fathannursidiq/UNILA-AQI/unila-iot-simulator/iot-simulator-labTele.js
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila-iot-simulator\iot-simulator-labTele.js
 
 const http = require('http');
 const url = require('url');
@@ -27960,7 +28479,8 @@ server.listen(PORT, HOST, () => {
 });
 
 ================================================================================================================================================================================================
-/home/fathannursidiq/UNILA-AQI/unila-iot-simulator/iot-simulator-ruangSeminarLantai1.js
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila-iot-simulator\iot-simulator-ruangSeminarLantai1.js
 
 const http = require('http');
 const url = require('url');
@@ -28560,7 +29080,8 @@ server.listen(PORT, HOST, () => {
 });
 
 ================================================================================================================================================================================================
-/home/fathannursidiq/UNILA-AQI/unila-iot-simulator/package.json
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila-iot-simulator\package.json
 
 {
   "name": "unila-aqi-iot-simulator",
@@ -28591,9 +29112,7 @@ server.listen(PORT, HOST, () => {
 
 ================================================================================================================================================================================================
 
-UBUNTU SERVER
-
-/home/fathannursidiq/UNILA-AQI/ecosystem.config.js
+c:\Users\Fathan\Develop\UNILA-AQI\ecosystem.config.js
 
 const fs = require('fs');
 const path = require('path');
@@ -28644,3 +29163,5 @@ module.exports = {
     })),
   ],
 };
+
+================================================================================================================================================================================================

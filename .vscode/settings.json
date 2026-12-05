@@ -1,0 +1,12 @@
+{
+  "emeraldwalk.runonsave": {
+    "commands": [
+      {
+        "match": "\\.(dart|js|yaml)$|package\\.json$|Dockerfile$",
+        "notMatch": "(version\\.txt|export-version\\.js|\\.vscode|node_modules|build|\\.dart_tool)",
+        "isAsync": true,
+        "cmd": "node \"${workspaceFolder}/scripts/export-version.js\""
+      }
+    ]
+  }
+}
