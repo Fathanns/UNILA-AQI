@@ -1378,6 +1378,34 @@ class SocketService {
     });
 
     // 🔥 BARU: IoT device status realtime handler (online/offline)
+    // Building updated handler (nama/kode gedung diubah)
+    _socket!.on('building-updated', (data) {
+      final map = _asMap(data);
+      if (map == null) return;
+
+      if (kDebugMode) {
+        print('🏢 Building updated: ${map['buildingId']} -> ${map['name']}');
+      }
+
+      if (_eventHandlers.containsKey('building-updated')) {
+        for (final handler in _eventHandlers['building-updated']!) {
+          try {
+            handler(map);
+          } catch (e) {
+            if (kDebugMode) {
+              print('❌ Error in building-updated handler: $e');
+            }
+          }
+        }
+      }
+
+      _dataController.add({
+        'type': 'building-updated',
+        'data': map,
+        'timestamp': DateTime.now(),
+      });
+    });
+
     _socket!.on('iot-device-status', (data) {
       final map = _asMap(data);
       if (map == null) return;
@@ -5313,6 +5341,8 @@ class RoomRepository {
 C:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\admin\building_management.dart
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../providers/room_provider.dart';
 import '../../../data/repositories/building_repository.dart';
 import '../../../data/models/building.dart';
 import '../../../core/utils/helpers.dart';
@@ -6083,6 +6113,12 @@ class _AddEditBuildingScreenState extends State<AddEditBuildingScreen> {
               : _descriptionController.text.trim(),
         );
         if (mounted) {
+          // Sinkronkan nama gedung ke Dashboard secara instan (0 ms delay)
+          Provider.of<RoomProvider>(context, listen: false)
+              .updateBuildingNameLocally(
+            widget.building!.id,
+            _nameController.text.trim(),
+          );
           Helpers.showSnackBar(context, 'Gedung berhasil diperbarui');
         }
       } else {
@@ -11009,10 +11045,6 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   final TextEditingController _searchController = TextEditingController();
 
-  // Data ruangan diperbarui realtime oleh RoomProvider (via socket).
-  // Layar ini hanya menampilkan notifikasi perubahan nama ruangan.
-  StreamSubscription<Map<String, dynamic>>? _realtimeSubscription;
-
   final ServerStatusService _serverStatusService = ServerStatusService();
   bool _wasOffline = false;
   bool _isMounted = false;
@@ -11038,28 +11070,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _serverStatusService.status.addListener(_onServerStatusChanged);
 
       _loadInitialData();
-      _subscribeRoomNameNotification();
-    });
-  }
-
-  void _subscribeRoomNameNotification() {
-    _realtimeSubscription?.cancel();
-    _realtimeSubscription = SocketService().dataStream.listen((event) {
-      if (!_isMounted || event['type'] != 'room-name-changed') return;
-
-      final raw = event['data'];
-      if (raw is! Map) return;
-
-      final oldName = raw['oldName']?.toString() ?? '-';
-      final newName = raw['newName']?.toString() ?? '-';
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Nama ruangan diperbarui: $oldName -> $newName'),
-          backgroundColor: Colors.blue,
-          duration: const Duration(seconds: 2),
-        ),
-      );
     });
   }
 
@@ -11098,7 +11108,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void dispose() {
     _isMounted = false;
     _serverStatusService.status.removeListener(_onServerStatusChanged);
-    _realtimeSubscription?.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -13720,8 +13729,6 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
   final GlobalKey<MonthlyTrendChartState> _monthlyTrendKey =
       GlobalKey<MonthlyTrendChartState>();
 
-  String? _lastNotificationMessage;
-  DateTime? _lastNotificationTime;
 
   bool _isRefreshing = false;
   bool _isMounted = false;
@@ -13787,10 +13794,24 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     if (raw is! Map) return;
     final data = Map<String, dynamic>.from(raw);
 
+    final type = event['type'];
+
+    if (type == 'building-updated') {
+      final bId = data['buildingId']?.toString();
+      final newName = data['name']?.toString();
+      if (bId != null &&
+          newName != null &&
+          newName.isNotEmpty &&
+          bId == _currentRoomData.buildingId) {
+        _applyRoomUpdate(
+          RoomRealtime.merge(_currentRoomData, {'buildingName': newName}),
+        );
+      }
+      return;
+    }
+
     // Hanya proses event untuk ruangan ini.
     if (RoomRealtime.roomIdOf(data) != widget.room.id) return;
-
-    final type = event['type'];
 
     if (type == 'dashboard-update') {
       // Perubahan data sensor.
@@ -13808,21 +13829,8 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
         return;
       }
 
-      final previous = _currentRoomData;
-      final merged = RoomRealtime.merge(previous, snap);
+      final merged = RoomRealtime.merge(_currentRoomData, snap);
       _applyRoomUpdate(merged);
-
-      if (merged.name != previous.name) {
-        _showNotification(
-          'Nama ruangan diperbarui: ${previous.name} -> ${merged.name}',
-          'info',
-        );
-      } else if (merged.buildingName != previous.buildingName) {
-        _showNotification(
-          'Nama gedung diperbarui: ${merged.buildingName}',
-          'info',
-        );
-      }
     }
   }
 
@@ -13840,68 +13848,6 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     super.dispose();
   }
 
-  void _showNotification(String message, String type) {
-    if (!_isMounted) return;
-
-    // Throttling: cegah pesan yang sama muncul berulang dalam 10 detik
-    final now = DateTime.now();
-    if (_lastNotificationMessage == message &&
-        _lastNotificationTime != null &&
-        now.difference(_lastNotificationTime!).inSeconds < 10) {
-      return;
-    }
-    _lastNotificationMessage = message;
-    _lastNotificationTime = now;
-
-    Color backgroundColor;
-    IconData icon;
-
-    switch (type) {
-      case 'warning':
-        backgroundColor = Colors.orange.withOpacity(0.9);
-        icon = Icons.warning_rounded;
-        break;
-      case 'error':
-        backgroundColor = Colors.red.withOpacity(0.9);
-        icon = Icons.error_rounded;
-        break;
-      case 'success':
-        backgroundColor = Colors.green.withOpacity(0.9);
-        icon = Icons.check_circle_rounded;
-        break;
-      default:
-        backgroundColor = Colors.blue.withOpacity(0.9);
-        icon = Icons.info_rounded;
-    }
-
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            Icon(icon, color: Colors.white, size: 20),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                message,
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
-          ],
-        ),
-        backgroundColor: backgroundColor,
-        duration: const Duration(seconds: 3),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
-      ),
-    );
-  }
 
   /// Fetch data terbaru dari server — dipakai manual refresh & sinkronisasi
   /// setelah koneksi pulih. Jika [forceUpdate] = true (tombol refresh AppBar),
@@ -15101,6 +15047,44 @@ class RoomProvider with ChangeNotifier {
         _rooms.removeWhere((room) => room.id == id);
         _commitChange();
         break;
+      case 'building-updated':
+        final bId = data['buildingId']?.toString();
+        final newName = data['name']?.toString();
+        if (bId != null && newName != null && newName.isNotEmpty) {
+          updateBuildingNameLocally(bId, newName);
+        }
+        break;
+      case 'iot-device-updated':
+        final action = data['action']?.toString();
+        final rawDevice = data['device'];
+        final deviceMap =
+            rawDevice is Map ? Map<String, dynamic>.from(rawDevice) : null;
+        final deviceId =
+            (data['deviceId'] ?? deviceMap?['id'] ?? deviceMap?['_id'])
+                ?.toString();
+        if (deviceId == null || deviceId.isEmpty) return;
+
+        bool changed = false;
+        for (int i = 0; i < _rooms.length; i++) {
+          if (_rooms[i].iotDeviceId == deviceId) {
+            if (action == 'deleted') {
+              _rooms[i] = RoomRealtime.merge(_rooms[i], {
+                'iotDeviceId': null,
+                'iotDeviceName': null,
+              });
+              changed = true;
+            } else if (deviceMap?['name'] != null) {
+              _rooms[i] = RoomRealtime.merge(_rooms[i], {
+                'iotDeviceName': deviceMap!['name'].toString(),
+              });
+              changed = true;
+            }
+          }
+        }
+        if (changed) {
+          _commitChange();
+        }
+        break;
     }
   }
 
@@ -15142,6 +15126,34 @@ class RoomProvider with ChangeNotifier {
       _rooms[idx] = RoomRealtime.merge(_rooms[idx], snap);
     }
     _commitChange();
+  }
+
+  /// Perbarui nama gedung di semua ruangan terkait secara instan
+  /// (dipanggil dari event socket 'building-updated' maupun langsung setelah edit gedung).
+  void updateBuildingNameLocally(String buildingId, String newName) {
+    bool changed = false;
+    String? previousName;
+
+    for (int i = 0; i < _rooms.length; i++) {
+      if (_rooms[i].buildingId == buildingId &&
+          _rooms[i].buildingName != newName) {
+        previousName ??= _rooms[i].buildingName;
+        _rooms[i] = RoomRealtime.merge(_rooms[i], {'buildingName': newName});
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      if (previousName != null && _selectedBuilding == previousName) {
+        _selectedBuilding = newName;
+      }
+      _commitChange();
+      try {
+        _storageService.setJson(_cacheKey, {
+          'data': _rooms.map((r) => r.toJson()).toList(),
+        });
+      } catch (_) {}
+    }
   }
 
   void _commitChange() {
@@ -20406,6 +20418,19 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
         { building: building._id },
         { $set: { buildingName: building.name } }
       );
+
+      // Broadcast real-time agar Dashboard, Room Detail, dan Kelola Ruangan
+      // langsung menampilkan nama gedung baru tanpa menunggu push IoT berikutnya.
+      const io = req.app.get('socketio');
+      if (io) {
+        io.emit('building-updated', {
+          buildingId: building._id.toString(),
+          oldName,
+          name: building.name,
+          code: building.code || null,
+          timestamp: new Date(),
+        });
+      }
     }
 
     res.json({
@@ -20469,6 +20494,7 @@ router.delete('/:id', authMiddleware, adminMiddleware, async (req, res) => {
 });
 
 module.exports = router;
+
 ================================================================================================================================================================================================
 /home/fathannursidiq/UNILA-AQI/unila-aqi-backend/src/routes/ingestRoutes.js
 
