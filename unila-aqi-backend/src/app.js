@@ -17,6 +17,7 @@ require('dotenv').config();
 const User = require('./models/User');
 const Building = require('./models/Building');
 const Room = require('./models/Room');
+const IoTDevice = require('./models/IoTDevice');
 const authRoutes = require('./routes/authRoutes');
 
 // ============================================================
@@ -283,26 +284,46 @@ const seedInitialAdmin = async () => {
 let _lastForceRefreshAt = 0;
 const FORCE_REFRESH_COOLDOWN_MS = 2000;
 
+async function _fetchEnrichedRooms() {
+  const [rooms, devices] = await Promise.all([
+    Room.find().populate('building', 'name code').sort({ name: 1 }),
+    IoTDevice.find({}, 'name').lean(),
+  ]);
+  const deviceNameById = new Map(
+    devices.map((d) => [d._id.toString(), d.name])
+  );
+  return rooms.map((room) => {
+    const obj = room.toObject();
+    const deviceId = obj.iotDeviceId ? obj.iotDeviceId.toString() : null;
+    obj.iotDeviceName = deviceId ? (deviceNameById.get(deviceId) ?? null) : null;
+    return obj;
+  });
+}
+
 app.post('/api/force-refresh', async (req, res) => {
   try {
     const now = Date.now();
     if (now - _lastForceRefreshAt < FORCE_REFRESH_COOLDOWN_MS) {
+      const rooms = await _fetchEnrichedRooms();
       return res.json({
         success: true,
         throttled: true,
         message: 'Data baru saja diperbarui',
         timestamp: new Date(),
+        rooms,
       });
     }
     _lastForceRefreshAt = now;
 
     const result = await iotService.forcePollAll();
+    const rooms = await _fetchEnrichedRooms();
 
     res.json({
       success: true,
       message: 'Force refresh completed',
       timestamp: new Date(),
       result,
+      rooms,
       services: {
         iot: 'Forced polling completed',
       },

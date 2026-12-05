@@ -51,10 +51,10 @@ const PROBE_RETRY_DELAY_MS = 400;
 // Grace period jika device baru saja mengirim push valid saat probe berlangsung
 const RECENT_PUSH_GRACE_MS = 2500;
 
-// Parameter untuk pull on-demand (tombol refresh)
-const PULL_TIMEOUT_MS = 15000;
-const PULL_MAX_ATTEMPTS = 2;
-const PULL_RETRY_DELAY_MS = 3000;
+// Parameter untuk pull on-demand (tombol refresh — cepat & responsif)
+const PULL_TIMEOUT_MS = 2500;
+const PULL_MAX_ATTEMPTS = 1;
+const PULL_RETRY_DELAY_MS = 0;
 
 const SENSOR_KEYS = [
   'pm25', 'pm10', 'co', 'so2', 'o3', 'no2',
@@ -718,6 +718,7 @@ class IoTService {
    */
   async pullDevice(device, rooms = null) {
     const base = { deviceName: device.name, endpoint: device.apiEndpoint };
+
     try {
       const response = await this._getWithRetry(device.apiEndpoint);
 
