@@ -40,8 +40,6 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
   final GlobalKey<MonthlyTrendChartState> _monthlyTrendKey =
       GlobalKey<MonthlyTrendChartState>();
 
-  String? _lastNotificationMessage;
-  DateTime? _lastNotificationTime;
 
   bool _isRefreshing = false;
   bool _isMounted = false;
@@ -107,10 +105,24 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     if (raw is! Map) return;
     final data = Map<String, dynamic>.from(raw);
 
+    final type = event['type'];
+
+    if (type == 'building-updated') {
+      final bId = data['buildingId']?.toString();
+      final newName = data['name']?.toString();
+      if (bId != null &&
+          newName != null &&
+          newName.isNotEmpty &&
+          bId == _currentRoomData.buildingId) {
+        _applyRoomUpdate(
+          RoomRealtime.merge(_currentRoomData, {'buildingName': newName}),
+        );
+      }
+      return;
+    }
+
     // Hanya proses event untuk ruangan ini.
     if (RoomRealtime.roomIdOf(data) != widget.room.id) return;
-
-    final type = event['type'];
 
     if (type == 'dashboard-update') {
       // Perubahan data sensor.
@@ -128,21 +140,8 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
         return;
       }
 
-      final previous = _currentRoomData;
-      final merged = RoomRealtime.merge(previous, snap);
+      final merged = RoomRealtime.merge(_currentRoomData, snap);
       _applyRoomUpdate(merged);
-
-      if (merged.name != previous.name) {
-        _showNotification(
-          'Nama ruangan diperbarui: ${previous.name} -> ${merged.name}',
-          'info',
-        );
-      } else if (merged.buildingName != previous.buildingName) {
-        _showNotification(
-          'Nama gedung diperbarui: ${merged.buildingName}',
-          'info',
-        );
-      }
     }
   }
 
@@ -160,68 +159,6 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     super.dispose();
   }
 
-  void _showNotification(String message, String type) {
-    if (!_isMounted) return;
-
-    // Throttling: cegah pesan yang sama muncul berulang dalam 10 detik
-    final now = DateTime.now();
-    if (_lastNotificationMessage == message &&
-        _lastNotificationTime != null &&
-        now.difference(_lastNotificationTime!).inSeconds < 10) {
-      return;
-    }
-    _lastNotificationMessage = message;
-    _lastNotificationTime = now;
-
-    Color backgroundColor;
-    IconData icon;
-
-    switch (type) {
-      case 'warning':
-        backgroundColor = Colors.orange.withOpacity(0.9);
-        icon = Icons.warning_rounded;
-        break;
-      case 'error':
-        backgroundColor = Colors.red.withOpacity(0.9);
-        icon = Icons.error_rounded;
-        break;
-      case 'success':
-        backgroundColor = Colors.green.withOpacity(0.9);
-        icon = Icons.check_circle_rounded;
-        break;
-      default:
-        backgroundColor = Colors.blue.withOpacity(0.9);
-        icon = Icons.info_rounded;
-    }
-
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            Icon(icon, color: Colors.white, size: 20),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                message,
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
-          ],
-        ),
-        backgroundColor: backgroundColor,
-        duration: const Duration(seconds: 3),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
-      ),
-    );
-  }
 
   /// Fetch data terbaru dari server — dipakai manual refresh & sinkronisasi
   /// setelah koneksi pulih. Jika [forceUpdate] = true (tombol refresh AppBar),

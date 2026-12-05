@@ -171,6 +171,19 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
         { building: building._id },
         { $set: { buildingName: building.name } }
       );
+
+      // Broadcast real-time agar Dashboard, Room Detail, dan Kelola Ruangan
+      // langsung menampilkan nama gedung baru tanpa menunggu push IoT berikutnya.
+      const io = req.app.get('socketio');
+      if (io) {
+        io.emit('building-updated', {
+          buildingId: building._id.toString(),
+          oldName,
+          name: building.name,
+          code: building.code || null,
+          timestamp: new Date(),
+        });
+      }
     }
 
     res.json({

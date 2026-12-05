@@ -220,7 +220,11 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
       if (!mounted) return;
 
       if (Helpers.isNetworkError(e)) {
-        Helpers.showServerError(context);
+        if (_devices.isNotEmpty) {
+          Helpers.showOfflineCacheNotice(context);
+        } else {
+          Helpers.showServerError(context);
+        }
       } else {
         Helpers.showSnackBar(
           context,

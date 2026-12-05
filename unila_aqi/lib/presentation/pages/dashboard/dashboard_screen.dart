@@ -30,10 +30,6 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   final TextEditingController _searchController = TextEditingController();
 
-  // Data ruangan diperbarui realtime oleh RoomProvider (via socket).
-  // Layar ini hanya menampilkan notifikasi perubahan nama ruangan.
-  StreamSubscription<Map<String, dynamic>>? _realtimeSubscription;
-
   final ServerStatusService _serverStatusService = ServerStatusService();
   bool _wasOffline = false;
   bool _isMounted = false;
@@ -59,28 +55,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _serverStatusService.status.addListener(_onServerStatusChanged);
 
       _loadInitialData();
-      _subscribeRoomNameNotification();
-    });
-  }
-
-  void _subscribeRoomNameNotification() {
-    _realtimeSubscription?.cancel();
-    _realtimeSubscription = SocketService().dataStream.listen((event) {
-      if (!_isMounted || event['type'] != 'room-name-changed') return;
-
-      final raw = event['data'];
-      if (raw is! Map) return;
-
-      final oldName = raw['oldName']?.toString() ?? '-';
-      final newName = raw['newName']?.toString() ?? '-';
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Nama ruangan diperbarui: $oldName -> $newName'),
-          backgroundColor: Colors.blue,
-          duration: const Duration(seconds: 2),
-        ),
-      );
     });
   }
 
@@ -119,7 +93,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void dispose() {
     _isMounted = false;
     _serverStatusService.status.removeListener(_onServerStatusChanged);
-    _realtimeSubscription?.cancel();
     _searchController.dispose();
     super.dispose();
   }

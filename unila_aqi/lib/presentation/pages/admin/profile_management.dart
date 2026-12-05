@@ -164,7 +164,11 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
       });
 
       if (Helpers.isNetworkError(e)) {
-        Helpers.showServerError(context);
+        if (hadCache || _username.isNotEmpty) {
+          Helpers.showOfflineCacheNotice(context);
+        } else {
+          Helpers.showServerError(context);
+        }
       } else {
         Helpers.showSnackBar(
           context,

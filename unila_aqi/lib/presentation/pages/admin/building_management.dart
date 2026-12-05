@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../providers/room_provider.dart';
 import '../../../data/repositories/building_repository.dart';
 import '../../../data/models/building.dart';
 import '../../../core/utils/helpers.dart';
@@ -115,7 +117,11 @@ class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
       if (!mounted) return;
 
       if (Helpers.isNetworkError(e)) {
-        Helpers.showServerError(context);
+        if (_buildings.isNotEmpty) {
+          Helpers.showOfflineCacheNotice(context);
+        } else {
+          Helpers.showServerError(context);
+        }
       } else {
         Helpers.showSnackBar(
           context,
@@ -765,6 +771,12 @@ class _AddEditBuildingScreenState extends State<AddEditBuildingScreen> {
               : _descriptionController.text.trim(),
         );
         if (mounted) {
+          // Sinkronkan nama gedung ke Dashboard secara instan (0 ms delay)
+          Provider.of<RoomProvider>(context, listen: false)
+              .updateBuildingNameLocally(
+            widget.building!.id,
+            _nameController.text.trim(),
+          );
           Helpers.showSnackBar(context, 'Gedung berhasil diperbarui');
         }
       } else {

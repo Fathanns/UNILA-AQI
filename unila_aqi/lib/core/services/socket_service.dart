@@ -359,6 +359,34 @@ class SocketService {
     });
 
     // 🔥 BARU: IoT device status realtime handler (online/offline)
+    // Building updated handler (nama/kode gedung diubah)
+    _socket!.on('building-updated', (data) {
+      final map = _asMap(data);
+      if (map == null) return;
+
+      if (kDebugMode) {
+        print('🏢 Building updated: ${map['buildingId']} -> ${map['name']}');
+      }
+
+      if (_eventHandlers.containsKey('building-updated')) {
+        for (final handler in _eventHandlers['building-updated']!) {
+          try {
+            handler(map);
+          } catch (e) {
+            if (kDebugMode) {
+              print('❌ Error in building-updated handler: $e');
+            }
+          }
+        }
+      }
+
+      _dataController.add({
+        'type': 'building-updated',
+        'data': map,
+        'timestamp': DateTime.now(),
+      });
+    });
+
     _socket!.on('iot-device-status', (data) {
       final map = _asMap(data);
       if (map == null) return;

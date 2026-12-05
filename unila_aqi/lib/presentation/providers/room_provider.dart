@@ -120,6 +120,44 @@ class RoomProvider with ChangeNotifier {
         _rooms.removeWhere((room) => room.id == id);
         _commitChange();
         break;
+      case 'building-updated':
+        final bId = data['buildingId']?.toString();
+        final newName = data['name']?.toString();
+        if (bId != null && newName != null && newName.isNotEmpty) {
+          updateBuildingNameLocally(bId, newName);
+        }
+        break;
+      case 'iot-device-updated':
+        final action = data['action']?.toString();
+        final rawDevice = data['device'];
+        final deviceMap =
+            rawDevice is Map ? Map<String, dynamic>.from(rawDevice) : null;
+        final deviceId =
+            (data['deviceId'] ?? deviceMap?['id'] ?? deviceMap?['_id'])
+                ?.toString();
+        if (deviceId == null || deviceId.isEmpty) return;
+
+        bool changed = false;
+        for (int i = 0; i < _rooms.length; i++) {
+          if (_rooms[i].iotDeviceId == deviceId) {
+            if (action == 'deleted') {
+              _rooms[i] = RoomRealtime.merge(_rooms[i], {
+                'iotDeviceId': null,
+                'iotDeviceName': null,
+              });
+              changed = true;
+            } else if (deviceMap?['name'] != null) {
+              _rooms[i] = RoomRealtime.merge(_rooms[i], {
+                'iotDeviceName': deviceMap!['name'].toString(),
+              });
+              changed = true;
+            }
+          }
+        }
+        if (changed) {
+          _commitChange();
+        }
+        break;
     }
   }
 
@@ -161,6 +199,34 @@ class RoomProvider with ChangeNotifier {
       _rooms[idx] = RoomRealtime.merge(_rooms[idx], snap);
     }
     _commitChange();
+  }
+
+  /// Perbarui nama gedung di semua ruangan terkait secara instan
+  /// (dipanggil dari event socket 'building-updated' maupun langsung setelah edit gedung).
+  void updateBuildingNameLocally(String buildingId, String newName) {
+    bool changed = false;
+    String? previousName;
+
+    for (int i = 0; i < _rooms.length; i++) {
+      if (_rooms[i].buildingId == buildingId &&
+          _rooms[i].buildingName != newName) {
+        previousName ??= _rooms[i].buildingName;
+        _rooms[i] = RoomRealtime.merge(_rooms[i], {'buildingName': newName});
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      if (previousName != null && _selectedBuilding == previousName) {
+        _selectedBuilding = newName;
+      }
+      _commitChange();
+      try {
+        _storageService.setJson(_cacheKey, {
+          'data': _rooms.map((r) => r.toJson()).toList(),
+        });
+      } catch (_) {}
+    }
   }
 
   void _commitChange() {
