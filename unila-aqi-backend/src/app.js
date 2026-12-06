@@ -40,6 +40,31 @@ const PORT = process.env.PORT || 5000;
 const HOST = '0.0.0.0'; // ✅ WAJIB untuk Render / Docker / VPS
 const DB_NAME = process.env.MONGODB_DB_NAME || 'data';
 
+// CORS configurable via .env (CORS_ORIGIN=https://domain1.com,https://domain2.com)
+// Jika tidak diset, default '*' agar aplikasi mobile Flutter tetap berjalan lancar.
+const rawCorsOrigin = (process.env.CORS_ORIGIN || '').trim();
+const allowedOrigins = rawCorsOrigin && rawCorsOrigin !== '*'
+  ? rawCorsOrigin.split(',').map((o) => o.trim()).filter(Boolean)
+  : null;
+
+const corsOptions = allowedOrigins
+  ? {
+      origin: (origin, callback) => {
+        // Izinkan request tanpa Origin header (aplikasi mobile native, curl, simulator IoT)
+        if (!origin || allowedOrigins.includes(origin)) {
+          return callback(null, true);
+        }
+        return callback(new Error('Origin tidak diizinkan oleh kebijakan CORS'));
+      },
+      methods: ['GET', 'POST', 'PUT', 'DELETE'],
+      credentials: true,
+    }
+  : {
+      origin: '*',
+      methods: ['GET', 'POST', 'PUT', 'DELETE'],
+      credentials: false,
+    };
+
 // ============================================================
 // 2) SETUP EXPRESS + HTTP SERVER + SOCKET.IO
 // ============================================================
@@ -58,9 +83,9 @@ server.on('error', (err) => {
 
 const io = socketIo(server, {
   cors: {
-    origin: '*',
+    origin: allowedOrigins || '*',
     methods: ['GET', 'POST', 'PUT', 'DELETE'],
-    credentials: true,
+    credentials: Boolean(allowedOrigins),
   },
   // ✅ Timeout lebih longgar untuk koneksi mobile (jaringan tidak stabil)
   pingTimeout: 60000,
@@ -74,7 +99,7 @@ const io = socketIo(server, {
 app.set('trust proxy', 1);
 
 app.use(helmet({ crossOriginResourcePolicy: false }));
-app.use(cors());
+app.use(cors(corsOptions));
 app.use(express.json({ limit: '1mb' })); // batasi payload agar tidak disalahgunakan
 app.set('socketio', io);
 
@@ -90,8 +115,6 @@ app.use('/api/rooms', roomRoutes);
 app.use('/api/iot-devices', iotDeviceRoutes);
 app.use('/api/sensor-data', sensorDataRoutes);
 app.use('/api/ingest', ingestRoutes); // ✅ device mengirim data ke sini (POST /api/ingest/iot)
-const dns = require('dns');
-dns.setServers(['8.8.8.8', '1.1.1.1']);
 
 // Basic route (health check)
 app.get('/', (req, res) => {
@@ -116,12 +139,18 @@ app.get('/api/simple-test', (req, res) => {
 });
 
 // ============================================================
-// 5) SOCKET.IO CONNECTION HANDLER
+// 5) SOCKET.IO CONNECTION HANDLER (dengan throttle request-refresh)
 // ============================================================
+let _lastSocketGlobalRefreshAt = 0;
+const _lastSocketRefreshById = new Map();
+const SOCKET_REFRESH_GLOBAL_COOLDOWN_MS = 3000;
+const SOCKET_REFRESH_PER_SOCKET_COOLDOWN_MS = 5000;
+
 io.on('connection', (socket) => {
   console.log(`🔌 New client connected: ${socket.id}`);
 
   socket.on('join-room', (roomId) => {
+    if (typeof roomId !== 'string' || !roomId.trim()) return;
     socket.join(roomId);
     console.log(`📡 Socket ${socket.id} joined room: ${roomId}`);
     socket.emit('room-joined', {
@@ -132,6 +161,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('leave-room', (roomId) => {
+    if (typeof roomId !== 'string' || !roomId.trim()) return;
     socket.leave(roomId);
     console.log(`📡 Socket ${socket.id} left room: ${roomId}`);
   });
@@ -151,12 +181,31 @@ io.on('connection', (socket) => {
   });
 
   socket.on('subscribe-room-updates', (roomId) => {
+    if (typeof roomId !== 'string' || !roomId.trim()) return;
     socket.join(`room-updates-${roomId}`);
     console.log(`📡 Socket ${socket.id} subscribed to room ${roomId} updates`);
   });
 
   socket.on('request-refresh', (data) => {
-    const roomId = data?.roomId;
+    const now = Date.now();
+    const lastBySocket = _lastSocketRefreshById.get(socket.id) || 0;
+
+    if (
+      now - lastBySocket < SOCKET_REFRESH_PER_SOCKET_COOLDOWN_MS ||
+      now - _lastSocketGlobalRefreshAt < SOCKET_REFRESH_GLOBAL_COOLDOWN_MS
+    ) {
+      socket.emit('refresh-acknowledged', {
+        message: 'Data baru saja diperbarui, coba lagi beberapa detik lagi',
+        throttled: true,
+        timestamp: new Date(),
+      });
+      return;
+    }
+
+    _lastSocketRefreshById.set(socket.id, now);
+    _lastSocketGlobalRefreshAt = now;
+
+    const roomId = typeof data?.roomId === 'string' ? data.roomId.trim() : '';
     console.log(`🔄 Socket ${socket.id} requested refresh${roomId ? ` for room ${roomId}` : ''}`);
 
     if (roomId) {
@@ -177,11 +226,13 @@ io.on('connection', (socket) => {
 
     socket.emit('refresh-acknowledged', {
       message: 'Refresh request received',
+      throttled: false,
       timestamp: new Date(),
     });
   });
 
   socket.on('disconnect', (reason) => {
+    _lastSocketRefreshById.delete(socket.id);
     console.log(`🔌 Client disconnected: ${socket.id} (reason: ${reason})`);
     socket.to('dashboard').emit('client-disconnected', {
       socketId: socket.id,
@@ -265,24 +316,36 @@ const seedInitialAdmin = async () => {
     const { hashPassword } = require('./utils/auth');
     const adminExists = await User.findOne({ role: 'admin' });
 
-    if (!adminExists) {
-      const hashedPassword = await hashPassword('admin123');
-      const admin = new User({
-        username: 'admin',
-        password: hashedPassword,
-        email: 'admin@unila-aqi.ac.id',
-        role: 'admin',
-      });
-
-      await admin.save();
-      console.log('✅ Initial admin user created');
-      console.log('👤 Username: admin');
-      console.log('🔑 Password: admin123');
-    } else {
+    if (adminExists) {
       console.log('✅ Admin user already exists');
+      return;
     }
+
+    const initialPassword = (process.env.INITIAL_ADMIN_PASSWORD || '').trim();
+    if (!initialPassword) {
+      console.warn(
+        '⚠️  Belum ada akun admin di database. Set INITIAL_ADMIN_PASSWORD di .env lalu restart, atau registrasi lewat /api/auth/register-admin.'
+      );
+      return;
+    }
+
+    const initialUsername = (process.env.INITIAL_ADMIN_USERNAME || 'admin').trim();
+    const initialEmail = (process.env.INITIAL_ADMIN_EMAIL || 'admin@unila-aqi.ac.id')
+      .trim()
+      .toLowerCase();
+
+    const hashedPassword = await hashPassword(initialPassword);
+    const admin = new User({
+      username: initialUsername,
+      password: hashedPassword,
+      email: initialEmail,
+      role: 'admin',
+    });
+
+    await admin.save();
+    console.log(`✅ Initial admin user created (username: ${initialUsername})`);
   } catch (error) {
-    console.error('❌ Error seeding admin:', error);
+    console.error('❌ Error seeding admin:', error.message);
   }
 };
 
@@ -341,7 +404,6 @@ app.post('/api/force-refresh', forceRefreshLimiter, async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Gagal melakukan refresh',
-      error: error.message,
     });
   }
 });
@@ -360,9 +422,10 @@ app.use((req, res) => {
 
 app.use((err, req, res, next) => {
   console.error('❌ Unhandled error:', err.message);
-  res.status(err.status || 500).json({
+  const statusCode = err.status && Number.isInteger(err.status) ? err.status : 500;
+  res.status(statusCode).json({
     success: false,
-    message: err.message || 'Internal server error',
+    message: statusCode >= 500 ? 'Terjadi kesalahan pada server' : err.message,
   });
 });
 

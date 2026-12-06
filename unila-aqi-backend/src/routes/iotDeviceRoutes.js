@@ -108,8 +108,7 @@ router.get('/', authMiddleware, async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: 'Terjadi kesalahan ketika mengambil data device iot',
-      error: error.message
+      message: 'Terjadi kesalahan ketika mengambil data device iot'
     });
   }
 });
@@ -133,8 +132,7 @@ router.get('/:id', authMiddleware, async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: 'Terjadi kesalahan ketika mengambil data device iot',
-      error: error.message
+      message: 'Terjadi kesalahan ketika mengambil data device iot'
     });
   }
 });
@@ -202,8 +200,7 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: 'Terjadi kesalahan ketika membuat device iot',
-      error: error.message
+      message: 'Terjadi kesalahan ketika membuat device iot'
     });
   }
 });
@@ -289,8 +286,7 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: 'Terjadi kesalahan ketika mengupdate device iot',
-      error: error.message
+      message: 'Terjadi kesalahan ketika mengupdate device iot'
     });
   }
 });
@@ -332,8 +328,7 @@ router.delete('/:id', authMiddleware, adminMiddleware, async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: 'Terjadi kesalahan ketika menghapus device iot',
-      error: error.message
+      message: 'Terjadi kesalahan ketika menghapus device iot'
     });
   }
 });
@@ -379,8 +374,7 @@ router.patch('/:id/status', authMiddleware, adminMiddleware, async (req, res) =>
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: 'Terjadi kesalahan ketika mengupdate status device',
-      error: error.message
+      message: 'Terjadi kesalahan ketika mengupdate status device'
     });
   }
 });
@@ -398,8 +392,7 @@ router.post('/force-poll', authMiddleware, adminMiddleware, async (req, res) => 
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: 'Terjadi kesalahan ketika memaksa polling',
-      error: error.message
+      message: 'Terjadi kesalahan ketika memaksa polling'
     });
   }
 });
@@ -423,8 +416,7 @@ router.get('/service/status', authMiddleware, async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: 'Terjadi kesalahan ketika mengambil status service',
-      error: error.message
+      message: 'Terjadi kesalahan ketika mengambil status service'
     });
   }
 });

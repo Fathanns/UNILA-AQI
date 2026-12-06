@@ -65,8 +65,7 @@ router.get('/:roomId', async (req, res) => {
     console.error('Error fetching sensor data:', error);
     res.status(500).json({
       success: false,
-      message: 'Error fetching sensor data',
-      error: error.message
+      message: 'Error fetching sensor data'
     });
   }
 });
@@ -255,8 +254,7 @@ router.get('/:roomId/history', async (req, res) => {
     console.error('Error fetching history data:', error);
     res.status(500).json({
       success: false,
-      message: 'Error fetching history data',
-      error: error.message
+      message: 'Error fetching history data'
     });
   }
 });
@@ -417,8 +415,7 @@ router.get('/:roomId/monthly', async (req, res) => {
     console.error('Error fetching monthly trend:', error);
     res.status(500).json({
       success: false,
-      message: 'Error fetching monthly trend',
-      error: error.message,
+      message: 'Error fetching monthly trend'
     });
   }
 });
@@ -589,8 +586,7 @@ router.get('/:roomId/daily', async (req, res) => {
     console.error('Error fetching daily history:', error);
     res.status(500).json({
       success: false,
-      message: 'Error fetching daily history',
-      error: error.message,
+      message: 'Error fetching daily history'
     });
   }
 });

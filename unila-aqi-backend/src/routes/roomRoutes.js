@@ -129,8 +129,7 @@ router.get('/', async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: 'Error fetching rooms',
-      error: error.message
+      message: 'Error fetching rooms'
     });
   }
 });
@@ -226,7 +225,8 @@ router.post('/demo-cycle', authMiddleware, adminMiddleware, async (req, res) => 
     });
   } catch (error) {
     console.error('Demo cycle error:', error);
-    res.status(500).json({ success: false, message: error.message });
+    console.error('❌ Room route error:', error);
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan pada server' });
   }
 });
 
@@ -302,7 +302,8 @@ router.post('/:id/demo-aqi', authMiddleware, adminMiddleware, async (req, res) =
     });
   } catch (error) {
     console.error('Demo AQI error:', error);
-    res.status(500).json({ success: false, message: error.message });
+    console.error('❌ Room route error:', error);
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan pada server' });
   }
 });
 
@@ -324,7 +325,8 @@ router.post('/:id/reset-demo', authMiddleware, adminMiddleware, async (req, res)
       message: `Demo mode untuk ${room.name} dimatikan. Data akan update otomatis.`,
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    console.error('❌ Room route error:', error);
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan pada server' });
   }
 });
 
@@ -356,8 +358,7 @@ router.get('/:id', async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: 'Error fetching room',
-      error: error.message
+      message: 'Error fetching room'
     });
   }
 });
@@ -427,8 +428,7 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: 'Error creating room',
-      error: error.message
+      message: 'Error creating room'
     });
   }
 });
@@ -650,8 +650,7 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
     console.error('❌ Error updating room:', error);
     res.status(500).json({
       success: false,
-      message: 'Error updating room',
-      error: error.message
+      message: 'Error updating room'
     });
   }
 });
@@ -720,8 +719,7 @@ router.delete('/:id', authMiddleware, adminMiddleware, async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: 'Error deleting room',
-      error: error.message
+      message: 'Error deleting room'
     });
   }
 });
@@ -767,8 +765,7 @@ router.post('/:id/force-refresh', async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: 'Error forcing refresh',
-      error: error.message
+      message: 'Error forcing refresh'
     });
   }
 });
@@ -816,8 +813,7 @@ router.post('/:id/sync-building', authMiddleware, adminMiddleware, async (req, r
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: 'Error syncing building name',
-      error: error.message
+      message: 'Error syncing building name'
     });
   }
 });

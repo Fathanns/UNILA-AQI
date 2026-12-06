@@ -27,7 +27,7 @@ router.get('/status', async (req, res) => {
   } catch (error) {
     res.status(500).json({ 
       success: false, 
-      message: error.message 
+      message: 'Terjadi kesalahan pada server'
     });
   }
 });
@@ -44,7 +44,7 @@ router.get('/buildings', async (req, res) => {
   } catch (error) {
     res.status(500).json({ 
       success: false, 
-      message: error.message 
+      message: 'Terjadi kesalahan pada server'
     });
   }
 });
@@ -64,7 +64,7 @@ router.get('/rooms', async (req, res) => {
   } catch (error) {
     res.status(500).json({ 
       success: false, 
-      message: error.message 
+      message: 'Terjadi kesalahan pada server'
     });
   }
 });

@@ -1,3 +1,5 @@
+require('dotenv').config();
+
 const mongoose = require('mongoose');
 const { clearSampleData } = require('./utils/seedData');
 const User = require('./models/User');
@@ -5,7 +7,6 @@ const Building = require('./models/Building');
 const Room = require('./models/Room');
 const IoTDevice = require('./models/IoTDevice');
 const { hashPassword } = require('./utils/auth');
-require('dotenv').config();
 
 const DB_NAME = process.env.MONGODB_DB_NAME || 'data';
 
@@ -58,18 +59,31 @@ async function resetDatabase() {
     const adminExists = await User.findOne({ role: 'admin' });
 
     if (!adminExists) {
-      const hashedPassword = await hashPassword('admin123');
-      const admin = new User({
-        username: 'admin',
-        password: hashedPassword,
-        email: 'admin@unila-aqi.ac.id',
-        role: 'admin',
-      });
+      const initialPassword = (process.env.INITIAL_ADMIN_PASSWORD || '').trim();
+      if (!initialPassword) {
+        console.warn(
+          '⚠️  Tidak ada akun admin dan INITIAL_ADMIN_PASSWORD tidak diset di .env.'
+        );
+        console.warn(
+          '   Set INITIAL_ADMIN_PASSWORD di .env lalu jalankan ulang, atau daftar lewat /api/auth/register-admin.'
+        );
+      } else {
+        const initialUsername = (process.env.INITIAL_ADMIN_USERNAME || 'admin').trim();
+        const initialEmail = (process.env.INITIAL_ADMIN_EMAIL || 'admin@unila-aqi.ac.id')
+          .trim()
+          .toLowerCase();
 
-      await admin.save();
-      console.log('✅ Admin default dibuat');
-      console.log('👤 Username: admin');
-      console.log('🔑 Password: admin123');
+        const hashedPassword = await hashPassword(initialPassword);
+        const admin = new User({
+          username: initialUsername,
+          password: hashedPassword,
+          email: initialEmail,
+          role: 'admin',
+        });
+
+        await admin.save();
+        console.log(`✅ Admin awal dibuat (username: ${initialUsername})`);
+      }
     } else {
       console.log(`✅ Akun admin dipertahankan (${adminExists.username})`);
     }

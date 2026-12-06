@@ -13,8 +13,7 @@ router.post('/seed', authMiddleware, adminMiddleware, async (req, res) => {
   } catch (error) {
     res.status(500).json({ 
       success: false, 
-      message: 'Error seeding data',
-      error: error.message 
+      message: 'Error seeding data' 
     });
   }
 });
@@ -27,8 +26,7 @@ router.post('/clear', authMiddleware, adminMiddleware, async (req, res) => {
   } catch (error) {
     res.status(500).json({ 
       success: false, 
-      message: 'Error clearing data',
-      error: error.message 
+      message: 'Error clearing data' 
     });
   }
 });
