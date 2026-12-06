@@ -11,6 +11,7 @@ import 'presentation/providers/building_provider.dart';
 import 'presentation/pages/auth/mode_selection_screen.dart';
 import 'presentation/pages/dashboard/dashboard_screen.dart';
 import 'core/services/storage_service.dart';
+import 'core/services/session_guard_service.dart';
 import 'presentation/pages/admin/profile_management.dart';
 
 void main() async {
@@ -43,9 +44,11 @@ class MyApp extends StatelessWidget {
       roomProvider.initSocket().catchError((e) {
         debugPrint('❌ initSocket error: $e');
       });
+      SessionGuardService().startListening();
     });
 
     return MaterialApp(
+      navigatorKey: SessionGuardService.navigatorKey,
       title: 'UNILA Air Quality Index',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,

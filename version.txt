@@ -204,7 +204,7 @@ c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\core\services\api_service.dart
 
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
+import 'storage_service.dart';
 import '../../core/constants/app_constants.dart';
 
 class ApiService {
@@ -230,8 +230,7 @@ class ApiService {
   final http.Client _client = http.Client();
 
   Future<Map<String, String>> _getHeaders() async {
-    final prefs = await SharedPreferences.getInstance();
-    final token = prefs.getString('auth_token');
+    final token = await StorageService().getAuthToken();
 
     final headers = {
       'Content-Type': 'application/json',
@@ -295,6 +294,22 @@ class ApiService {
     } catch (_) {
       return false;
     }
+  }
+
+  /// Cabut sesi JWT di server saat admin logout (POST /api/auth/logout).
+  Future<void> logout() async {
+    final token = await StorageService().getAuthToken();
+    if (token == null || token.isEmpty) return;
+
+    final headers = {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+      'Authorization': 'Bearer $token',
+    };
+
+    await _client
+        .post(Uri.parse('$baseUrl/auth/logout'), headers: headers)
+        .timeout(const Duration(seconds: 5));
   }
 
   Future<dynamic> get(String endpoint, {Map<String, String>? queryParams}) async {
@@ -732,8 +747,11 @@ class ApiService {
 
 c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\core\services\auth_service.dart
 
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../data/repositories/profile_repository.dart';
 import 'api_service.dart';
+import 'storage_service.dart';
 
 class AuthService {
   static final AuthService _instance = AuthService._internal();
@@ -741,6 +759,7 @@ class AuthService {
   AuthService._internal();
 
   final ApiService _apiService = ApiService();
+  final StorageService _storage = StorageService();
 
   // Check if admin is already registered
   Future<bool> isAdminRegistered() async {
@@ -756,38 +775,45 @@ class AuthService {
   Future<Map<String, dynamic>> loginAdmin(String username, String password) async {
     try {
       final response = await _apiService.adminLogin(username, password);
-      
+
       if (response['success'] == true) {
         await _saveAuthData(response);
       }
-      
+
       return response;
     } catch (e) {
       rethrow;
     }
   }
 
-  // Save authentication data
+  // Save authentication data (token ke FlutterSecureStorage, metadata non-sensitif ke SharedPreferences)
   Future<void> _saveAuthData(Map<String, dynamic> response) async {
+    final token = response['token'];
+    if (token is String && token.isNotEmpty) {
+      await _storage.saveAuthToken(token);
+    }
+
     final prefs = await SharedPreferences.getInstance();
-    
-    await prefs.setString('auth_token', response['token']);
-    await prefs.setString('user_id', response['user']['id']);
-    await prefs.setString('username', response['user']['username']);
-    await prefs.setString('role', response['user']['role']);
+    await prefs.setString('user_id', response['user']['id'].toString());
+    await prefs.setString('username', response['user']['username'].toString());
+    await prefs.setString('role', response['user']['role'].toString());
     await prefs.setBool('is_logged_in', true);
   }
 
   // Check if user is logged in
   Future<bool> isLoggedIn() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool('is_logged_in') ?? false;
+    final loggedIn = prefs.getBool('is_logged_in') ?? false;
+    if (!loggedIn) return false;
+
+    final token = await _storage.getAuthToken();
+    return token != null && token.isNotEmpty;
   }
 
   // Get current user
   Future<Map<String, dynamic>> getCurrentUser() async {
     final prefs = await SharedPreferences.getInstance();
-    
+
     return {
       'id': prefs.getString('user_id'),
       'username': prefs.getString('username'),
@@ -795,43 +821,43 @@ class AuthService {
     };
   }
 
-  // Get auth token
+  // Get auth token (dari FlutterSecureStorage)
   Future<String?> getToken() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getString('auth_token');
+    return await _storage.getAuthToken();
   }
 
-  // Logout
+  // Logout (cabut sesi di server terlebih dahulu, lalu hapus kredensial lokal)
   Future<void> logout() async {
+    try {
+      await _apiService.logout();
+    } catch (e) {
+      // Tetap lanjutkan logout lokal meskipun perangkat sedang offline
+      debugPrint('⚠️ Server logout skipped: $e');
+    }
+
+    await _storage.deleteAuthToken();
+
     final prefs = await SharedPreferences.getInstance();
-    
-    await prefs.remove('auth_token');
     await prefs.remove('user_id');
     await prefs.remove('username');
     await prefs.remove('role');
     await prefs.setBool('is_logged_in', false);
   }
 
-  // Change password
+  // Change password (delegasi ke ProfileRepository agar memanggil API asli & menyimpan token baru)
   Future<Map<String, dynamic>> changePassword(
     String oldPassword,
     String newPassword,
   ) async {
-    try {
-      final token = await getToken();
-      if (token == null) {
-        throw Exception('Not authenticated');
-      }
-
-      // This would call your backend API
-      // For now, return a mock response
-      return {
-        'success': true,
-        'message': 'Password changed successfully',
-      };
-    } catch (e) {
-      rethrow;
+    final token = await getToken();
+    if (token == null || token.isEmpty) {
+      throw Exception('Not authenticated');
     }
+
+    return await ProfileRepository().changePassword(
+      oldPassword: oldPassword,
+      newPassword: newPassword,
+    );
   }
 }
 
@@ -1016,6 +1042,209 @@ class ServerStatusService {
     _recoveryRetryTimer?.cancel();
     _connectivitySub?.cancel();
     _socketSub?.cancel();
+  }
+}
+
+================================================================================================================================================================================================
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\core\services\session_guard_service.dart
+
+import 'dart:async';
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../presentation/pages/auth/admin_login_screen.dart';
+import '../../presentation/pages/auth/mode_selection_screen.dart';
+import 'socket_service.dart';
+import 'storage_service.dart';
+
+/// Mendengarkan event pencabutan sesi (ganti/reset password) secara real-time
+/// lewat Socket.IO dan menampilkan pop-up di perangkat lain yang masih login.
+class SessionGuardService {
+  static final SessionGuardService _instance = SessionGuardService._internal();
+  factory SessionGuardService() => _instance;
+  SessionGuardService._internal();
+
+  /// NavigatorKey global yang dipasang di MaterialApp (main.dart)
+  static final GlobalKey<NavigatorState> navigatorKey =
+      GlobalKey<NavigatorState>();
+
+  /// Flag sementara saat perangkat INI sedang menjalankan changePassword,
+  /// agar pop-up tidak muncul di perangkat yang mengganti password itu sendiri.
+  static bool isChangingPassword = false;
+
+  StreamSubscription<Map<String, dynamic>>? _socketSub;
+  bool _isDialogOpen = false;
+
+  void startListening() {
+    if (_socketSub != null) return;
+
+    _socketSub = SocketService().dataStream.listen((event) {
+      if (event['type'] == 'admin-password-changed') {
+        final rawData = event['data'];
+        if (rawData is Map) {
+          _handlePasswordChangedEvent(Map<String, dynamic>.from(rawData));
+        }
+      }
+    });
+  }
+
+  Future<void> _handlePasswordChangedEvent(Map<String, dynamic> data) async {
+    // Beri jeda singkat agar jika perangkat ini yang baru saja mengganti password,
+    // response HTTP sempat menyimpan token baru sebelum pengecekan tokenVersion.
+    await Future.delayed(const Duration(milliseconds: 600));
+
+    if (isChangingPassword || _isDialogOpen) return;
+
+    final storage = StorageService();
+    final token = await storage.getAuthToken();
+    if (token == null || token.isEmpty) return;
+
+    final prefs = await SharedPreferences.getInstance();
+    final isLoggedIn = prefs.getBool('is_logged_in') ?? false;
+    if (!isLoggedIn) return;
+
+    // Decode payload JWT lokal untuk membandingkan userId & tokenVersion
+    final payload = _decodeJwtPayload(token);
+    if (payload == null) return;
+
+    final incomingUserId = data['userId']?.toString();
+    final localUserId = payload['id']?.toString();
+    if (incomingUserId != null &&
+        localUserId != null &&
+        incomingUserId != localUserId) {
+      return;
+    }
+
+    final incomingVersion = _toInt(data['tokenVersion']);
+    final localVersion = _toInt(payload['tokenVersion']) ?? 0;
+
+    // Jika perangkat ini sudah memegang token versi terbaru, abaikan.
+    if (incomingVersion != null && localVersion >= incomingVersion) {
+      return;
+    }
+
+    // Perangkat lain dengan sesi lama -> hapus kredensial lokal & tampilkan pop-up
+    await _clearLocalSession();
+
+    final reason = data['reason']?.toString() ?? 'change-password';
+    _showPasswordChangedDialog(reason: reason);
+  }
+
+  Future<void> _clearLocalSession() async {
+    await StorageService().deleteAuthToken();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('user_id');
+    await prefs.remove('username');
+    await prefs.remove('role');
+    await prefs.setBool('is_logged_in', false);
+  }
+
+  void _showPasswordChangedDialog({required String reason}) {
+    final context = navigatorKey.currentContext;
+    if (context == null || _isDialogOpen) return;
+
+    _isDialogOpen = true;
+
+    final message = reason == 'reset-password'
+        ? 'Password akun admin telah direset. Demi keamanan, sesi Anda di perangkat ini telah berakhir. Silakan login kembali menggunakan password baru.'
+        : 'Password akun admin telah diganti. Demi keamanan, sesi Anda di perangkat ini telah berakhir. Silakan login kembali menggunakan password baru.';
+
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return PopScope(
+          canPop: false,
+          child: AlertDialog(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            title: const Row(
+              children: [
+                Icon(Icons.lock_reset_rounded, color: Colors.redAccent),
+                SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Password Telah Berganti',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ),
+            content: Text(
+              message,
+              style: const TextStyle(fontSize: 14, height: 1.45),
+            ),
+            actions: [
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () {
+                    Navigator.of(dialogContext).pop();
+                    _isDialogOpen = false;
+                    _navigateToLogin();
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF0066CC),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  child: const Text(
+                    'Ke Halaman Login',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    ).whenComplete(() {
+      _isDialogOpen = false;
+    });
+  }
+
+  void _navigateToLogin() {
+    final navigator = navigatorKey.currentState;
+    if (navigator == null) return;
+
+    navigator.pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const ModeSelectionScreen()),
+      (route) => false,
+    );
+    navigator.push(
+      MaterialPageRoute(builder: (_) => const AdminLoginScreen()),
+    );
+  }
+
+  Map<String, dynamic>? _decodeJwtPayload(String token) {
+    try {
+      final parts = token.split('.');
+      if (parts.length != 3) return null;
+      final normalized = base64Url.normalize(parts[1]);
+      final decoded = utf8.decode(base64Url.decode(normalized));
+      final jsonMap = jsonDecode(decoded);
+      if (jsonMap is Map<String, dynamic>) return jsonMap;
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  int? _toInt(dynamic value) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    if (value is String) return int.tryParse(value);
+    return null;
+  }
+
+  void dispose() {
+    _socketSub?.cancel();
+    _socketSub = null;
   }
 }
 
@@ -1412,6 +1641,34 @@ class SocketService {
       });
     });
 
+    // Admin password changed / reset handler (pencabutan sesi realtime di perangkat lain)
+    _socket!.on('admin-password-changed', (data) {
+      final map = _asMap(data);
+      if (map == null) return;
+
+      if (kDebugMode) {
+        print('🔒 Admin password changed: version=${map['tokenVersion']} (${map['reason']})');
+      }
+
+      if (_eventHandlers.containsKey('admin-password-changed')) {
+        for (final handler in _eventHandlers['admin-password-changed']!) {
+          try {
+            handler(map);
+          } catch (e) {
+            if (kDebugMode) {
+              print('❌ Error in admin-password-changed handler: $e');
+            }
+          }
+        }
+      }
+
+      _dataController.add({
+        'type': 'admin-password-changed',
+        'data': map,
+        'timestamp': DateTime.now(),
+      });
+    });
+
     _socket!.on('iot-device-status', (data) {
       final map = _asMap(data);
       if (map == null) return;
@@ -1710,6 +1967,8 @@ class SocketService {
 c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\core\services\storage_service.dart
 
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class StorageService {
@@ -1717,10 +1976,92 @@ class StorageService {
   factory StorageService() => _instance;
   StorageService._internal();
 
+  static const String _authTokenKey = 'auth_token';
+
+  final FlutterSecureStorage _secureStorage = const FlutterSecureStorage(
+    aOptions: AndroidOptions(encryptedSharedPreferences: true),
+  );
+
   late SharedPreferences _prefs;
+  bool _initialized = false;
+  String? _cachedAuthToken;
 
   Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
+    _initialized = true;
+    await _loadAndMigrateAuthToken();
+  }
+
+  Future<void> _ensureInitialized() async {
+    if (!_initialized) {
+      await init();
+    }
+  }
+
+  /// Muat token dari penyimpanan terenkripsi (Android Keystore / iOS Keychain).
+  /// Jika masih ada token lama di SharedPreferences plaintext, migrasi otomatis
+  /// ke FlutterSecureStorage lalu hapus salinan plaintext-nya.
+  Future<void> _loadAndMigrateAuthToken() async {
+    try {
+      final secureToken = await _secureStorage.read(key: _authTokenKey);
+      if (secureToken != null && secureToken.isNotEmpty) {
+        _cachedAuthToken = secureToken;
+        if (_prefs.containsKey(_authTokenKey)) {
+          await _prefs.remove(_authTokenKey);
+        }
+        return;
+      }
+
+      final legacyToken = _prefs.getString(_authTokenKey);
+      if (legacyToken != null && legacyToken.isNotEmpty) {
+        await _secureStorage.write(key: _authTokenKey, value: legacyToken);
+        await _prefs.remove(_authTokenKey);
+        _cachedAuthToken = legacyToken;
+      } else {
+        _cachedAuthToken = null;
+      }
+    } catch (e) {
+      debugPrint('⚠️ Secure storage init warning: $e');
+      _cachedAuthToken = null;
+    }
+  }
+
+  // ============ SECURE AUTH TOKEN OPERATIONS ============
+
+  Future<void> saveAuthToken(String token) async {
+    await _ensureInitialized();
+    _cachedAuthToken = token;
+    await _secureStorage.write(key: _authTokenKey, value: token);
+    if (_prefs.containsKey(_authTokenKey)) {
+      await _prefs.remove(_authTokenKey);
+    }
+  }
+
+  Future<String?> getAuthToken() async {
+    await _ensureInitialized();
+    if (_cachedAuthToken != null) {
+      return _cachedAuthToken;
+    }
+    try {
+      _cachedAuthToken = await _secureStorage.read(key: _authTokenKey);
+    } catch (e) {
+      debugPrint('⚠️ Secure storage read error: $e');
+      _cachedAuthToken = null;
+    }
+    return _cachedAuthToken;
+  }
+
+  Future<void> deleteAuthToken() async {
+    await _ensureInitialized();
+    _cachedAuthToken = null;
+    try {
+      await _secureStorage.delete(key: _authTokenKey);
+    } catch (e) {
+      debugPrint('⚠️ Secure storage delete error: $e');
+    }
+    if (_prefs.containsKey(_authTokenKey)) {
+      await _prefs.remove(_authTokenKey);
+    }
   }
 
   // Socket.io connection settings
@@ -1764,12 +2105,19 @@ class StorageService {
     await _prefs.remove('subscribed_rooms');
   }
 
-  // String operations
+  // String operations (otomatis mengarahkan auth_token ke FlutterSecureStorage)
   Future<void> setString(String key, String value) async {
+    if (key == _authTokenKey) {
+      await saveAuthToken(value);
+      return;
+    }
     await _prefs.setString(key, value);
   }
 
   String? getString(String key) {
+    if (key == _authTokenKey) {
+      return _cachedAuthToken;
+    }
     return _prefs.getString(key);
   }
 
@@ -1824,16 +2172,24 @@ class StorageService {
 
   // Remove key
   Future<void> remove(String key) async {
+    if (key == _authTokenKey) {
+      await deleteAuthToken();
+      return;
+    }
     await _prefs.remove(key);
   }
 
   // Clear all data
   Future<void> clear() async {
+    await deleteAuthToken();
     await _prefs.clear();
   }
 
   // Check if key exists
   bool containsKey(String key) {
+    if (key == _authTokenKey) {
+      return _cachedAuthToken != null && _cachedAuthToken!.isNotEmpty;
+    }
     return _prefs.containsKey(key);
   }
 
@@ -4994,6 +5350,7 @@ c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\data\repositories\profile_reposi
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../../core/constants/app_constants.dart';
+import '../../core/services/session_guard_service.dart';
 import '../../core/services/storage_service.dart';
 
 class ProfileRepository {
@@ -5001,12 +5358,14 @@ class ProfileRepository {
   final StorageService _storage = StorageService();
 
   Future<Map<String, String>> _getHeaders() async {
-    final token = _storage.getString('auth_token');
+    final token = await _storage.getAuthToken();
     final headers = {
       'Content-Type': 'application/json',
       'Accept': 'application/json',
     };
-    if (token != null) headers['Authorization'] = 'Bearer $token';
+    if (token != null && token.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $token';
+    }
     return headers;
   }
 
@@ -5100,19 +5459,35 @@ class ProfileRepository {
     required String oldPassword,
     required String newPassword,
   }) async {
-    final headers = await _getHeaders();
-    final response = await http
-        .put(
-          Uri.parse('${AppConstants.apiBaseUrl}/auth/change-password'),
-          headers: headers,
-          body: jsonEncode({
-            'oldPassword': oldPassword,
-            'newPassword': newPassword,
-          }),
-        )
-        .timeout(_timeout);
+    SessionGuardService.isChangingPassword = true;
+    try {
+      final headers = await _getHeaders();
+      final response = await http
+          .put(
+            Uri.parse('${AppConstants.apiBaseUrl}/auth/change-password'),
+            headers: headers,
+            body: jsonEncode({
+              'oldPassword': oldPassword,
+              'newPassword': newPassword,
+            }),
+          )
+          .timeout(_timeout);
 
-    return _handleResponse(response, 'Gagal mengubah password');
+      final result = _handleResponse(response, 'Gagal mengubah password');
+
+      // Simpan token baru dari backend agar sesi di perangkat ini tetap aktif
+      // sementara semua perangkat lain menerima pop-up dan dicabut sesinya.
+      final newToken = result['token'];
+      if (newToken is String && newToken.isNotEmpty) {
+        await _storage.saveAuthToken(newToken);
+      }
+
+      return result;
+    } finally {
+      Future.delayed(const Duration(seconds: 1), () {
+        SessionGuardService.isChangingPassword = false;
+      });
+    }
   }
 }
 
@@ -5381,6 +5756,7 @@ import 'presentation/providers/building_provider.dart';
 import 'presentation/pages/auth/mode_selection_screen.dart';
 import 'presentation/pages/dashboard/dashboard_screen.dart';
 import 'core/services/storage_service.dart';
+import 'core/services/session_guard_service.dart';
 import 'presentation/pages/admin/profile_management.dart';
 
 void main() async {
@@ -5413,9 +5789,11 @@ class MyApp extends StatelessWidget {
       roomProvider.initSocket().catchError((e) {
         debugPrint('❌ initSocket error: $e');
       });
+      SessionGuardService().startListening();
     });
 
     return MaterialApp(
+      navigatorKey: SessionGuardService.navigatorKey,
       title: 'UNILA Air Quality Index',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
@@ -19242,12 +19620,17 @@ BACKEND:
 
 c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\src\app.js
 
+require('dotenv').config();
+
 const mongoose = require('mongoose');
 const express = require('express');
 const cors = require('cors');
+const helmet = require('helmet');
 const http = require('http');
 const socketIo = require('socket.io');
 const iotService = require('./services/iotService');
+const { authMiddleware, adminMiddleware } = require('./middleware/authMiddleware');
+const { forceRefreshLimiter } = require('./middleware/rateLimiters');
 const seedRoutes = require('./routes/seedRoutes');
 const testRoutes = require('./routes/testRoutes');
 const buildingRoutes = require('./routes/buildingRoutes');
@@ -19255,8 +19638,6 @@ const roomRoutes = require('./routes/roomRoutes');
 const iotDeviceRoutes = require('./routes/iotDeviceRoutes');
 const sensorDataRoutes = require('./routes/sensorDataRoutes');
 const ingestRoutes = require('./routes/ingestRoutes'); // ✅ endpoint push dari device IoT
-
-require('dotenv').config();
 
 const User = require('./models/User');
 const Building = require('./models/Building');
@@ -19311,6 +19692,10 @@ const io = socketIo(server, {
 // ============================================================
 // 3) MIDDLEWARE
 // ============================================================
+// Diperlukan agar express-rate-limit membaca IP asli klien di balik Cloudflare Tunnel / reverse proxy
+app.set('trust proxy', 1);
+
+app.use(helmet({ crossOriginResourcePolicy: false }));
 app.use(cors());
 app.use(express.json({ limit: '1mb' })); // batasi payload agar tidak disalahgunakan
 app.set('socketio', io);
@@ -19320,8 +19705,9 @@ app.set('socketio', io);
 // ============================================================
 app.use('/api/auth', authRoutes);
 app.use('/api/seed', seedRoutes);
-app.use('/api/test', testRoutes);
+app.use('/api/test', authMiddleware, adminMiddleware, testRoutes);
 app.use('/api/buildings', buildingRoutes);
+app.use('/api/rooms/:id/force-refresh', forceRefreshLimiter);
 app.use('/api/rooms', roomRoutes);
 app.use('/api/iot-devices', iotDeviceRoutes);
 app.use('/api/sensor-data', sensorDataRoutes);
@@ -19544,7 +19930,7 @@ async function _fetchEnrichedRooms() {
   });
 }
 
-app.post('/api/force-refresh', async (req, res) => {
+app.post('/api/force-refresh', forceRefreshLimiter, async (req, res) => {
   try {
     const now = Date.now();
     if (now - _lastForceRefreshAt < FORCE_REFRESH_COOLDOWN_MS) {
@@ -20440,6 +20826,16 @@ const changePassword = async (req, res) => {
     user.tokenVersion = (user.tokenVersion ?? 0) + 1;
     await user.save();
 
+    const io = req.app.get('socketio');
+    if (io) {
+      io.emit('admin-password-changed', {
+        userId: user._id.toString(),
+        tokenVersion: user.tokenVersion,
+        reason: 'change-password',
+        timestamp: new Date().toISOString(),
+      });
+    }
+
     const newToken = generateToken(
       user._id,
       user.username,
@@ -20622,6 +21018,16 @@ const resetPasswordWithCode = async (req, res) => {
     user.resetPasswordAttempts = 0;
     user.tokenVersion = (user.tokenVersion ?? 0) + 1;
     await user.save();
+
+    const io = req.app.get('socketio');
+    if (io) {
+      io.emit('admin-password-changed', {
+        userId: user._id.toString(),
+        tokenVersion: user.tokenVersion,
+        reason: 'reset-password',
+        timestamp: new Date().toISOString(),
+      });
+    }
 
     res.json({
       success: true,
@@ -20897,6 +21303,73 @@ const adminMiddleware = (req, res, next) => {
 };
 
 module.exports = { authMiddleware, adminMiddleware };
+
+================================================================================================================================================================================================
+
+c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\src\middleware\rateLimiters.js
+
+const rateLimit = require('express-rate-limit');
+
+const buildLimiter = ({ windowMs, max, message, skipSuccessfulRequests = false }) =>
+  rateLimit({
+    windowMs,
+    max,
+    skipSuccessfulRequests,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (req, res) => {
+      res.status(429).json({
+        success: false,
+        message,
+      });
+    },
+  });
+
+// Login admin: maks 10 percobaan gagal per 15 menit per IP
+const loginLimiter = buildLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  skipSuccessfulRequests: true,
+  message: 'Terlalu banyak percobaan login gagal. Coba lagi dalam 15 menit.',
+});
+
+// Permintaan OTP email (forgot-password, resend-reset-code, request-email-change):
+// maks 5 permintaan per 15 menit per IP untuk mencegah spam SMTP
+const otpRequestLimiter = buildLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  message: 'Terlalu banyak permintaan kode verifikasi. Coba lagi dalam 15 menit.',
+});
+
+// Verifikasi OTP reset password: maks 10 percobaan per 15 menit per IP
+const otpVerifyLimiter = buildLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: 'Terlalu banyak percobaan verifikasi kode. Coba lagi dalam 15 menit.',
+});
+
+// Registrasi admin awal: maks 5 percobaan per jam per IP
+const registerLimiter = buildLimiter({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  message: 'Terlalu banyak permintaan registrasi. Coba lagi nanti.',
+});
+
+// Force refresh publik: maks 15 kali per menit per IP (aman untuk pull-to-refresh normal,
+// tetapi mencegah banjir request ke simulator IoT)
+const forceRefreshLimiter = buildLimiter({
+  windowMs: 60 * 1000,
+  max: 15,
+  message: 'Terlalu sering memuat ulang data. Tunggu sebentar lalu coba lagi.',
+});
+
+module.exports = {
+  loginLimiter,
+  otpRequestLimiter,
+  otpVerifyLimiter,
+  registerLimiter,
+  forceRefreshLimiter,
+};
 
 ================================================================================================================================================================================================
 
@@ -21307,15 +21780,21 @@ const {
 } = require('../controllers/authController');
 
 const { authMiddleware } = require('../middleware/authMiddleware');
+const {
+  loginLimiter,
+  otpRequestLimiter,
+  otpVerifyLimiter,
+  registerLimiter,
+} = require('../middleware/rateLimiters');
 
-// Public routes
+// Public routes (dengan rate limiting pada endpoint sensitif)
 router.get('/check-admin', checkAdminRegistered);
-router.post('/register-admin', registerAdmin);
-router.post('/login', login);
+router.post('/register-admin', registerLimiter, registerAdmin);
+router.post('/login', loginLimiter, login);
 
-router.post('/forgot-password', requestPasswordReset);
-router.post('/reset-password', resetPasswordWithCode);
-router.post('/resend-reset-code', resendResetCode);
+router.post('/forgot-password', otpRequestLimiter, requestPasswordReset);
+router.post('/reset-password', otpVerifyLimiter, resetPasswordWithCode);
+router.post('/resend-reset-code', otpRequestLimiter, resendResetCode);
 
 // Protected routes
 router.post('/logout', authMiddleware, logout);
@@ -21323,8 +21802,8 @@ router.get('/profile', authMiddleware, getProfile);
 router.put('/profile', authMiddleware, updateProfile);
 router.put('/change-password', authMiddleware, changePassword);
 
-// Verifikasi email baru (protected)
-router.post('/request-email-change', authMiddleware, requestEmailChangeCode);
+// Verifikasi email baru (protected + rate limit pengiriman OTP)
+router.post('/request-email-change', authMiddleware, otpRequestLimiter, requestEmailChangeCode);
 
 module.exports = router;
 
@@ -25135,22 +25614,20 @@ const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 
-const JWT_SECRET = process.env.JWT_SECRET ? process.env.JWT_SECRET.trim() : '';
-
-if (!JWT_SECRET) {
-  console.error('❌ FATAL: JWT_SECRET wajib di-set di environment variables.');
-  process.exit(1);
-}
-
-if (JWT_SECRET.length < 32) {
-  console.warn('⚠️  JWT_SECRET sebaiknya minimal 32 karakter acak untuk keamanan optimal.');
-}
+// Baca JWT_SECRET secara dinamis agar aman meski module di-require sebelum dotenv.config()
+const getJwtSecret = () => {
+  const secret = process.env.JWT_SECRET ? process.env.JWT_SECRET.trim() : '';
+  if (!secret) {
+    throw new Error('JWT_SECRET is not configured in environment variables');
+  }
+  return secret;
+};
 
 // Generate JWT token (menyertakan tokenVersion untuk invalidasi sesi instan)
 const generateToken = (userId, username, role, tokenVersion = 0) => {
   return jwt.sign(
     { id: userId, username, role, tokenVersion },
-    JWT_SECRET,
+    getJwtSecret(),
     { expiresIn: '7d' }
   );
 };
@@ -25169,7 +25646,7 @@ const comparePassword = async (password, hashedPassword) => {
 // Verify JWT token
 const verifyToken = (token) => {
   try {
-    return jwt.verify(token, JWT_SECRET);
+    return jwt.verify(token, getJwtSecret());
   } catch (error) {
     return null;
   }
@@ -25178,7 +25655,7 @@ const verifyToken = (token) => {
 // Hash kode OTP dengan HMAC-SHA256 sebelum disimpan ke database
 const hashOtpCode = (code) => {
   return crypto
-    .createHmac('sha256', JWT_SECRET)
+    .createHmac('sha256', getJwtSecret())
     .update(String(code).trim())
     .digest('hex');
 };
@@ -25633,6 +26110,8 @@ c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\package.json
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",
     "express": "^5.2.1",
+    "express-rate-limit": "^8.7.5",
+    "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.3",
     "mongodb": "^7.0.0",
     "mongoose": "^9.0.2",

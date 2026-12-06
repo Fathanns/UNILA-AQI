@@ -561,6 +561,16 @@ const changePassword = async (req, res) => {
     user.tokenVersion = (user.tokenVersion ?? 0) + 1;
     await user.save();
 
+    const io = req.app.get('socketio');
+    if (io) {
+      io.emit('admin-password-changed', {
+        userId: user._id.toString(),
+        tokenVersion: user.tokenVersion,
+        reason: 'change-password',
+        timestamp: new Date().toISOString(),
+      });
+    }
+
     const newToken = generateToken(
       user._id,
       user.username,
@@ -743,6 +753,16 @@ const resetPasswordWithCode = async (req, res) => {
     user.resetPasswordAttempts = 0;
     user.tokenVersion = (user.tokenVersion ?? 0) + 1;
     await user.save();
+
+    const io = req.app.get('socketio');
+    if (io) {
+      io.emit('admin-password-changed', {
+        userId: user._id.toString(),
+        tokenVersion: user.tokenVersion,
+        reason: 'reset-password',
+        timestamp: new Date().toISOString(),
+      });
+    }
 
     res.json({
       success: true,

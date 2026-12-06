@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../../core/constants/app_constants.dart';
+import '../../core/services/session_guard_service.dart';
 import '../../core/services/storage_service.dart';
 
 class ProfileRepository {
@@ -109,27 +110,34 @@ class ProfileRepository {
     required String oldPassword,
     required String newPassword,
   }) async {
-    final headers = await _getHeaders();
-    final response = await http
-        .put(
-          Uri.parse('${AppConstants.apiBaseUrl}/auth/change-password'),
-          headers: headers,
-          body: jsonEncode({
-            'oldPassword': oldPassword,
-            'newPassword': newPassword,
-          }),
-        )
-        .timeout(_timeout);
+    SessionGuardService.isChangingPassword = true;
+    try {
+      final headers = await _getHeaders();
+      final response = await http
+          .put(
+            Uri.parse('${AppConstants.apiBaseUrl}/auth/change-password'),
+            headers: headers,
+            body: jsonEncode({
+              'oldPassword': oldPassword,
+              'newPassword': newPassword,
+            }),
+          )
+          .timeout(_timeout);
 
-    final result = _handleResponse(response, 'Gagal mengubah password');
+      final result = _handleResponse(response, 'Gagal mengubah password');
 
-    // Simpan token baru dari backend agar sesi di perangkat ini tetap aktif
-    // sementara semua token lama di perangkat lain langsung dicabut.
-    final newToken = result['token'];
-    if (newToken is String && newToken.isNotEmpty) {
-      await _storage.saveAuthToken(newToken);
+      // Simpan token baru dari backend agar sesi di perangkat ini tetap aktif
+      // sementara semua perangkat lain menerima pop-up dan dicabut sesinya.
+      final newToken = result['token'];
+      if (newToken is String && newToken.isNotEmpty) {
+        await _storage.saveAuthToken(newToken);
+      }
+
+      return result;
+    } finally {
+      Future.delayed(const Duration(seconds: 1), () {
+        SessionGuardService.isChangingPassword = false;
+      });
     }
-
-    return result;
   }
 }

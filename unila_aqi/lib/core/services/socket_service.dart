@@ -387,6 +387,34 @@ class SocketService {
       });
     });
 
+    // Admin password changed / reset handler (pencabutan sesi realtime di perangkat lain)
+    _socket!.on('admin-password-changed', (data) {
+      final map = _asMap(data);
+      if (map == null) return;
+
+      if (kDebugMode) {
+        print('🔒 Admin password changed: version=${map['tokenVersion']} (${map['reason']})');
+      }
+
+      if (_eventHandlers.containsKey('admin-password-changed')) {
+        for (final handler in _eventHandlers['admin-password-changed']!) {
+          try {
+            handler(map);
+          } catch (e) {
+            if (kDebugMode) {
+              print('❌ Error in admin-password-changed handler: $e');
+            }
+          }
+        }
+      }
+
+      _dataController.add({
+        'type': 'admin-password-changed',
+        'data': map,
+        'timestamp': DateTime.now(),
+      });
+    });
+
     _socket!.on('iot-device-status', (data) {
       final map = _asMap(data);
       if (map == null) return;
