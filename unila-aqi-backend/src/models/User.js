@@ -22,19 +22,27 @@ const userSchema = new mongoose.Schema({
     lowercase: true
   },
   pendingEmail: {
-  type: String,
-  trim: true,
-  lowercase: true
-},
-emailChangeCode: {
-  type: String
-},
-emailChangeCodeExpiry: {
-  type: Date
-},
+    type: String,
+    trim: true,
+    lowercase: true
+  },
+  emailChangeCode: {
+    type: String
+  },
+  emailChangeCodeExpiry: {
+    type: Date
+  },
+  emailChangeAttempts: {
+    type: Number,
+    default: 0
+  },
   isActive: {
     type: Boolean,
     default: true
+  },
+  tokenVersion: {
+    type: Number,
+    default: 0
   },
   createdAt: {
     type: Date,
@@ -43,10 +51,16 @@ emailChangeCodeExpiry: {
   lastLogin: {
     type: Date
   },
-
-  resetPasswordCode: { type: String },
-  resetPasswordCodeExpiry: { type: Date },
-
+  resetPasswordCode: {
+    type: String
+  },
+  resetPasswordCodeExpiry: {
+    type: Date
+  },
+  resetPasswordAttempts: {
+    type: Number,
+    default: 0
+  }
 });
 
 module.exports = mongoose.model('User', userSchema);

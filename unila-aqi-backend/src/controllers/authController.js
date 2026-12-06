@@ -1,15 +1,51 @@
 const User = require('../models/User');
-const { generateToken, hashPassword, comparePassword } = require('../utils/auth');
+const {
+  generateToken,
+  hashPassword,
+  comparePassword,
+  hashOtpCode,
+  verifyOtpCode,
+  isNonEmptyString,
+} = require('../utils/auth');
 const {
   generateResetCode,
   sendResetCodeEmail,
   sendEmailChangeCodeEmail
 } = require('../utils/emailService');
 
+const MAX_OTP_ATTEMPTS = 5;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PASSWORD_COMPLEXITY_REGEX = /^(?=.*[a-zA-Z])(?=.*\d)/;
+
 // Register admin (untuk pertama kali)
 const registerAdmin = async (req, res) => {
   try {
-    const { username, password, email } = req.body;
+    const { username, password, email } = req.body || {};
+
+    if (!isNonEmptyString(username) || !isNonEmptyString(password)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Username and password are required'
+      });
+    }
+
+    if (password.length < 8 || !PASSWORD_COMPLEXITY_REGEX.test(password)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Password must be at least 8 characters and contain both letters and numbers'
+      });
+    }
+
+    let normalizedEmail;
+    if (email !== undefined && email !== null && email !== '') {
+      if (typeof email !== 'string' || !EMAIL_REGEX.test(email.trim().toLowerCase())) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid email format'
+        });
+      }
+      normalizedEmail = email.trim().toLowerCase();
+    }
 
     // Check if admin already exists
     const existingAdmin = await User.findOne({ role: 'admin' });
@@ -22,18 +58,19 @@ const registerAdmin = async (req, res) => {
 
     // Create new admin
     const hashedPassword = await hashPassword(password);
-    
+
     const admin = new User({
-      username,
+      username: username.trim(),
       password: hashedPassword,
-      email,
-      role: 'admin'
+      email: normalizedEmail,
+      role: 'admin',
+      tokenVersion: 0
     });
 
     await admin.save();
 
     // Generate token
-    const token = generateToken(admin._id, admin.username, admin.role);
+    const token = generateToken(admin._id, admin.username, admin.role, admin.tokenVersion);
 
     res.status(201).json({
       success: true,
@@ -51,8 +88,7 @@ const registerAdmin = async (req, res) => {
     console.error('Register error:', error);
     res.status(500).json({
       success: false,
-      message: 'Server error',
-      error: error.message
+      message: 'Server error'
     });
   }
 };
@@ -60,10 +96,25 @@ const registerAdmin = async (req, res) => {
 // Login
 const login = async (req, res) => {
   try {
-    const { username, password, role } = req.body;
+    const { username, password, role } = req.body || {};
+
+    // Validasi tipe string ketat untuk mencegah NoSQL injection
+    if (!isNonEmptyString(username) || !isNonEmptyString(password)) {
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid credentials'
+      });
+    }
+
+    if (role !== undefined && typeof role !== 'string') {
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid credentials'
+      });
+    }
 
     // Find user
-    const user = await User.findOne({ username });
+    const user = await User.findOne({ username: username.trim() });
     if (!user) {
       return res.status(401).json({
         success: false,
@@ -100,8 +151,13 @@ const login = async (req, res) => {
     user.lastLogin = new Date();
     await user.save();
 
-    // Generate token
-    const token = generateToken(user._id, user.username, user.role);
+    // Generate token dengan tokenVersion saat ini
+    const token = generateToken(
+      user._id,
+      user.username,
+      user.role,
+      user.tokenVersion ?? 0
+    );
 
     res.json({
       success: true,
@@ -119,8 +175,29 @@ const login = async (req, res) => {
     console.error('Login error:', error);
     res.status(500).json({
       success: false,
-      message: 'Server error',
-      error: error.message
+      message: 'Server error'
+    });
+  }
+};
+
+// Logout — mencabut seluruh token lama di server dengan menaikkan tokenVersion
+const logout = async (req, res) => {
+  try {
+    const user = await User.findById(req.user.id);
+    if (user) {
+      user.tokenVersion = (user.tokenVersion ?? 0) + 1;
+      await user.save();
+    }
+
+    res.json({
+      success: true,
+      message: 'Logout successful'
+    });
+  } catch (error) {
+    console.error('Logout error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Server error'
     });
   }
 };
@@ -128,8 +205,10 @@ const login = async (req, res) => {
 // Get current user profile
 const getProfile = async (req, res) => {
   try {
-    const user = await User.findById(req.user.id).select('-password');
-    
+    const user = await User.findById(req.user.id).select(
+      '-password -resetPasswordCode -resetPasswordCodeExpiry -resetPasswordAttempts -emailChangeCode -emailChangeCodeExpiry -emailChangeAttempts'
+    );
+
     if (!user) {
       return res.status(404).json({
         success: false,
@@ -155,7 +234,7 @@ const getProfile = async (req, res) => {
 const checkAdminRegistered = async (req, res) => {
   try {
     const admin = await User.findOne({ role: 'admin' });
-    
+
     res.json({
       success: true,
       isRegistered: !!admin
@@ -172,9 +251,9 @@ const checkAdminRegistered = async (req, res) => {
 
 const requestEmailChangeCode = async (req, res) => {
   try {
-    const { newEmail } = req.body;
+    const { newEmail } = req.body || {};
 
-    if (!newEmail || !newEmail.trim()) {
+    if (!isNonEmptyString(newEmail)) {
       return res.status(400).json({
         success: false,
         message: 'Email baru wajib diisi'
@@ -182,9 +261,8 @@ const requestEmailChangeCode = async (req, res) => {
     }
 
     const email = newEmail.trim().toLowerCase();
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-    if (!emailRegex.test(email)) {
+    if (!EMAIL_REGEX.test(email)) {
       return res.status(400).json({
         success: false,
         message: 'Format email tidak valid'
@@ -225,22 +303,23 @@ const requestEmailChangeCode = async (req, res) => {
     const expiry = new Date(Date.now() + 15 * 60 * 1000);
 
     user.pendingEmail = email;
-    user.emailChangeCode = code;
+    user.emailChangeCode = hashOtpCode(code);
     user.emailChangeCodeExpiry = expiry;
+    user.emailChangeAttempts = 0;
     await user.save();
 
     try {
       await sendEmailChangeCodeEmail(email, code, user.username);
       console.log(`✅ Email change code sent to ${email}`);
     } catch (emailError) {
-      console.error('❌ Email send error:', emailError);
+      console.error('❌ Email send error:', emailError.message);
 
-      // FIXED: rollback — hapus semua field verifikasi agar user bisa
-      // request ulang tanpa status "pendingEmail" yang menggantung.
+      // Rollback — hapus semua field verifikasi agar user bisa request ulang
       try {
         user.pendingEmail = undefined;
         user.emailChangeCode = undefined;
         user.emailChangeCodeExpiry = undefined;
+        user.emailChangeAttempts = 0;
         await user.save();
         console.log('↩️  Email change state rolled back');
       } catch (rollbackError) {
@@ -262,8 +341,7 @@ const requestEmailChangeCode = async (req, res) => {
     console.error('Request email change error:', error);
     res.status(500).json({
       success: false,
-      message: 'Server error',
-      error: error.message
+      message: 'Server error'
     });
   }
 };
@@ -271,12 +349,19 @@ const requestEmailChangeCode = async (req, res) => {
 // Update profile (username & email)
 const updateProfile = async (req, res) => {
   try {
-    const { username, email, emailChangeCode } = req.body;
+    const { username, email, emailChangeCode } = req.body || {};
 
-    if (!username || !username.trim()) {
+    if (!isNonEmptyString(username)) {
       return res.status(400).json({
         success: false,
         message: 'Username is required'
+      });
+    }
+
+    if (email !== undefined && email !== null && typeof email !== 'string') {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid email format'
       });
     }
 
@@ -297,14 +382,11 @@ const updateProfile = async (req, res) => {
     const emailChanged = requestedEmail !== currentEmail;
 
     // Validasi format email jika diisi
-    if (requestedEmail) {
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (!emailRegex.test(requestedEmail)) {
-        return res.status(400).json({
-          success: false,
-          message: 'Invalid email format'
-        });
-      }
+    if (requestedEmail && !EMAIL_REGEX.test(requestedEmail)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid email format'
+      });
     }
 
     // Jika email berubah, wajib verifikasi kode
@@ -316,7 +398,7 @@ const updateProfile = async (req, res) => {
         });
       }
 
-      if (!emailChangeCode || !emailChangeCode.trim()) {
+      if (!isNonEmptyString(emailChangeCode)) {
         return res.status(400).json({
           success: false,
           message: 'Kode verifikasi email wajib diisi'
@@ -338,13 +420,36 @@ const updateProfile = async (req, res) => {
       }
 
       if (new Date() > new Date(user.emailChangeCodeExpiry)) {
+        user.pendingEmail = undefined;
+        user.emailChangeCode = undefined;
+        user.emailChangeCodeExpiry = undefined;
+        user.emailChangeAttempts = 0;
+        await user.save();
+
         return res.status(400).json({
           success: false,
           message: 'Kode verifikasi sudah kedaluwarsa. Silakan minta kode baru.'
         });
       }
 
-      if (user.emailChangeCode !== emailChangeCode.trim()) {
+      if (!verifyOtpCode(emailChangeCode, user.emailChangeCode)) {
+        const attempts = (user.emailChangeAttempts ?? 0) + 1;
+        if (attempts >= MAX_OTP_ATTEMPTS) {
+          user.pendingEmail = undefined;
+          user.emailChangeCode = undefined;
+          user.emailChangeCodeExpiry = undefined;
+          user.emailChangeAttempts = 0;
+          await user.save();
+
+          return res.status(400).json({
+            success: false,
+            message: 'Terlalu banyak percobaan salah. Kode hangus, silakan minta kode baru.'
+          });
+        }
+
+        user.emailChangeAttempts = attempts;
+        await user.save();
+
         return res.status(400).json({
           success: false,
           message: 'Kode verifikasi salah'
@@ -376,6 +481,7 @@ const updateProfile = async (req, res) => {
       user.pendingEmail = undefined;
       user.emailChangeCode = undefined;
       user.emailChangeCodeExpiry = undefined;
+      user.emailChangeAttempts = 0;
     } else if (email !== undefined) {
       user.email = requestedEmail;
     }
@@ -396,8 +502,7 @@ const updateProfile = async (req, res) => {
     console.error('Update profile error:', error);
     res.status(500).json({
       success: false,
-      message: 'Server error',
-      error: error.message
+      message: 'Server error'
     });
   }
 };
@@ -405,9 +510,9 @@ const updateProfile = async (req, res) => {
 // Change password
 const changePassword = async (req, res) => {
   try {
-    const { oldPassword, newPassword } = req.body;
+    const { oldPassword, newPassword } = req.body || {};
 
-    if (!oldPassword || !newPassword) {
+    if (!isNonEmptyString(oldPassword) || !isNonEmptyString(newPassword)) {
       return res.status(400).json({
         success: false,
         message: 'Old and new password are required'
@@ -421,7 +526,7 @@ const changePassword = async (req, res) => {
       });
     }
 
-    if (!/^(?=.*[a-zA-Z])(?=.*\d)/.test(newPassword)) {
+    if (!PASSWORD_COMPLEXITY_REGEX.test(newPassword)) {
       return res.status(400).json({
         success: false,
         message: 'Password must contain both letters and numbers'
@@ -451,19 +556,28 @@ const changePassword = async (req, res) => {
       });
     }
 
+    // Cabut semua token lama dan terbitkan token baru untuk perangkat ini
     user.password = await hashPassword(newPassword);
+    user.tokenVersion = (user.tokenVersion ?? 0) + 1;
     await user.save();
+
+    const newToken = generateToken(
+      user._id,
+      user.username,
+      user.role,
+      user.tokenVersion
+    );
 
     res.json({
       success: true,
-      message: 'Password changed successfully'
+      message: 'Password changed successfully',
+      token: newToken
     });
   } catch (error) {
     console.error('Change password error:', error);
     res.status(500).json({
       success: false,
-      message: 'Server error',
-      error: error.message
+      message: 'Server error'
     });
   }
 };
@@ -473,9 +587,9 @@ const changePassword = async (req, res) => {
 // 1. Request reset password (kirim kode ke email)
 const requestPasswordReset = async (req, res) => {
   try {
-    const { email } = req.body;
+    const { email } = req.body || {};
 
-    if (!email || !email.trim()) {
+    if (!isNonEmptyString(email)) {
       return res.status(400).json({
         success: false,
         message: 'Email wajib diisi',
@@ -495,12 +609,13 @@ const requestPasswordReset = async (req, res) => {
       });
     }
 
-    // Generate kode 6-digit
+    // Generate kode 6-digit dan simpan dalam bentuk hash
     const code = generateResetCode();
     const expiry = new Date(Date.now() + 15 * 60 * 1000); // 15 menit
 
-    user.resetPasswordCode = code;
+    user.resetPasswordCode = hashOtpCode(code);
     user.resetPasswordCodeExpiry = expiry;
+    user.resetPasswordAttempts = 0;
     await user.save();
 
     // Kirim email
@@ -508,12 +623,13 @@ const requestPasswordReset = async (req, res) => {
       await sendResetCodeEmail(user.email, code, user.username);
       console.log(`✅ Reset code sent to ${user.email}`);
     } catch (emailError) {
-      console.error('❌ Email send error:', emailError);
+      console.error('❌ Email send error:', emailError.message);
 
-      // FIXED: rollback kode reset agar tidak menggantung saat email gagal.
+      // Rollback kode reset agar tidak menggantung saat email gagal.
       try {
         user.resetPasswordCode = undefined;
         user.resetPasswordCodeExpiry = undefined;
+        user.resetPasswordAttempts = 0;
         await user.save();
         console.log('↩️  Reset password state rolled back');
       } catch (rollbackError) {
@@ -536,7 +652,6 @@ const requestPasswordReset = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Server error',
-      error: error.message,
     });
   }
 };
@@ -544,9 +659,9 @@ const requestPasswordReset = async (req, res) => {
 // 2. Reset password dengan kode verifikasi
 const resetPasswordWithCode = async (req, res) => {
   try {
-    const { email, code, newPassword } = req.body;
+    const { email, code, newPassword } = req.body || {};
 
-    if (!email || !code || !newPassword) {
+    if (!isNonEmptyString(email) || !isNonEmptyString(code) || !isNonEmptyString(newPassword)) {
       return res.status(400).json({
         success: false,
         message: 'Email, kode, dan password baru wajib diisi',
@@ -560,7 +675,7 @@ const resetPasswordWithCode = async (req, res) => {
       });
     }
 
-    if (!/^(?=.*[a-zA-Z])(?=.*\d)/.test(newPassword)) {
+    if (!PASSWORD_COMPLEXITY_REGEX.test(newPassword)) {
       return res.status(400).json({
         success: false,
         message: 'Password harus mengandung huruf dan angka',
@@ -587,23 +702,46 @@ const resetPasswordWithCode = async (req, res) => {
     }
 
     if (new Date() > new Date(user.resetPasswordCodeExpiry)) {
+      user.resetPasswordCode = undefined;
+      user.resetPasswordCodeExpiry = undefined;
+      user.resetPasswordAttempts = 0;
+      await user.save();
+
       return res.status(400).json({
         success: false,
         message: 'Kode sudah kedaluwarsa. Silakan minta kode baru.',
       });
     }
 
-    if (user.resetPasswordCode !== code.trim()) {
+    if (!verifyOtpCode(code, user.resetPasswordCode)) {
+      const attempts = (user.resetPasswordAttempts ?? 0) + 1;
+      if (attempts >= MAX_OTP_ATTEMPTS) {
+        user.resetPasswordCode = undefined;
+        user.resetPasswordCodeExpiry = undefined;
+        user.resetPasswordAttempts = 0;
+        await user.save();
+
+        return res.status(400).json({
+          success: false,
+          message: 'Terlalu banyak percobaan salah. Kode hangus, silakan minta kode baru.',
+        });
+      }
+
+      user.resetPasswordAttempts = attempts;
+      await user.save();
+
       return res.status(400).json({
         success: false,
         message: 'Kode verifikasi salah',
       });
     }
 
-    // Update password
+    // Update password & cabut seluruh sesi lama
     user.password = await hashPassword(newPassword);
     user.resetPasswordCode = undefined;
     user.resetPasswordCodeExpiry = undefined;
+    user.resetPasswordAttempts = 0;
+    user.tokenVersion = (user.tokenVersion ?? 0) + 1;
     await user.save();
 
     res.json({
@@ -615,7 +753,6 @@ const resetPasswordWithCode = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Server error',
-      error: error.message,
     });
   }
 };
@@ -623,9 +760,9 @@ const resetPasswordWithCode = async (req, res) => {
 // 3. Kirim ulang kode
 const resendResetCode = async (req, res) => {
   try {
-    const { email } = req.body;
+    const { email } = req.body || {};
 
-    if (!email || !email.trim()) {
+    if (!isNonEmptyString(email)) {
       return res.status(400).json({
         success: false,
         message: 'Email wajib diisi',
@@ -644,24 +781,26 @@ const resendResetCode = async (req, res) => {
       });
     }
 
-    // Generate kode baru
+    // Generate kode baru & simpan hash-nya
     const code = generateResetCode();
     const expiry = new Date(Date.now() + 15 * 60 * 1000);
 
-    user.resetPasswordCode = code;
+    user.resetPasswordCode = hashOtpCode(code);
     user.resetPasswordCodeExpiry = expiry;
+    user.resetPasswordAttempts = 0;
     await user.save();
 
     try {
       await sendResetCodeEmail(user.email, code, user.username);
       console.log(`✅ Reset code resent to ${user.email}`);
     } catch (emailError) {
-      console.error('❌ Email send error:', emailError);
+      console.error('❌ Email send error:', emailError.message);
 
-      // FIXED: rollback kode reset agar tidak menggantung saat email gagal.
+      // Rollback kode reset agar tidak menggantung saat email gagal.
       try {
         user.resetPasswordCode = undefined;
         user.resetPasswordCodeExpiry = undefined;
+        user.resetPasswordAttempts = 0;
         await user.save();
         console.log('↩️  Resend reset code state rolled back');
       } catch (rollbackError) {
@@ -683,16 +822,14 @@ const resendResetCode = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Server error',
-      error: error.message,
     });
   }
 };
 
-
-
 module.exports = {
   registerAdmin,
   login,
+  logout,
   getProfile,
   checkAdminRegistered,
   updateProfile,

@@ -19878,17 +19878,53 @@ checkDatabase();
 c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\src\controllers\authController.js
 
 const User = require('../models/User');
-const { generateToken, hashPassword, comparePassword } = require('../utils/auth');
+const {
+  generateToken,
+  hashPassword,
+  comparePassword,
+  hashOtpCode,
+  verifyOtpCode,
+  isNonEmptyString,
+} = require('../utils/auth');
 const {
   generateResetCode,
   sendResetCodeEmail,
   sendEmailChangeCodeEmail
 } = require('../utils/emailService');
 
+const MAX_OTP_ATTEMPTS = 5;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PASSWORD_COMPLEXITY_REGEX = /^(?=.*[a-zA-Z])(?=.*\d)/;
+
 // Register admin (untuk pertama kali)
 const registerAdmin = async (req, res) => {
   try {
-    const { username, password, email } = req.body;
+    const { username, password, email } = req.body || {};
+
+    if (!isNonEmptyString(username) || !isNonEmptyString(password)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Username and password are required'
+      });
+    }
+
+    if (password.length < 8 || !PASSWORD_COMPLEXITY_REGEX.test(password)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Password must be at least 8 characters and contain both letters and numbers'
+      });
+    }
+
+    let normalizedEmail;
+    if (email !== undefined && email !== null && email !== '') {
+      if (typeof email !== 'string' || !EMAIL_REGEX.test(email.trim().toLowerCase())) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid email format'
+        });
+      }
+      normalizedEmail = email.trim().toLowerCase();
+    }
 
     // Check if admin already exists
     const existingAdmin = await User.findOne({ role: 'admin' });
@@ -19901,18 +19937,19 @@ const registerAdmin = async (req, res) => {
 
     // Create new admin
     const hashedPassword = await hashPassword(password);
-    
+
     const admin = new User({
-      username,
+      username: username.trim(),
       password: hashedPassword,
-      email,
-      role: 'admin'
+      email: normalizedEmail,
+      role: 'admin',
+      tokenVersion: 0
     });
 
     await admin.save();
 
     // Generate token
-    const token = generateToken(admin._id, admin.username, admin.role);
+    const token = generateToken(admin._id, admin.username, admin.role, admin.tokenVersion);
 
     res.status(201).json({
       success: true,
@@ -19930,8 +19967,7 @@ const registerAdmin = async (req, res) => {
     console.error('Register error:', error);
     res.status(500).json({
       success: false,
-      message: 'Server error',
-      error: error.message
+      message: 'Server error'
     });
   }
 };
@@ -19939,10 +19975,25 @@ const registerAdmin = async (req, res) => {
 // Login
 const login = async (req, res) => {
   try {
-    const { username, password, role } = req.body;
+    const { username, password, role } = req.body || {};
+
+    // Validasi tipe string ketat untuk mencegah NoSQL injection
+    if (!isNonEmptyString(username) || !isNonEmptyString(password)) {
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid credentials'
+      });
+    }
+
+    if (role !== undefined && typeof role !== 'string') {
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid credentials'
+      });
+    }
 
     // Find user
-    const user = await User.findOne({ username });
+    const user = await User.findOne({ username: username.trim() });
     if (!user) {
       return res.status(401).json({
         success: false,
@@ -19979,8 +20030,13 @@ const login = async (req, res) => {
     user.lastLogin = new Date();
     await user.save();
 
-    // Generate token
-    const token = generateToken(user._id, user.username, user.role);
+    // Generate token dengan tokenVersion saat ini
+    const token = generateToken(
+      user._id,
+      user.username,
+      user.role,
+      user.tokenVersion ?? 0
+    );
 
     res.json({
       success: true,
@@ -19998,8 +20054,29 @@ const login = async (req, res) => {
     console.error('Login error:', error);
     res.status(500).json({
       success: false,
-      message: 'Server error',
-      error: error.message
+      message: 'Server error'
+    });
+  }
+};
+
+// Logout — mencabut seluruh token lama di server dengan menaikkan tokenVersion
+const logout = async (req, res) => {
+  try {
+    const user = await User.findById(req.user.id);
+    if (user) {
+      user.tokenVersion = (user.tokenVersion ?? 0) + 1;
+      await user.save();
+    }
+
+    res.json({
+      success: true,
+      message: 'Logout successful'
+    });
+  } catch (error) {
+    console.error('Logout error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Server error'
     });
   }
 };
@@ -20007,8 +20084,10 @@ const login = async (req, res) => {
 // Get current user profile
 const getProfile = async (req, res) => {
   try {
-    const user = await User.findById(req.user.id).select('-password');
-    
+    const user = await User.findById(req.user.id).select(
+      '-password -resetPasswordCode -resetPasswordCodeExpiry -resetPasswordAttempts -emailChangeCode -emailChangeCodeExpiry -emailChangeAttempts'
+    );
+
     if (!user) {
       return res.status(404).json({
         success: false,
@@ -20034,7 +20113,7 @@ const getProfile = async (req, res) => {
 const checkAdminRegistered = async (req, res) => {
   try {
     const admin = await User.findOne({ role: 'admin' });
-    
+
     res.json({
       success: true,
       isRegistered: !!admin
@@ -20051,9 +20130,9 @@ const checkAdminRegistered = async (req, res) => {
 
 const requestEmailChangeCode = async (req, res) => {
   try {
-    const { newEmail } = req.body;
+    const { newEmail } = req.body || {};
 
-    if (!newEmail || !newEmail.trim()) {
+    if (!isNonEmptyString(newEmail)) {
       return res.status(400).json({
         success: false,
         message: 'Email baru wajib diisi'
@@ -20061,9 +20140,8 @@ const requestEmailChangeCode = async (req, res) => {
     }
 
     const email = newEmail.trim().toLowerCase();
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-    if (!emailRegex.test(email)) {
+    if (!EMAIL_REGEX.test(email)) {
       return res.status(400).json({
         success: false,
         message: 'Format email tidak valid'
@@ -20104,22 +20182,23 @@ const requestEmailChangeCode = async (req, res) => {
     const expiry = new Date(Date.now() + 15 * 60 * 1000);
 
     user.pendingEmail = email;
-    user.emailChangeCode = code;
+    user.emailChangeCode = hashOtpCode(code);
     user.emailChangeCodeExpiry = expiry;
+    user.emailChangeAttempts = 0;
     await user.save();
 
     try {
       await sendEmailChangeCodeEmail(email, code, user.username);
       console.log(`✅ Email change code sent to ${email}`);
     } catch (emailError) {
-      console.error('❌ Email send error:', emailError);
+      console.error('❌ Email send error:', emailError.message);
 
-      // FIXED: rollback — hapus semua field verifikasi agar user bisa
-      // request ulang tanpa status "pendingEmail" yang menggantung.
+      // Rollback — hapus semua field verifikasi agar user bisa request ulang
       try {
         user.pendingEmail = undefined;
         user.emailChangeCode = undefined;
         user.emailChangeCodeExpiry = undefined;
+        user.emailChangeAttempts = 0;
         await user.save();
         console.log('↩️  Email change state rolled back');
       } catch (rollbackError) {
@@ -20141,8 +20220,7 @@ const requestEmailChangeCode = async (req, res) => {
     console.error('Request email change error:', error);
     res.status(500).json({
       success: false,
-      message: 'Server error',
-      error: error.message
+      message: 'Server error'
     });
   }
 };
@@ -20150,12 +20228,19 @@ const requestEmailChangeCode = async (req, res) => {
 // Update profile (username & email)
 const updateProfile = async (req, res) => {
   try {
-    const { username, email, emailChangeCode } = req.body;
+    const { username, email, emailChangeCode } = req.body || {};
 
-    if (!username || !username.trim()) {
+    if (!isNonEmptyString(username)) {
       return res.status(400).json({
         success: false,
         message: 'Username is required'
+      });
+    }
+
+    if (email !== undefined && email !== null && typeof email !== 'string') {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid email format'
       });
     }
 
@@ -20176,14 +20261,11 @@ const updateProfile = async (req, res) => {
     const emailChanged = requestedEmail !== currentEmail;
 
     // Validasi format email jika diisi
-    if (requestedEmail) {
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (!emailRegex.test(requestedEmail)) {
-        return res.status(400).json({
-          success: false,
-          message: 'Invalid email format'
-        });
-      }
+    if (requestedEmail && !EMAIL_REGEX.test(requestedEmail)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid email format'
+      });
     }
 
     // Jika email berubah, wajib verifikasi kode
@@ -20195,7 +20277,7 @@ const updateProfile = async (req, res) => {
         });
       }
 
-      if (!emailChangeCode || !emailChangeCode.trim()) {
+      if (!isNonEmptyString(emailChangeCode)) {
         return res.status(400).json({
           success: false,
           message: 'Kode verifikasi email wajib diisi'
@@ -20217,13 +20299,36 @@ const updateProfile = async (req, res) => {
       }
 
       if (new Date() > new Date(user.emailChangeCodeExpiry)) {
+        user.pendingEmail = undefined;
+        user.emailChangeCode = undefined;
+        user.emailChangeCodeExpiry = undefined;
+        user.emailChangeAttempts = 0;
+        await user.save();
+
         return res.status(400).json({
           success: false,
           message: 'Kode verifikasi sudah kedaluwarsa. Silakan minta kode baru.'
         });
       }
 
-      if (user.emailChangeCode !== emailChangeCode.trim()) {
+      if (!verifyOtpCode(emailChangeCode, user.emailChangeCode)) {
+        const attempts = (user.emailChangeAttempts ?? 0) + 1;
+        if (attempts >= MAX_OTP_ATTEMPTS) {
+          user.pendingEmail = undefined;
+          user.emailChangeCode = undefined;
+          user.emailChangeCodeExpiry = undefined;
+          user.emailChangeAttempts = 0;
+          await user.save();
+
+          return res.status(400).json({
+            success: false,
+            message: 'Terlalu banyak percobaan salah. Kode hangus, silakan minta kode baru.'
+          });
+        }
+
+        user.emailChangeAttempts = attempts;
+        await user.save();
+
         return res.status(400).json({
           success: false,
           message: 'Kode verifikasi salah'
@@ -20255,6 +20360,7 @@ const updateProfile = async (req, res) => {
       user.pendingEmail = undefined;
       user.emailChangeCode = undefined;
       user.emailChangeCodeExpiry = undefined;
+      user.emailChangeAttempts = 0;
     } else if (email !== undefined) {
       user.email = requestedEmail;
     }
@@ -20275,8 +20381,7 @@ const updateProfile = async (req, res) => {
     console.error('Update profile error:', error);
     res.status(500).json({
       success: false,
-      message: 'Server error',
-      error: error.message
+      message: 'Server error'
     });
   }
 };
@@ -20284,9 +20389,9 @@ const updateProfile = async (req, res) => {
 // Change password
 const changePassword = async (req, res) => {
   try {
-    const { oldPassword, newPassword } = req.body;
+    const { oldPassword, newPassword } = req.body || {};
 
-    if (!oldPassword || !newPassword) {
+    if (!isNonEmptyString(oldPassword) || !isNonEmptyString(newPassword)) {
       return res.status(400).json({
         success: false,
         message: 'Old and new password are required'
@@ -20300,7 +20405,7 @@ const changePassword = async (req, res) => {
       });
     }
 
-    if (!/^(?=.*[a-zA-Z])(?=.*\d)/.test(newPassword)) {
+    if (!PASSWORD_COMPLEXITY_REGEX.test(newPassword)) {
       return res.status(400).json({
         success: false,
         message: 'Password must contain both letters and numbers'
@@ -20330,19 +20435,28 @@ const changePassword = async (req, res) => {
       });
     }
 
+    // Cabut semua token lama dan terbitkan token baru untuk perangkat ini
     user.password = await hashPassword(newPassword);
+    user.tokenVersion = (user.tokenVersion ?? 0) + 1;
     await user.save();
+
+    const newToken = generateToken(
+      user._id,
+      user.username,
+      user.role,
+      user.tokenVersion
+    );
 
     res.json({
       success: true,
-      message: 'Password changed successfully'
+      message: 'Password changed successfully',
+      token: newToken
     });
   } catch (error) {
     console.error('Change password error:', error);
     res.status(500).json({
       success: false,
-      message: 'Server error',
-      error: error.message
+      message: 'Server error'
     });
   }
 };
@@ -20352,9 +20466,9 @@ const changePassword = async (req, res) => {
 // 1. Request reset password (kirim kode ke email)
 const requestPasswordReset = async (req, res) => {
   try {
-    const { email } = req.body;
+    const { email } = req.body || {};
 
-    if (!email || !email.trim()) {
+    if (!isNonEmptyString(email)) {
       return res.status(400).json({
         success: false,
         message: 'Email wajib diisi',
@@ -20374,12 +20488,13 @@ const requestPasswordReset = async (req, res) => {
       });
     }
 
-    // Generate kode 6-digit
+    // Generate kode 6-digit dan simpan dalam bentuk hash
     const code = generateResetCode();
     const expiry = new Date(Date.now() + 15 * 60 * 1000); // 15 menit
 
-    user.resetPasswordCode = code;
+    user.resetPasswordCode = hashOtpCode(code);
     user.resetPasswordCodeExpiry = expiry;
+    user.resetPasswordAttempts = 0;
     await user.save();
 
     // Kirim email
@@ -20387,12 +20502,13 @@ const requestPasswordReset = async (req, res) => {
       await sendResetCodeEmail(user.email, code, user.username);
       console.log(`✅ Reset code sent to ${user.email}`);
     } catch (emailError) {
-      console.error('❌ Email send error:', emailError);
+      console.error('❌ Email send error:', emailError.message);
 
-      // FIXED: rollback kode reset agar tidak menggantung saat email gagal.
+      // Rollback kode reset agar tidak menggantung saat email gagal.
       try {
         user.resetPasswordCode = undefined;
         user.resetPasswordCodeExpiry = undefined;
+        user.resetPasswordAttempts = 0;
         await user.save();
         console.log('↩️  Reset password state rolled back');
       } catch (rollbackError) {
@@ -20415,7 +20531,6 @@ const requestPasswordReset = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Server error',
-      error: error.message,
     });
   }
 };
@@ -20423,9 +20538,9 @@ const requestPasswordReset = async (req, res) => {
 // 2. Reset password dengan kode verifikasi
 const resetPasswordWithCode = async (req, res) => {
   try {
-    const { email, code, newPassword } = req.body;
+    const { email, code, newPassword } = req.body || {};
 
-    if (!email || !code || !newPassword) {
+    if (!isNonEmptyString(email) || !isNonEmptyString(code) || !isNonEmptyString(newPassword)) {
       return res.status(400).json({
         success: false,
         message: 'Email, kode, dan password baru wajib diisi',
@@ -20439,7 +20554,7 @@ const resetPasswordWithCode = async (req, res) => {
       });
     }
 
-    if (!/^(?=.*[a-zA-Z])(?=.*\d)/.test(newPassword)) {
+    if (!PASSWORD_COMPLEXITY_REGEX.test(newPassword)) {
       return res.status(400).json({
         success: false,
         message: 'Password harus mengandung huruf dan angka',
@@ -20466,23 +20581,46 @@ const resetPasswordWithCode = async (req, res) => {
     }
 
     if (new Date() > new Date(user.resetPasswordCodeExpiry)) {
+      user.resetPasswordCode = undefined;
+      user.resetPasswordCodeExpiry = undefined;
+      user.resetPasswordAttempts = 0;
+      await user.save();
+
       return res.status(400).json({
         success: false,
         message: 'Kode sudah kedaluwarsa. Silakan minta kode baru.',
       });
     }
 
-    if (user.resetPasswordCode !== code.trim()) {
+    if (!verifyOtpCode(code, user.resetPasswordCode)) {
+      const attempts = (user.resetPasswordAttempts ?? 0) + 1;
+      if (attempts >= MAX_OTP_ATTEMPTS) {
+        user.resetPasswordCode = undefined;
+        user.resetPasswordCodeExpiry = undefined;
+        user.resetPasswordAttempts = 0;
+        await user.save();
+
+        return res.status(400).json({
+          success: false,
+          message: 'Terlalu banyak percobaan salah. Kode hangus, silakan minta kode baru.',
+        });
+      }
+
+      user.resetPasswordAttempts = attempts;
+      await user.save();
+
       return res.status(400).json({
         success: false,
         message: 'Kode verifikasi salah',
       });
     }
 
-    // Update password
+    // Update password & cabut seluruh sesi lama
     user.password = await hashPassword(newPassword);
     user.resetPasswordCode = undefined;
     user.resetPasswordCodeExpiry = undefined;
+    user.resetPasswordAttempts = 0;
+    user.tokenVersion = (user.tokenVersion ?? 0) + 1;
     await user.save();
 
     res.json({
@@ -20494,7 +20632,6 @@ const resetPasswordWithCode = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Server error',
-      error: error.message,
     });
   }
 };
@@ -20502,9 +20639,9 @@ const resetPasswordWithCode = async (req, res) => {
 // 3. Kirim ulang kode
 const resendResetCode = async (req, res) => {
   try {
-    const { email } = req.body;
+    const { email } = req.body || {};
 
-    if (!email || !email.trim()) {
+    if (!isNonEmptyString(email)) {
       return res.status(400).json({
         success: false,
         message: 'Email wajib diisi',
@@ -20523,24 +20660,26 @@ const resendResetCode = async (req, res) => {
       });
     }
 
-    // Generate kode baru
+    // Generate kode baru & simpan hash-nya
     const code = generateResetCode();
     const expiry = new Date(Date.now() + 15 * 60 * 1000);
 
-    user.resetPasswordCode = code;
+    user.resetPasswordCode = hashOtpCode(code);
     user.resetPasswordCodeExpiry = expiry;
+    user.resetPasswordAttempts = 0;
     await user.save();
 
     try {
       await sendResetCodeEmail(user.email, code, user.username);
       console.log(`✅ Reset code resent to ${user.email}`);
     } catch (emailError) {
-      console.error('❌ Email send error:', emailError);
+      console.error('❌ Email send error:', emailError.message);
 
-      // FIXED: rollback kode reset agar tidak menggantung saat email gagal.
+      // Rollback kode reset agar tidak menggantung saat email gagal.
       try {
         user.resetPasswordCode = undefined;
         user.resetPasswordCodeExpiry = undefined;
+        user.resetPasswordAttempts = 0;
         await user.save();
         console.log('↩️  Resend reset code state rolled back');
       } catch (rollbackError) {
@@ -20562,16 +20701,14 @@ const resendResetCode = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Server error',
-      error: error.message,
     });
   }
 };
 
-
-
 module.exports = {
   registerAdmin,
   login,
+  logout,
   getProfile,
   checkAdminRegistered,
   updateProfile,
@@ -20683,46 +20820,77 @@ generateSampleData();
 
 c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\src\middleware\authMiddleware.js
 
+const User = require('../models/User');
 const { verifyToken } = require('../utils/auth');
 
-const authMiddleware = (req, res, next) => {
-  // Get token from header
-  const token = req.header('Authorization')?.replace('Bearer ', '');
+const authMiddleware = async (req, res, next) => {
+  // Ambil Bearer token secara ketat
+  const authHeader = req.header('Authorization');
+  const token =
+    typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
+      ? authHeader.slice(7).trim()
+      : null;
 
   if (!token) {
-    return res.status(401).json({ 
-      success: false, 
-      message: 'Access denied. No token provided.' 
+    return res.status(401).json({
+      success: false,
+      message: 'Access denied. No token provided.'
     });
   }
 
   try {
-    // Verify token
+    // Verifikasi signature dan masa berlaku JWT
     const decoded = verifyToken(token);
-    
-    if (!decoded) {
-      return res.status(401).json({ 
-        success: false, 
-        message: 'Invalid or expired token.' 
+
+    if (!decoded || !decoded.id) {
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid or expired token.'
       });
     }
 
-    // Add user info to request
-    req.user = decoded;
+    // Cek status akun & tokenVersion di database agar token yang dicabut langsung ditolak
+    const user = await User.findById(decoded.id).select('username role isActive tokenVersion');
+
+    if (!user || !user.isActive) {
+      return res.status(401).json({
+        success: false,
+        message: 'Session invalid or account disabled.'
+      });
+    }
+
+    const tokenVersion = decoded.tokenVersion ?? 0;
+    const currentVersion = user.tokenVersion ?? 0;
+
+    if (tokenVersion !== currentVersion) {
+      return res.status(401).json({
+        success: false,
+        message: 'Session expired. Please login again.'
+      });
+    }
+
+    // Gunakan role & username terbaru dari database
+    req.user = {
+      id: user._id.toString(),
+      username: user.username,
+      role: user.role,
+      tokenVersion: currentVersion
+    };
+
     next();
   } catch (error) {
-    return res.status(401).json({ 
-      success: false, 
-      message: 'Invalid token.' 
+    return res.status(401).json({
+      success: false,
+      message: 'Invalid token.'
     });
   }
 };
 
 const adminMiddleware = (req, res, next) => {
-  if (req.user.role !== 'admin') {
-    return res.status(403).json({ 
-      success: false, 
-      message: 'Access denied. Admin only.' 
+  if (!req.user || req.user.role !== 'admin') {
+    return res.status(403).json({
+      success: false,
+      message: 'Access denied. Admin only.'
     });
   }
   next();
@@ -20962,19 +21130,27 @@ const userSchema = new mongoose.Schema({
     lowercase: true
   },
   pendingEmail: {
-  type: String,
-  trim: true,
-  lowercase: true
-},
-emailChangeCode: {
-  type: String
-},
-emailChangeCodeExpiry: {
-  type: Date
-},
+    type: String,
+    trim: true,
+    lowercase: true
+  },
+  emailChangeCode: {
+    type: String
+  },
+  emailChangeCodeExpiry: {
+    type: Date
+  },
+  emailChangeAttempts: {
+    type: Number,
+    default: 0
+  },
   isActive: {
     type: Boolean,
     default: true
+  },
+  tokenVersion: {
+    type: Number,
+    default: 0
   },
   createdAt: {
     type: Date,
@@ -20983,10 +21159,16 @@ emailChangeCodeExpiry: {
   lastLogin: {
     type: Date
   },
-
-  resetPasswordCode: { type: String },
-  resetPasswordCodeExpiry: { type: Date },
-
+  resetPasswordCode: {
+    type: String
+  },
+  resetPasswordCodeExpiry: {
+    type: Date
+  },
+  resetPasswordAttempts: {
+    type: Number,
+    default: 0
+  }
 });
 
 module.exports = mongoose.model('User', userSchema);
@@ -21113,6 +21295,7 @@ const router = express.Router();
 const {
   registerAdmin,
   login,
+  logout,
   getProfile,
   checkAdminRegistered,
   updateProfile,
@@ -21135,6 +21318,7 @@ router.post('/reset-password', resetPasswordWithCode);
 router.post('/resend-reset-code', resendResetCode);
 
 // Protected routes
+router.post('/logout', authMiddleware, logout);
 router.get('/profile', authMiddleware, getProfile);
 router.put('/profile', authMiddleware, updateProfile);
 router.put('/change-password', authMiddleware, changePassword);
@@ -24947,14 +25131,26 @@ module.exports = {
 
 c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\src\utils\auth.js
 
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 
-// Generate JWT token
-const generateToken = (userId, username, role) => {
+const JWT_SECRET = process.env.JWT_SECRET ? process.env.JWT_SECRET.trim() : '';
+
+if (!JWT_SECRET) {
+  console.error('❌ FATAL: JWT_SECRET wajib di-set di environment variables.');
+  process.exit(1);
+}
+
+if (JWT_SECRET.length < 32) {
+  console.warn('⚠️  JWT_SECRET sebaiknya minimal 32 karakter acak untuk keamanan optimal.');
+}
+
+// Generate JWT token (menyertakan tokenVersion untuk invalidasi sesi instan)
+const generateToken = (userId, username, role, tokenVersion = 0) => {
   return jwt.sign(
-    { id: userId, username, role },
-    process.env.JWT_SECRET,
+    { id: userId, username, role, tokenVersion },
+    JWT_SECRET,
     { expiresIn: '7d' }
   );
 };
@@ -24973,23 +25169,60 @@ const comparePassword = async (password, hashedPassword) => {
 // Verify JWT token
 const verifyToken = (token) => {
   try {
-    return jwt.verify(token, process.env.JWT_SECRET);
+    return jwt.verify(token, JWT_SECRET);
   } catch (error) {
     return null;
   }
+};
+
+// Hash kode OTP dengan HMAC-SHA256 sebelum disimpan ke database
+const hashOtpCode = (code) => {
+  return crypto
+    .createHmac('sha256', JWT_SECRET)
+    .update(String(code).trim())
+    .digest('hex');
+};
+
+// Verifikasi kode OTP secara constant-time (tahan timing attack)
+const verifyOtpCode = (providedCode, storedHash) => {
+  if (typeof providedCode !== 'string' || typeof storedHash !== 'string') {
+    return false;
+  }
+  const trimmed = providedCode.trim();
+  if (!trimmed || !storedHash) {
+    return false;
+  }
+
+  const computedHash = hashOtpCode(trimmed);
+  const a = Buffer.from(computedHash, 'utf8');
+  const b = Buffer.from(storedHash, 'utf8');
+
+  if (a.length !== b.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(a, b);
+};
+
+// Validasi string non-kosong untuk mencegah NoSQL injection via objek JSON
+const isNonEmptyString = (value) => {
+  return typeof value === 'string' && value.trim().length > 0;
 };
 
 module.exports = {
   generateToken,
   hashPassword,
   comparePassword,
-  verifyToken
+  verifyToken,
+  hashOtpCode,
+  verifyOtpCode,
+  isNonEmptyString,
 };
 
 ================================================================================================================================================================================================
 
 c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\src\utils\emailService.js
 
+const crypto = require('crypto');
 const nodemailer = require('nodemailer');
 
 // ============================================================
@@ -24998,11 +25231,13 @@ const nodemailer = require('nodemailer');
 const SMTP_HOST = process.env.SMTP_HOST || 'smtp.emailsbit.com';
 const SMTP_PORT = parseInt(process.env.SMTP_PORT || '588', 10);
 const SMTP_USER = process.env.SMTP_USERNAME;
-const SMTP_PASS = process.env.SMTP_PASSWORD; 
+const SMTP_PASS = process.env.SMTP_PASSWORD;
 const SMTP_FROM = process.env.SMTP_FROM || 'unilaaqi@inboxtaken.com';
+const SMTP_DEBUG = process.env.SMTP_DEBUG === 'true';
+const SMTP_REJECT_UNAUTHORIZED = process.env.SMTP_REJECT_UNAUTHORIZED === 'true';
 
 if (!SMTP_USER || !SMTP_PASS) {
-  console.error('❌ FATAL: SMTP_USERNAME dan SMTP_PASSWORD wajib di-set di Render Environment Variables.');
+  console.error('❌ FATAL: SMTP_USERNAME dan SMTP_PASSWORD wajib di-set di Environment Variables.');
   process.exit(1);
 }
 
@@ -25022,12 +25257,12 @@ const transporter = nodemailer.createTransport({
   greetingTimeout: 10000,
   socketTimeout: 20000,
   tls: {
-    rejectUnauthorized: false,
+    rejectUnauthorized: SMTP_REJECT_UNAUTHORIZED,
     minVersion: 'TLSv1.2'
   },
-  // AKTIFKAN LOG UNTUK DEBUGGING DI RENDER LOGS
-  logger: true, 
-  debug: true   
+  // Nonaktif secara default agar isi email & kode OTP tidak tercetak di log produksi
+  logger: SMTP_DEBUG,
+  debug: SMTP_DEBUG
 });
 
 // Verifikasi koneksi saat server menyala
@@ -25045,14 +25280,15 @@ transporter.verify((error, success) => {
 // HELPER FUNCTIONS
 // ============================================================
 
+// Gunakan CSPRNG (crypto.randomInt) untuk menghasilkan OTP 6 digit yang aman
 const generateResetCode = () => {
-  return Math.floor(100000 + Math.random() * 900000).toString();
+  return crypto.randomInt(100000, 1000000).toString();
 };
 
 // HTML Template untuk Reset Password
 const sendResetCodeEmail = async (toEmail, code, username) => {
   const mailOptions = {
-    from: `"Unila AQI" <${SMTP_FROM}>`, 
+    from: `"Unila AQI" <${SMTP_FROM}>`,
     to: toEmail,
     subject: 'Kode Reset Password - Unila AQI',
     html: `

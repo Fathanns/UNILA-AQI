@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const nodemailer = require('nodemailer');
 
 // ============================================================
@@ -6,11 +7,13 @@ const nodemailer = require('nodemailer');
 const SMTP_HOST = process.env.SMTP_HOST || 'smtp.emailsbit.com';
 const SMTP_PORT = parseInt(process.env.SMTP_PORT || '588', 10);
 const SMTP_USER = process.env.SMTP_USERNAME;
-const SMTP_PASS = process.env.SMTP_PASSWORD; 
+const SMTP_PASS = process.env.SMTP_PASSWORD;
 const SMTP_FROM = process.env.SMTP_FROM || 'unilaaqi@inboxtaken.com';
+const SMTP_DEBUG = process.env.SMTP_DEBUG === 'true';
+const SMTP_REJECT_UNAUTHORIZED = process.env.SMTP_REJECT_UNAUTHORIZED === 'true';
 
 if (!SMTP_USER || !SMTP_PASS) {
-  console.error('❌ FATAL: SMTP_USERNAME dan SMTP_PASSWORD wajib di-set di Render Environment Variables.');
+  console.error('❌ FATAL: SMTP_USERNAME dan SMTP_PASSWORD wajib di-set di Environment Variables.');
   process.exit(1);
 }
 
@@ -30,12 +33,12 @@ const transporter = nodemailer.createTransport({
   greetingTimeout: 10000,
   socketTimeout: 20000,
   tls: {
-    rejectUnauthorized: false,
+    rejectUnauthorized: SMTP_REJECT_UNAUTHORIZED,
     minVersion: 'TLSv1.2'
   },
-  // AKTIFKAN LOG UNTUK DEBUGGING DI RENDER LOGS
-  logger: true, 
-  debug: true   
+  // Nonaktif secara default agar isi email & kode OTP tidak tercetak di log produksi
+  logger: SMTP_DEBUG,
+  debug: SMTP_DEBUG
 });
 
 // Verifikasi koneksi saat server menyala
@@ -53,14 +56,15 @@ transporter.verify((error, success) => {
 // HELPER FUNCTIONS
 // ============================================================
 
+// Gunakan CSPRNG (crypto.randomInt) untuk menghasilkan OTP 6 digit yang aman
 const generateResetCode = () => {
-  return Math.floor(100000 + Math.random() * 900000).toString();
+  return crypto.randomInt(100000, 1000000).toString();
 };
 
 // HTML Template untuk Reset Password
 const sendResetCodeEmail = async (toEmail, code, username) => {
   const mailOptions = {
-    from: `"Unila AQI" <${SMTP_FROM}>`, 
+    from: `"Unila AQI" <${SMTP_FROM}>`,
     to: toEmail,
     subject: 'Kode Reset Password - Unila AQI',
     html: `

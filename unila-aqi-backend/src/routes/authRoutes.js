@@ -4,6 +4,7 @@ const router = express.Router();
 const {
   registerAdmin,
   login,
+  logout,
   getProfile,
   checkAdminRegistered,
   updateProfile,
@@ -26,6 +27,7 @@ router.post('/reset-password', resetPasswordWithCode);
 router.post('/resend-reset-code', resendResetCode);
 
 // Protected routes
+router.post('/logout', authMiddleware, logout);
 router.get('/profile', authMiddleware, getProfile);
 router.put('/profile', authMiddleware, updateProfile);
 router.put('/change-password', authMiddleware, changePassword);
