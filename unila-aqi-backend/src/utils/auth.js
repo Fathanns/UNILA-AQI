@@ -2,22 +2,20 @@ const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 
-const JWT_SECRET = process.env.JWT_SECRET ? process.env.JWT_SECRET.trim() : '';
-
-if (!JWT_SECRET) {
-  console.error('❌ FATAL: JWT_SECRET wajib di-set di environment variables.');
-  process.exit(1);
-}
-
-if (JWT_SECRET.length < 32) {
-  console.warn('⚠️  JWT_SECRET sebaiknya minimal 32 karakter acak untuk keamanan optimal.');
-}
+// Baca JWT_SECRET secara dinamis agar aman meski module di-require sebelum dotenv.config()
+const getJwtSecret = () => {
+  const secret = process.env.JWT_SECRET ? process.env.JWT_SECRET.trim() : '';
+  if (!secret) {
+    throw new Error('JWT_SECRET is not configured in environment variables');
+  }
+  return secret;
+};
 
 // Generate JWT token (menyertakan tokenVersion untuk invalidasi sesi instan)
 const generateToken = (userId, username, role, tokenVersion = 0) => {
   return jwt.sign(
     { id: userId, username, role, tokenVersion },
-    JWT_SECRET,
+    getJwtSecret(),
     { expiresIn: '7d' }
   );
 };
@@ -36,7 +34,7 @@ const comparePassword = async (password, hashedPassword) => {
 // Verify JWT token
 const verifyToken = (token) => {
   try {
-    return jwt.verify(token, JWT_SECRET);
+    return jwt.verify(token, getJwtSecret());
   } catch (error) {
     return null;
   }
@@ -45,7 +43,7 @@ const verifyToken = (token) => {
 // Hash kode OTP dengan HMAC-SHA256 sebelum disimpan ke database
 const hashOtpCode = (code) => {
   return crypto
-    .createHmac('sha256', JWT_SECRET)
+    .createHmac('sha256', getJwtSecret())
     .update(String(code).trim())
     .digest('hex');
 };

@@ -16,15 +16,21 @@ const {
 } = require('../controllers/authController');
 
 const { authMiddleware } = require('../middleware/authMiddleware');
+const {
+  loginLimiter,
+  otpRequestLimiter,
+  otpVerifyLimiter,
+  registerLimiter,
+} = require('../middleware/rateLimiters');
 
-// Public routes
+// Public routes (dengan rate limiting pada endpoint sensitif)
 router.get('/check-admin', checkAdminRegistered);
-router.post('/register-admin', registerAdmin);
-router.post('/login', login);
+router.post('/register-admin', registerLimiter, registerAdmin);
+router.post('/login', loginLimiter, login);
 
-router.post('/forgot-password', requestPasswordReset);
-router.post('/reset-password', resetPasswordWithCode);
-router.post('/resend-reset-code', resendResetCode);
+router.post('/forgot-password', otpRequestLimiter, requestPasswordReset);
+router.post('/reset-password', otpVerifyLimiter, resetPasswordWithCode);
+router.post('/resend-reset-code', otpRequestLimiter, resendResetCode);
 
 // Protected routes
 router.post('/logout', authMiddleware, logout);
@@ -32,7 +38,7 @@ router.get('/profile', authMiddleware, getProfile);
 router.put('/profile', authMiddleware, updateProfile);
 router.put('/change-password', authMiddleware, changePassword);
 
-// Verifikasi email baru (protected)
-router.post('/request-email-change', authMiddleware, requestEmailChangeCode);
+// Verifikasi email baru (protected + rate limit pengiriman OTP)
+router.post('/request-email-change', authMiddleware, otpRequestLimiter, requestEmailChangeCode);
 
 module.exports = router;

@@ -1,9 +1,14 @@
+require('dotenv').config();
+
 const mongoose = require('mongoose');
 const express = require('express');
 const cors = require('cors');
+const helmet = require('helmet');
 const http = require('http');
 const socketIo = require('socket.io');
 const iotService = require('./services/iotService');
+const { authMiddleware, adminMiddleware } = require('./middleware/authMiddleware');
+const { forceRefreshLimiter } = require('./middleware/rateLimiters');
 const seedRoutes = require('./routes/seedRoutes');
 const testRoutes = require('./routes/testRoutes');
 const buildingRoutes = require('./routes/buildingRoutes');
@@ -11,8 +16,6 @@ const roomRoutes = require('./routes/roomRoutes');
 const iotDeviceRoutes = require('./routes/iotDeviceRoutes');
 const sensorDataRoutes = require('./routes/sensorDataRoutes');
 const ingestRoutes = require('./routes/ingestRoutes'); // ✅ endpoint push dari device IoT
-
-require('dotenv').config();
 
 const User = require('./models/User');
 const Building = require('./models/Building');
@@ -67,6 +70,10 @@ const io = socketIo(server, {
 // ============================================================
 // 3) MIDDLEWARE
 // ============================================================
+// Diperlukan agar express-rate-limit membaca IP asli klien di balik Cloudflare Tunnel / reverse proxy
+app.set('trust proxy', 1);
+
+app.use(helmet({ crossOriginResourcePolicy: false }));
 app.use(cors());
 app.use(express.json({ limit: '1mb' })); // batasi payload agar tidak disalahgunakan
 app.set('socketio', io);
@@ -76,8 +83,9 @@ app.set('socketio', io);
 // ============================================================
 app.use('/api/auth', authRoutes);
 app.use('/api/seed', seedRoutes);
-app.use('/api/test', testRoutes);
+app.use('/api/test', authMiddleware, adminMiddleware, testRoutes);
 app.use('/api/buildings', buildingRoutes);
+app.use('/api/rooms/:id/force-refresh', forceRefreshLimiter);
 app.use('/api/rooms', roomRoutes);
 app.use('/api/iot-devices', iotDeviceRoutes);
 app.use('/api/sensor-data', sensorDataRoutes);
@@ -300,7 +308,7 @@ async function _fetchEnrichedRooms() {
   });
 }
 
-app.post('/api/force-refresh', async (req, res) => {
+app.post('/api/force-refresh', forceRefreshLimiter, async (req, res) => {
   try {
     const now = Date.now();
     if (now - _lastForceRefreshAt < FORCE_REFRESH_COOLDOWN_MS) {
