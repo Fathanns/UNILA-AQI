@@ -40,7 +40,6 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
   final GlobalKey<MonthlyTrendChartState> _monthlyTrendKey =
       GlobalKey<MonthlyTrendChartState>();
 
-
   bool _isRefreshing = false;
   bool _isMounted = false;
   late Room _currentRoomData;
@@ -159,7 +158,6 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     super.dispose();
   }
 
-
   /// Fetch data terbaru dari server — dipakai manual refresh & sinkronisasi
   /// setelah koneksi pulih. Jika [forceUpdate] = true (tombol refresh AppBar),
   /// backend langsung menarik data terbaru dari device IoT ruangan ini.
@@ -206,7 +204,8 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     } catch (e) {
       if (_isMounted) {
         if (Helpers.isNetworkError(e)) {
-          Helpers.showServerError(context);
+          // Halaman detail selalu memegang data terakhir ruangan (_currentRoomData)
+          Helpers.showOfflineCacheNotice(context);
         } else {
           Helpers.showSnackBar(
             context,

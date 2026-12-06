@@ -1088,6 +1088,80 @@ class SessionGuardService {
   bool _isDialogOpen = false;
   DateTime? _lastSessionVerifyAt;
 
+  /// Dialog konfirmasi logout bersama (dipakai di Profil Admin & Drawer)
+  /// dengan gaya yang seragam dengan dialog force logout, tanpa ikon,
+  /// tombol Batal berwarna biru, dan tombol Logout berwarna merah.
+  static Future<bool> showLogoutConfirmationDialog(
+    BuildContext context, {
+    String message = 'Apakah Anda yakin ingin keluar dari akun ini?',
+  }) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          title: const Text(
+            'Logout',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          content: Text(
+            message,
+            textAlign: TextAlign.justify,
+            style: const TextStyle(fontSize: 14, height: 1.45),
+          ),
+          actions: [
+            Row(
+              children: [
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(false),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF0066CC),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    child: const Text(
+                      'Batal',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(true),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFDC3545),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    child: const Text(
+                      'Logout',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        );
+      },
+    );
+
+    return confirmed == true;
+  }
+
   void startListening() {
     if (_socketSub == null) {
       _socketSub = SocketService().dataStream.listen((event) {
@@ -1259,23 +1333,16 @@ class SessionGuardService {
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
             ),
-            title: Row(
-              children: [
-                const Icon(Icons.lock_reset_rounded, color: Colors.redAccent),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
+            title: Text(
+              title,
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+              ),
             ),
             content: Text(
               message,
+              textAlign: TextAlign.justify,
               style: const TextStyle(fontSize: 14, height: 1.45),
             ),
             actions: [
@@ -7998,6 +8065,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/constants/colors.dart';
+import '../../../core/services/session_guard_service.dart';
 import '../../../core/utils/helpers.dart';
 import '../../../core/utils/validators.dart';
 import '../../../data/repositories/profile_repository.dart';
@@ -8186,26 +8254,11 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
   }
 
   Future<void> _logout() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Logout'),
-        content: const Text(
-            'Apakah Anda yakin ingin keluar dari akun ini?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Batal'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Logout',
-                style: TextStyle(color: AppColors.error)),
-          ),
-        ],
-      ),
+    final confirmed = await SessionGuardService.showLogoutConfirmationDialog(
+      context,
+      message: 'Apakah Anda yakin ingin keluar dari akun ini?',
     );
-    if (confirmed != true) return;
+    if (!confirmed) return;
 
     final authProvider =
         Provider.of<AuthProvider>(context, listen: false);
@@ -11663,6 +11716,7 @@ import '../../../presentation/widgets/common/building_section.dart';
 import '../../../presentation/pages/room/room_detail_screen.dart';
 import '../../../core/utils/helpers.dart';
 import '../../../core/constants/colors.dart';
+import '../../../core/services/session_guard_service.dart';
 import '../../pages/info/aqi_info_screen.dart';
 import '../../../presentation/widgets/common/server_status_indicator.dart';
 
@@ -11781,11 +11835,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         }
       } else {
         if (isNetwork) {
-          Helpers.showSnackBar(
-            context,
-            'Server tidak dapat dihubungi. Menampilkan data terakhir.',
-            isError: true,
-          );
+          Helpers.showOfflineCacheNotice(context);
         }
       }
     }
@@ -11811,23 +11861,40 @@ class _DashboardScreenState extends State<DashboardScreen> {
     } catch (e) {
       if (_isMounted) {
         if (Helpers.isNetworkError(e)) {
-          Helpers.showServerError(context);
+          if (roomProvider.rooms.isNotEmpty) {
+            Helpers.showOfflineCacheNotice(context);
+          } else {
+            Helpers.showServerError(context);
+          }
         } else {
-          Helpers.showSnackBar(context, 'Gagal refresh: $e', isError: true);
+          Helpers.showSnackBar(
+            context,
+            Helpers.extractBackendMessage(e, fallback: 'Gagal memuat data ruangan'),
+            isError: true,
+          );
         }
       }
+      return;
     }
 
-    // Cek provider error juga (refresh menangkap internal)
+    // Cek provider error juga (refresh menangkap error secara internal)
     if (_isMounted && roomProvider.hasError) {
-      final msg = roomProvider.errorMessage.toLowerCase();
-      final isNet = msg.contains('socketexception') ||
-          msg.contains('network') ||
-          msg.contains('connection') ||
-          msg.contains('timeout') ||
-          msg.contains('failed host');
+      final isNet = Helpers.isNetworkError(roomProvider.errorMessage);
       if (isNet) {
-        Helpers.showServerError(context);
+        if (roomProvider.rooms.isNotEmpty) {
+          Helpers.showOfflineCacheNotice(context);
+        } else {
+          Helpers.showServerError(context);
+        }
+      } else {
+        Helpers.showSnackBar(
+          context,
+          Helpers.extractBackendMessage(
+            roomProvider.errorMessage,
+            fallback: 'Gagal memuat data ruangan',
+          ),
+          isError: true,
+        );
       }
     }
   }
@@ -11844,6 +11911,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
   // FIXED: sebelumnya tidak ada try-catch → unhandled exception saat server
   // mati. Sekarang: error di-log, navigasi tetap dijalankan di `finally`.
   void _handleLogout() async {
+    final confirmed = await SessionGuardService.showLogoutConfirmationDialog(
+      context,
+      message: widget.isAdminMode
+          ? 'Apakah Anda yakin ingin keluar dari akun ini?'
+          : 'Apakah Anda yakin ingin keluar dari mode pengunjung?',
+    );
+    if (!confirmed || !mounted) return;
+
     try {
       final authProvider = Provider.of<AuthProvider>(context, listen: false);
       final roomProvider = Provider.of<RoomProvider>(context, listen: false);
@@ -14367,7 +14442,6 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
   final GlobalKey<MonthlyTrendChartState> _monthlyTrendKey =
       GlobalKey<MonthlyTrendChartState>();
 
-
   bool _isRefreshing = false;
   bool _isMounted = false;
   late Room _currentRoomData;
@@ -14486,7 +14560,6 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     super.dispose();
   }
 
-
   /// Fetch data terbaru dari server — dipakai manual refresh & sinkronisasi
   /// setelah koneksi pulih. Jika [forceUpdate] = true (tombol refresh AppBar),
   /// backend langsung menarik data terbaru dari device IoT ruangan ini.
@@ -14533,7 +14606,8 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     } catch (e) {
       if (_isMounted) {
         if (Helpers.isNetworkError(e)) {
-          Helpers.showServerError(context);
+          // Halaman detail selalu memegang data terakhir ruangan (_currentRoomData)
+          Helpers.showOfflineCacheNotice(context);
         } else {
           Helpers.showSnackBar(
             context,
@@ -21510,6 +21584,13 @@ c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\src\middleware\rateLimiters.
 
 const rateLimit = require('express-rate-limit');
 
+const formatRemainingTime = (remainingSeconds) => {
+  const safeSeconds = Math.max(1, Math.ceil(remainingSeconds));
+  const minutes = Math.floor(safeSeconds / 60);
+  const seconds = safeSeconds % 60;
+  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+};
+
 const buildLimiter = ({ windowMs, max, message, skipSuccessfulRequests = false }) =>
   rateLimit({
     windowMs,
@@ -21517,10 +21598,18 @@ const buildLimiter = ({ windowMs, max, message, skipSuccessfulRequests = false }
     skipSuccessfulRequests,
     standardHeaders: true,
     legacyHeaders: false,
-    handler: (req, res) => {
+    handler: (req, res, _next, options) => {
+      const resetTime = req.rateLimit?.resetTime;
+      const remainingMs = resetTime
+        ? Math.max(0, new Date(resetTime).getTime() - Date.now())
+        : options.windowMs;
+      const remainingSeconds = Math.max(1, Math.ceil(remainingMs / 1000));
+      const formattedTime = formatRemainingTime(remainingSeconds);
+
       res.status(429).json({
         success: false,
-        message,
+        message: `${message} Sisa waktu ${formattedTime}.`,
+        retryAfterSeconds: remainingSeconds,
       });
     },
   });
@@ -21530,7 +21619,7 @@ const loginLimiter = buildLimiter({
   windowMs: 15 * 60 * 1000,
   max: 10,
   skipSuccessfulRequests: true,
-  message: 'Terlalu banyak percobaan login gagal. Coba lagi dalam 15 menit.',
+  message: 'Terlalu banyak percobaan login gagal.',
 });
 
 // Permintaan OTP email (forgot-password, resend-reset-code, request-email-change):
@@ -21538,21 +21627,21 @@ const loginLimiter = buildLimiter({
 const otpRequestLimiter = buildLimiter({
   windowMs: 15 * 60 * 1000,
   max: 5,
-  message: 'Terlalu banyak permintaan kode verifikasi. Coba lagi dalam 15 menit.',
+  message: 'Terlalu banyak permintaan kode verifikasi.',
 });
 
 // Verifikasi OTP reset password: maks 10 percobaan per 15 menit per IP
 const otpVerifyLimiter = buildLimiter({
   windowMs: 15 * 60 * 1000,
   max: 10,
-  message: 'Terlalu banyak percobaan verifikasi kode. Coba lagi dalam 15 menit.',
+  message: 'Terlalu banyak percobaan verifikasi kode.',
 });
 
 // Registrasi admin awal: maks 5 percobaan per jam per IP
 const registerLimiter = buildLimiter({
   windowMs: 60 * 60 * 1000,
   max: 5,
-  message: 'Terlalu banyak permintaan registrasi. Coba lagi nanti.',
+  message: 'Terlalu banyak permintaan registrasi.',
 });
 
 // Force refresh publik: maks 15 kali per menit per IP (aman untuk pull-to-refresh normal,
@@ -21560,7 +21649,7 @@ const registerLimiter = buildLimiter({
 const forceRefreshLimiter = buildLimiter({
   windowMs: 60 * 1000,
   max: 15,
-  message: 'Terlalu sering memuat ulang data. Tunggu sebentar lalu coba lagi.',
+  message: 'Terlalu sering memuat ulang data.',
 });
 
 module.exports = {

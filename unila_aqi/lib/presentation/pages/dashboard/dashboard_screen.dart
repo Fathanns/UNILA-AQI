@@ -12,6 +12,7 @@ import '../../../presentation/widgets/common/building_section.dart';
 import '../../../presentation/pages/room/room_detail_screen.dart';
 import '../../../core/utils/helpers.dart';
 import '../../../core/constants/colors.dart';
+import '../../../core/services/session_guard_service.dart';
 import '../../pages/info/aqi_info_screen.dart';
 import '../../../presentation/widgets/common/server_status_indicator.dart';
 
@@ -130,11 +131,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         }
       } else {
         if (isNetwork) {
-          Helpers.showSnackBar(
-            context,
-            'Server tidak dapat dihubungi. Menampilkan data terakhir.',
-            isError: true,
-          );
+          Helpers.showOfflineCacheNotice(context);
         }
       }
     }
@@ -160,23 +157,40 @@ class _DashboardScreenState extends State<DashboardScreen> {
     } catch (e) {
       if (_isMounted) {
         if (Helpers.isNetworkError(e)) {
-          Helpers.showServerError(context);
+          if (roomProvider.rooms.isNotEmpty) {
+            Helpers.showOfflineCacheNotice(context);
+          } else {
+            Helpers.showServerError(context);
+          }
         } else {
-          Helpers.showSnackBar(context, 'Gagal refresh: $e', isError: true);
+          Helpers.showSnackBar(
+            context,
+            Helpers.extractBackendMessage(e, fallback: 'Gagal memuat data ruangan'),
+            isError: true,
+          );
         }
       }
+      return;
     }
 
-    // Cek provider error juga (refresh menangkap internal)
+    // Cek provider error juga (refresh menangkap error secara internal)
     if (_isMounted && roomProvider.hasError) {
-      final msg = roomProvider.errorMessage.toLowerCase();
-      final isNet = msg.contains('socketexception') ||
-          msg.contains('network') ||
-          msg.contains('connection') ||
-          msg.contains('timeout') ||
-          msg.contains('failed host');
+      final isNet = Helpers.isNetworkError(roomProvider.errorMessage);
       if (isNet) {
-        Helpers.showServerError(context);
+        if (roomProvider.rooms.isNotEmpty) {
+          Helpers.showOfflineCacheNotice(context);
+        } else {
+          Helpers.showServerError(context);
+        }
+      } else {
+        Helpers.showSnackBar(
+          context,
+          Helpers.extractBackendMessage(
+            roomProvider.errorMessage,
+            fallback: 'Gagal memuat data ruangan',
+          ),
+          isError: true,
+        );
       }
     }
   }
@@ -193,6 +207,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
   // FIXED: sebelumnya tidak ada try-catch → unhandled exception saat server
   // mati. Sekarang: error di-log, navigasi tetap dijalankan di `finally`.
   void _handleLogout() async {
+    final confirmed = await SessionGuardService.showLogoutConfirmationDialog(
+      context,
+      message: widget.isAdminMode
+          ? 'Apakah Anda yakin ingin keluar dari akun ini?'
+          : 'Apakah Anda yakin ingin keluar dari mode pengunjung?',
+    );
+    if (!confirmed || !mounted) return;
+
     try {
       final authProvider = Provider.of<AuthProvider>(context, listen: false);
       final roomProvider = Provider.of<RoomProvider>(context, listen: false);
