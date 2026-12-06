@@ -50,9 +50,18 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
       if (Helpers.isNetworkError(e)) {
         Helpers.showServerError(context);
       } else {
+        final raw = e.toString().toLowerCase();
+        final isInvalidCredentials =
+            raw.contains('invalid credentials') || raw.contains('invalid role');
+        final message = isInvalidCredentials
+            ? 'Username atau password yang Anda masukkan salah.'
+            : Helpers.extractBackendMessage(
+                e,
+                fallback: 'Username atau password yang Anda masukkan salah.',
+              );
         Helpers.showSnackBar(
           context,
-          'Username atau password yang Anda masukkan salah.',
+          message,
           isError: true,
         );
       }

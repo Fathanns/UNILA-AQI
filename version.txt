@@ -204,6 +204,7 @@ c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\core\services\api_service.dart
 
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'session_guard_service.dart';
 import 'storage_service.dart';
 import '../../core/constants/app_constants.dart';
 
@@ -319,7 +320,8 @@ class ApiService {
 
   Future<dynamic> post(String endpoint, Map<String, dynamic> body) async {
     final response = await _request('POST', endpoint, body: body);
-    return _handleResponse(response);
+    final skipGuard = endpoint == 'auth/login' || endpoint == 'auth/register-admin';
+    return _handleResponse(response, skipSessionGuard: skipGuard);
   }
 
   Future<dynamic> put(String endpoint, Map<String, dynamic> body) async {
@@ -332,7 +334,7 @@ class ApiService {
     return _handleResponse(response);
   }
 
-  dynamic _handleResponse(http.Response response) {
+  dynamic _handleResponse(http.Response response, {bool skipSessionGuard = false}) {
     final statusCode = response.statusCode;
     final responseBody = response.body;
 
@@ -356,6 +358,9 @@ class ApiService {
         final errorMessage = (jsonResponse is Map && jsonResponse['message'] != null)
             ? jsonResponse['message'].toString()
             : 'Request failed with status $statusCode';
+        if (statusCode == 401 && !skipSessionGuard) {
+          SessionGuardService().handleUnauthorizedResponse(message: errorMessage);
+        }
         throw Exception(errorMessage);
       }
     } catch (e) {
@@ -1052,14 +1057,19 @@ c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\core\services\session_guard_serv
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../presentation/pages/auth/admin_login_screen.dart';
 import '../../presentation/pages/auth/mode_selection_screen.dart';
+import '../../presentation/providers/auth_provider.dart';
+import 'api_service.dart';
 import 'socket_service.dart';
 import 'storage_service.dart';
 
 /// Mendengarkan event pencabutan sesi (ganti/reset password) secara real-time
-/// lewat Socket.IO dan menampilkan pop-up di perangkat lain yang masih login.
+/// lewat Socket.IO, memverifikasi sesi saat koneksi pulih (jika sebelumnya
+/// offline), dan menangani fallback HTTP 401 agar pop-up tetap muncul di
+/// perangkat lain yang masih login.
 class SessionGuardService {
   static final SessionGuardService _instance = SessionGuardService._internal();
   factory SessionGuardService() => _instance;
@@ -1074,19 +1084,93 @@ class SessionGuardService {
   static bool isChangingPassword = false;
 
   StreamSubscription<Map<String, dynamic>>? _socketSub;
+  StreamSubscription<bool>? _connectionSub;
   bool _isDialogOpen = false;
+  DateTime? _lastSessionVerifyAt;
 
   void startListening() {
-    if (_socketSub != null) return;
-
-    _socketSub = SocketService().dataStream.listen((event) {
-      if (event['type'] == 'admin-password-changed') {
-        final rawData = event['data'];
-        if (rawData is Map) {
-          _handlePasswordChangedEvent(Map<String, dynamic>.from(rawData));
+    if (_socketSub == null) {
+      _socketSub = SocketService().dataStream.listen((event) {
+        if (event['type'] == 'admin-password-changed') {
+          final rawData = event['data'];
+          if (rawData is Map) {
+            _handlePasswordChangedEvent(Map<String, dynamic>.from(rawData));
+          }
         }
-      }
-    });
+      });
+    }
+
+    // Jika perangkat sempat offline/background saat password diganti,
+    // verifikasi ulang sesi secara diam-diam saat Socket.IO tersambung kembali.
+    if (_connectionSub == null) {
+      _connectionSub = SocketService().connectionStream.listen((connected) {
+        if (connected) {
+          _verifyActiveSessionOnReconnect();
+        }
+      });
+    }
+  }
+
+  Future<void> _verifyActiveSessionOnReconnect() async {
+    if (isChangingPassword || _isDialogOpen) return;
+
+    final now = DateTime.now();
+    if (_lastSessionVerifyAt != null &&
+        now.difference(_lastSessionVerifyAt!) < const Duration(seconds: 5)) {
+      return;
+    }
+
+    final storage = StorageService();
+    final token = await storage.getAuthToken();
+    if (token == null || token.isEmpty) return;
+
+    final prefs = await SharedPreferences.getInstance();
+    final isLoggedIn = prefs.getBool('is_logged_in') ?? false;
+    if (!isLoggedIn) return;
+
+    _lastSessionVerifyAt = now;
+    try {
+      // Jika token sudah dicabut saat perangkat offline, ApiService akan
+      // menerima HTTP 401 dan memanggil handleUnauthorizedResponse().
+      await ApiService().getUserProfile();
+    } catch (_) {
+      // Error jaringan / server offline diabaikan; 401 sudah ditangani ApiService.
+    }
+  }
+
+  /// Fallback untuk respons HTTP 401 dari ApiService atau repository ketika
+  /// perangkat melewatkan event Socket.IO (mis. sedang offline/background).
+  Future<void> handleUnauthorizedResponse({String? message}) async {
+    if (_isDialogOpen) return;
+
+    final normalized = (message ?? '').toLowerCase();
+    // Jangan anggap salah password lama / salah login sebagai sesi dicabut
+    if (normalized.contains('old password') ||
+        normalized.contains('invalid credentials') ||
+        normalized.contains('invalid role')) {
+      return;
+    }
+
+    final isExplicitSessionRevoked = normalized.contains('session expired') ||
+        normalized.contains('token') ||
+        normalized.contains('inactive');
+
+    if (isChangingPassword && !isExplicitSessionRevoked) return;
+
+    final storage = StorageService();
+    final token = await storage.getAuthToken();
+    final prefs = await SharedPreferences.getInstance();
+    final isLoggedIn = prefs.getBool('is_logged_in') ?? false;
+
+    // Hanya berlaku untuk admin yang sedang login (abaikan mode publik)
+    if (!isLoggedIn || token == null || token.isEmpty) return;
+
+    await _clearLocalSession();
+    _showSessionDialog(
+      title: 'Sesi Berakhir',
+      message:
+          'Sesi admin Anda di perangkat ini sudah tidak berlaku (kemungkinan karena password telah diganti/direset atau akun logout dari perangkat lain). Silakan login kembali.',
+    );
   }
 
   Future<void> _handlePasswordChangedEvent(Map<String, dynamic> data) async {
@@ -1128,7 +1212,14 @@ class SessionGuardService {
     await _clearLocalSession();
 
     final reason = data['reason']?.toString() ?? 'change-password';
-    _showPasswordChangedDialog(reason: reason);
+    final message = reason == 'reset-password'
+        ? 'Password akun admin telah direset. Demi keamanan, sesi Anda di perangkat ini telah berakhir. Silakan login kembali menggunakan password baru.'
+        : 'Password akun admin telah diganti. Demi keamanan, sesi Anda di perangkat ini telah berakhir. Silakan login kembali menggunakan password baru.';
+
+    _showSessionDialog(
+      title: 'Password Telah Berganti',
+      message: message,
+    );
   }
 
   Future<void> _clearLocalSession() async {
@@ -1138,17 +1229,25 @@ class SessionGuardService {
     await prefs.remove('username');
     await prefs.remove('role');
     await prefs.setBool('is_logged_in', false);
+
+    // Sinkronkan state AuthProvider agar UI tidak mengira admin masih login
+    final context = navigatorKey.currentContext;
+    if (context != null) {
+      try {
+        Provider.of<AuthProvider>(context, listen: false)
+            .clearLocalSessionState();
+      } catch (_) {}
+    }
   }
 
-  void _showPasswordChangedDialog({required String reason}) {
+  void _showSessionDialog({
+    required String title,
+    required String message,
+  }) {
     final context = navigatorKey.currentContext;
     if (context == null || _isDialogOpen) return;
 
     _isDialogOpen = true;
-
-    final message = reason == 'reset-password'
-        ? 'Password akun admin telah direset. Demi keamanan, sesi Anda di perangkat ini telah berakhir. Silakan login kembali menggunakan password baru.'
-        : 'Password akun admin telah diganti. Demi keamanan, sesi Anda di perangkat ini telah berakhir. Silakan login kembali menggunakan password baru.';
 
     showDialog<void>(
       context: context,
@@ -1160,14 +1259,17 @@ class SessionGuardService {
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
             ),
-            title: const Row(
+            title: Row(
               children: [
-                Icon(Icons.lock_reset_rounded, color: Colors.redAccent),
-                SizedBox(width: 10),
+                const Icon(Icons.lock_reset_rounded, color: Colors.redAccent),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Password Telah Berganti',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                    title,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ],
@@ -1245,6 +1347,8 @@ class SessionGuardService {
   void dispose() {
     _socketSub?.cancel();
     _socketSub = null;
+    _connectionSub?.cancel();
+    _connectionSub = null;
   }
 }
 
@@ -4673,6 +4777,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../models/building.dart';
 import '../../core/constants/app_constants.dart';
+import '../../core/services/session_guard_service.dart';
 import '../../core/services/storage_service.dart';
 
 class BuildingRepository {
@@ -4712,11 +4817,14 @@ class BuildingRepository {
       throw Exception('Server unavailable (${response.statusCode})');
     }
     final parsed = _tryDecodeJson(response.body);
-    if (parsed is Map && parsed['message'] != null) {
-      final msg = parsed['message'].toString().trim();
-      if (msg.isNotEmpty) {
-        throw Exception(msg);
-      }
+    final msg = (parsed is Map && parsed['message'] != null)
+        ? parsed['message'].toString().trim()
+        : '';
+    if (response.statusCode == 401) {
+      SessionGuardService().handleUnauthorizedResponse(message: msg);
+    }
+    if (msg.isNotEmpty) {
+      throw Exception(msg);
     }
     if (parsed == null) {
       throw Exception('Server unavailable (${response.statusCode})');
@@ -5138,6 +5246,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../models/iot_device.dart';
 import '../../core/constants/app_constants.dart';
+import '../../core/services/session_guard_service.dart';
 import '../../core/services/storage_service.dart';
 
 class IoTDeviceRepository {
@@ -5177,11 +5286,14 @@ class IoTDeviceRepository {
       throw Exception('Server unavailable (${response.statusCode})');
     }
     final parsed = _tryDecodeJson(response.body);
-    if (parsed is Map && parsed['message'] != null) {
-      final msg = parsed['message'].toString().trim();
-      if (msg.isNotEmpty) {
-        throw Exception(msg);
-      }
+    final msg = (parsed is Map && parsed['message'] != null)
+        ? parsed['message'].toString().trim()
+        : '';
+    if (response.statusCode == 401) {
+      SessionGuardService().handleUnauthorizedResponse(message: msg);
+    }
+    if (msg.isNotEmpty) {
+      throw Exception(msg);
     }
     if (parsed == null) {
       throw Exception('Server unavailable (${response.statusCode})');
@@ -5393,11 +5505,14 @@ class ProfileRepository {
       return parsed;
     }
 
-    if (parsed is Map && parsed['message'] != null) {
-      final msg = parsed['message'].toString().trim();
-      if (msg.isNotEmpty) {
-        throw Exception(msg);
-      }
+    final msg = (parsed is Map && parsed['message'] != null)
+        ? parsed['message'].toString().trim()
+        : '';
+    if (response.statusCode == 401) {
+      SessionGuardService().handleUnauthorizedResponse(message: msg);
+    }
+    if (msg.isNotEmpty) {
+      throw Exception(msg);
     }
 
     if (parsed == null) {
@@ -5499,6 +5614,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../models/room.dart';
 import '../../core/constants/app_constants.dart';
+import '../../core/services/session_guard_service.dart';
 import '../../core/services/storage_service.dart';
 
 class RoomRepository {
@@ -5538,11 +5654,14 @@ class RoomRepository {
       throw Exception('Server unavailable (${response.statusCode})');
     }
     final parsed = _tryDecodeJson(response.body);
-    if (parsed is Map && parsed['message'] != null) {
-      final msg = parsed['message'].toString().trim();
-      if (msg.isNotEmpty) {
-        throw Exception(msg);
-      }
+    final msg = (parsed is Map && parsed['message'] != null)
+        ? parsed['message'].toString().trim()
+        : '';
+    if (response.statusCode == 401) {
+      SessionGuardService().handleUnauthorizedResponse(message: msg);
+    }
+    if (msg.isNotEmpty) {
+      throw Exception(msg);
     }
     if (parsed == null) {
       throw Exception('Server unavailable (${response.statusCode})');
@@ -10540,9 +10659,18 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
       if (Helpers.isNetworkError(e)) {
         Helpers.showServerError(context);
       } else {
+        final raw = e.toString().toLowerCase();
+        final isInvalidCredentials =
+            raw.contains('invalid credentials') || raw.contains('invalid role');
+        final message = isInvalidCredentials
+            ? 'Username atau password yang Anda masukkan salah.'
+            : Helpers.extractBackendMessage(
+                e,
+                fallback: 'Username atau password yang Anda masukkan salah.',
+              );
         Helpers.showSnackBar(
           context,
-          'Username atau password yang Anda masukkan salah.',
+          message,
           isError: true,
         );
       }
@@ -15206,21 +15334,21 @@ import '../../core/services/auth_service.dart';
 
 class AuthProvider with ChangeNotifier {
   final AuthService _authService = AuthService();
-  
+
   Map<String, dynamic>? _currentUser;
   bool _isLoggedIn = false;
   bool _isLoading = false;
-  
+
   Map<String, dynamic>? get currentUser => _currentUser;
   bool get isLoggedIn => _isLoggedIn;
   bool get isLoading => _isLoading;
   bool get isAdmin => _currentUser?['role'] == 'admin';
-  
+
   // Initialize auth state
   Future<void> initialize() async {
     _isLoading = true;
     notifyListeners();
-    
+
     try {
       _isLoggedIn = await _authService.isLoggedIn();
       if (_isLoggedIn) {
@@ -15234,15 +15362,15 @@ class AuthProvider with ChangeNotifier {
       notifyListeners();
     }
   }
-  
+
   // Login
   Future<void> login(String username, String password, String role) async {
     _isLoading = true;
     notifyListeners();
-    
+
     try {
       final response = await _authService.loginAdmin(username, password);
-      
+
       if (response['success'] == true) {
         _currentUser = response['user'];
         _isLoggedIn = true;
@@ -15256,7 +15384,7 @@ class AuthProvider with ChangeNotifier {
       notifyListeners();
     }
   }
-  
+
   // Logout
   // FIXED: sebelumnya `rethrow` menyebabkan state lokal tidak ter-update
   // saat server error. Sekarang: error hanya di-log, state lokal direset
@@ -15264,7 +15392,7 @@ class AuthProvider with ChangeNotifier {
   Future<void> logout() async {
     _isLoading = true;
     notifyListeners();
-    
+
     try {
       await _authService.logout();
     } catch (e) {
@@ -15276,12 +15404,21 @@ class AuthProvider with ChangeNotifier {
       notifyListeners();
     }
   }
-  
+
+  /// Sinkronisasi state lokal saat sesi dicabut dari perangkat lain (tanpa
+  /// memanggil endpoint /auth/logout agar tokenVersion tidak ikut naik lagi).
+  void clearLocalSessionState() {
+    _currentUser = null;
+    _isLoggedIn = false;
+    _isLoading = false;
+    notifyListeners();
+  }
+
   // Change password
   Future<void> changePassword(String oldPassword, String newPassword) async {
     _isLoading = true;
     notifyListeners();
-    
+
     try {
       await _authService.changePassword(oldPassword, newPassword);
     } catch (e) {
@@ -19662,6 +19799,31 @@ const PORT = process.env.PORT || 5000;
 const HOST = '0.0.0.0'; // ✅ WAJIB untuk Render / Docker / VPS
 const DB_NAME = process.env.MONGODB_DB_NAME || 'data';
 
+// CORS configurable via .env (CORS_ORIGIN=https://domain1.com,https://domain2.com)
+// Jika tidak diset, default '*' agar aplikasi mobile Flutter tetap berjalan lancar.
+const rawCorsOrigin = (process.env.CORS_ORIGIN || '').trim();
+const allowedOrigins = rawCorsOrigin && rawCorsOrigin !== '*'
+  ? rawCorsOrigin.split(',').map((o) => o.trim()).filter(Boolean)
+  : null;
+
+const corsOptions = allowedOrigins
+  ? {
+      origin: (origin, callback) => {
+        // Izinkan request tanpa Origin header (aplikasi mobile native, curl, simulator IoT)
+        if (!origin || allowedOrigins.includes(origin)) {
+          return callback(null, true);
+        }
+        return callback(new Error('Origin tidak diizinkan oleh kebijakan CORS'));
+      },
+      methods: ['GET', 'POST', 'PUT', 'DELETE'],
+      credentials: true,
+    }
+  : {
+      origin: '*',
+      methods: ['GET', 'POST', 'PUT', 'DELETE'],
+      credentials: false,
+    };
+
 // ============================================================
 // 2) SETUP EXPRESS + HTTP SERVER + SOCKET.IO
 // ============================================================
@@ -19680,9 +19842,9 @@ server.on('error', (err) => {
 
 const io = socketIo(server, {
   cors: {
-    origin: '*',
+    origin: allowedOrigins || '*',
     methods: ['GET', 'POST', 'PUT', 'DELETE'],
-    credentials: true,
+    credentials: Boolean(allowedOrigins),
   },
   // ✅ Timeout lebih longgar untuk koneksi mobile (jaringan tidak stabil)
   pingTimeout: 60000,
@@ -19696,7 +19858,7 @@ const io = socketIo(server, {
 app.set('trust proxy', 1);
 
 app.use(helmet({ crossOriginResourcePolicy: false }));
-app.use(cors());
+app.use(cors(corsOptions));
 app.use(express.json({ limit: '1mb' })); // batasi payload agar tidak disalahgunakan
 app.set('socketio', io);
 
@@ -19712,8 +19874,6 @@ app.use('/api/rooms', roomRoutes);
 app.use('/api/iot-devices', iotDeviceRoutes);
 app.use('/api/sensor-data', sensorDataRoutes);
 app.use('/api/ingest', ingestRoutes); // ✅ device mengirim data ke sini (POST /api/ingest/iot)
-const dns = require('dns');
-dns.setServers(['8.8.8.8', '1.1.1.1']);
 
 // Basic route (health check)
 app.get('/', (req, res) => {
@@ -19738,12 +19898,18 @@ app.get('/api/simple-test', (req, res) => {
 });
 
 // ============================================================
-// 5) SOCKET.IO CONNECTION HANDLER
+// 5) SOCKET.IO CONNECTION HANDLER (dengan throttle request-refresh)
 // ============================================================
+let _lastSocketGlobalRefreshAt = 0;
+const _lastSocketRefreshById = new Map();
+const SOCKET_REFRESH_GLOBAL_COOLDOWN_MS = 3000;
+const SOCKET_REFRESH_PER_SOCKET_COOLDOWN_MS = 5000;
+
 io.on('connection', (socket) => {
   console.log(`🔌 New client connected: ${socket.id}`);
 
   socket.on('join-room', (roomId) => {
+    if (typeof roomId !== 'string' || !roomId.trim()) return;
     socket.join(roomId);
     console.log(`📡 Socket ${socket.id} joined room: ${roomId}`);
     socket.emit('room-joined', {
@@ -19754,6 +19920,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('leave-room', (roomId) => {
+    if (typeof roomId !== 'string' || !roomId.trim()) return;
     socket.leave(roomId);
     console.log(`📡 Socket ${socket.id} left room: ${roomId}`);
   });
@@ -19773,12 +19940,31 @@ io.on('connection', (socket) => {
   });
 
   socket.on('subscribe-room-updates', (roomId) => {
+    if (typeof roomId !== 'string' || !roomId.trim()) return;
     socket.join(`room-updates-${roomId}`);
     console.log(`📡 Socket ${socket.id} subscribed to room ${roomId} updates`);
   });
 
   socket.on('request-refresh', (data) => {
-    const roomId = data?.roomId;
+    const now = Date.now();
+    const lastBySocket = _lastSocketRefreshById.get(socket.id) || 0;
+
+    if (
+      now - lastBySocket < SOCKET_REFRESH_PER_SOCKET_COOLDOWN_MS ||
+      now - _lastSocketGlobalRefreshAt < SOCKET_REFRESH_GLOBAL_COOLDOWN_MS
+    ) {
+      socket.emit('refresh-acknowledged', {
+        message: 'Data baru saja diperbarui, coba lagi beberapa detik lagi',
+        throttled: true,
+        timestamp: new Date(),
+      });
+      return;
+    }
+
+    _lastSocketRefreshById.set(socket.id, now);
+    _lastSocketGlobalRefreshAt = now;
+
+    const roomId = typeof data?.roomId === 'string' ? data.roomId.trim() : '';
     console.log(`🔄 Socket ${socket.id} requested refresh${roomId ? ` for room ${roomId}` : ''}`);
 
     if (roomId) {
@@ -19799,11 +19985,13 @@ io.on('connection', (socket) => {
 
     socket.emit('refresh-acknowledged', {
       message: 'Refresh request received',
+      throttled: false,
       timestamp: new Date(),
     });
   });
 
   socket.on('disconnect', (reason) => {
+    _lastSocketRefreshById.delete(socket.id);
     console.log(`🔌 Client disconnected: ${socket.id} (reason: ${reason})`);
     socket.to('dashboard').emit('client-disconnected', {
       socketId: socket.id,
@@ -19887,24 +20075,36 @@ const seedInitialAdmin = async () => {
     const { hashPassword } = require('./utils/auth');
     const adminExists = await User.findOne({ role: 'admin' });
 
-    if (!adminExists) {
-      const hashedPassword = await hashPassword('admin123');
-      const admin = new User({
-        username: 'admin',
-        password: hashedPassword,
-        email: 'admin@unila-aqi.ac.id',
-        role: 'admin',
-      });
-
-      await admin.save();
-      console.log('✅ Initial admin user created');
-      console.log('👤 Username: admin');
-      console.log('🔑 Password: admin123');
-    } else {
+    if (adminExists) {
       console.log('✅ Admin user already exists');
+      return;
     }
+
+    const initialPassword = (process.env.INITIAL_ADMIN_PASSWORD || '').trim();
+    if (!initialPassword) {
+      console.warn(
+        '⚠️  Belum ada akun admin di database. Set INITIAL_ADMIN_PASSWORD di .env lalu restart, atau registrasi lewat /api/auth/register-admin.'
+      );
+      return;
+    }
+
+    const initialUsername = (process.env.INITIAL_ADMIN_USERNAME || 'admin').trim();
+    const initialEmail = (process.env.INITIAL_ADMIN_EMAIL || 'admin@unila-aqi.ac.id')
+      .trim()
+      .toLowerCase();
+
+    const hashedPassword = await hashPassword(initialPassword);
+    const admin = new User({
+      username: initialUsername,
+      password: hashedPassword,
+      email: initialEmail,
+      role: 'admin',
+    });
+
+    await admin.save();
+    console.log(`✅ Initial admin user created (username: ${initialUsername})`);
   } catch (error) {
-    console.error('❌ Error seeding admin:', error);
+    console.error('❌ Error seeding admin:', error.message);
   }
 };
 
@@ -19963,7 +20163,6 @@ app.post('/api/force-refresh', forceRefreshLimiter, async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Gagal melakukan refresh',
-      error: error.message,
     });
   }
 });
@@ -19982,9 +20181,10 @@ app.use((req, res) => {
 
 app.use((err, req, res, next) => {
   console.error('❌ Unhandled error:', err.message);
-  res.status(err.status || 500).json({
+  const statusCode = err.status && Number.isInteger(err.status) ? err.status : 500;
+  res.status(statusCode).json({
     success: false,
-    message: err.message || 'Internal server error',
+    message: statusCode >= 500 ? 'Terjadi kesalahan pada server' : err.message,
   });
 });
 
@@ -21650,6 +21850,8 @@ module.exports = mongoose.model('User', userSchema);
 
 c:\Users\Fathan\Develop\UNILA-AQI\unila-aqi-backend\src\resetDatabase.js
 
+require('dotenv').config();
+
 const mongoose = require('mongoose');
 const { clearSampleData } = require('./utils/seedData');
 const User = require('./models/User');
@@ -21657,7 +21859,6 @@ const Building = require('./models/Building');
 const Room = require('./models/Room');
 const IoTDevice = require('./models/IoTDevice');
 const { hashPassword } = require('./utils/auth');
-require('dotenv').config();
 
 const DB_NAME = process.env.MONGODB_DB_NAME || 'data';
 
@@ -21710,18 +21911,31 @@ async function resetDatabase() {
     const adminExists = await User.findOne({ role: 'admin' });
 
     if (!adminExists) {
-      const hashedPassword = await hashPassword('admin123');
-      const admin = new User({
-        username: 'admin',
-        password: hashedPassword,
-        email: 'admin@unila-aqi.ac.id',
-        role: 'admin',
-      });
+      const initialPassword = (process.env.INITIAL_ADMIN_PASSWORD || '').trim();
+      if (!initialPassword) {
+        console.warn(
+          '⚠️  Tidak ada akun admin dan INITIAL_ADMIN_PASSWORD tidak diset di .env.'
+        );
+        console.warn(
+          '   Set INITIAL_ADMIN_PASSWORD di .env lalu jalankan ulang, atau daftar lewat /api/auth/register-admin.'
+        );
+      } else {
+        const initialUsername = (process.env.INITIAL_ADMIN_USERNAME || 'admin').trim();
+        const initialEmail = (process.env.INITIAL_ADMIN_EMAIL || 'admin@unila-aqi.ac.id')
+          .trim()
+          .toLowerCase();
 
-      await admin.save();
-      console.log('✅ Admin default dibuat');
-      console.log('👤 Username: admin');
-      console.log('🔑 Password: admin123');
+        const hashedPassword = await hashPassword(initialPassword);
+        const admin = new User({
+          username: initialUsername,
+          password: hashedPassword,
+          email: initialEmail,
+          role: 'admin',
+        });
+
+        await admin.save();
+        console.log(`✅ Admin awal dibuat (username: ${initialUsername})`);
+      }
     } else {
       console.log(`✅ Akun admin dipertahankan (${adminExists.username})`);
     }
@@ -22207,8 +22421,7 @@ router.get('/', authMiddleware, async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: 'Terjadi kesalahan ketika mengambil data device iot',
-      error: error.message
+      message: 'Terjadi kesalahan ketika mengambil data device iot'
     });
   }
 });
@@ -22232,8 +22445,7 @@ router.get('/:id', authMiddleware, async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: 'Terjadi kesalahan ketika mengambil data device iot',
-      error: error.message
+      message: 'Terjadi kesalahan ketika mengambil data device iot'
     });
   }
 });
@@ -22301,8 +22513,7 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: 'Terjadi kesalahan ketika membuat device iot',
-      error: error.message
+      message: 'Terjadi kesalahan ketika membuat device iot'
     });
   }
 });
@@ -22388,8 +22599,7 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: 'Terjadi kesalahan ketika mengupdate device iot',
-      error: error.message
+      message: 'Terjadi kesalahan ketika mengupdate device iot'
     });
   }
 });
@@ -22431,8 +22641,7 @@ router.delete('/:id', authMiddleware, adminMiddleware, async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: 'Terjadi kesalahan ketika menghapus device iot',
-      error: error.message
+      message: 'Terjadi kesalahan ketika menghapus device iot'
     });
   }
 });
@@ -22478,8 +22687,7 @@ router.patch('/:id/status', authMiddleware, adminMiddleware, async (req, res) =>
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: 'Terjadi kesalahan ketika mengupdate status device',
-      error: error.message
+      message: 'Terjadi kesalahan ketika mengupdate status device'
     });
   }
 });
@@ -22497,8 +22705,7 @@ router.post('/force-poll', authMiddleware, adminMiddleware, async (req, res) => 
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: 'Terjadi kesalahan ketika memaksa polling',
-      error: error.message
+      message: 'Terjadi kesalahan ketika memaksa polling'
     });
   }
 });
@@ -22522,8 +22729,7 @@ router.get('/service/status', authMiddleware, async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: 'Terjadi kesalahan ketika mengambil status service',
-      error: error.message
+      message: 'Terjadi kesalahan ketika mengambil status service'
     });
   }
 });
@@ -22665,8 +22871,7 @@ router.get('/', async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: 'Error fetching rooms',
-      error: error.message
+      message: 'Error fetching rooms'
     });
   }
 });
@@ -22762,7 +22967,8 @@ router.post('/demo-cycle', authMiddleware, adminMiddleware, async (req, res) => 
     });
   } catch (error) {
     console.error('Demo cycle error:', error);
-    res.status(500).json({ success: false, message: error.message });
+    console.error('❌ Room route error:', error);
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan pada server' });
   }
 });
 
@@ -22838,7 +23044,8 @@ router.post('/:id/demo-aqi', authMiddleware, adminMiddleware, async (req, res) =
     });
   } catch (error) {
     console.error('Demo AQI error:', error);
-    res.status(500).json({ success: false, message: error.message });
+    console.error('❌ Room route error:', error);
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan pada server' });
   }
 });
 
@@ -22860,7 +23067,8 @@ router.post('/:id/reset-demo', authMiddleware, adminMiddleware, async (req, res)
       message: `Demo mode untuk ${room.name} dimatikan. Data akan update otomatis.`,
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    console.error('❌ Room route error:', error);
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan pada server' });
   }
 });
 
@@ -22892,8 +23100,7 @@ router.get('/:id', async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: 'Error fetching room',
-      error: error.message
+      message: 'Error fetching room'
     });
   }
 });
@@ -22963,8 +23170,7 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: 'Error creating room',
-      error: error.message
+      message: 'Error creating room'
     });
   }
 });
@@ -23186,8 +23392,7 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
     console.error('❌ Error updating room:', error);
     res.status(500).json({
       success: false,
-      message: 'Error updating room',
-      error: error.message
+      message: 'Error updating room'
     });
   }
 });
@@ -23256,8 +23461,7 @@ router.delete('/:id', authMiddleware, adminMiddleware, async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: 'Error deleting room',
-      error: error.message
+      message: 'Error deleting room'
     });
   }
 });
@@ -23303,8 +23507,7 @@ router.post('/:id/force-refresh', async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: 'Error forcing refresh',
-      error: error.message
+      message: 'Error forcing refresh'
     });
   }
 });
@@ -23352,8 +23555,7 @@ router.post('/:id/sync-building', authMiddleware, adminMiddleware, async (req, r
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: 'Error syncing building name',
-      error: error.message
+      message: 'Error syncing building name'
     });
   }
 });
@@ -23379,8 +23581,7 @@ router.post('/seed', authMiddleware, adminMiddleware, async (req, res) => {
   } catch (error) {
     res.status(500).json({ 
       success: false, 
-      message: 'Error seeding data',
-      error: error.message 
+      message: 'Error seeding data' 
     });
   }
 });
@@ -23393,8 +23594,7 @@ router.post('/clear', authMiddleware, adminMiddleware, async (req, res) => {
   } catch (error) {
     res.status(500).json({ 
       success: false, 
-      message: 'Error clearing data',
-      error: error.message 
+      message: 'Error clearing data' 
     });
   }
 });
@@ -23473,8 +23673,7 @@ router.get('/:roomId', async (req, res) => {
     console.error('Error fetching sensor data:', error);
     res.status(500).json({
       success: false,
-      message: 'Error fetching sensor data',
-      error: error.message
+      message: 'Error fetching sensor data'
     });
   }
 });
@@ -23663,8 +23862,7 @@ router.get('/:roomId/history', async (req, res) => {
     console.error('Error fetching history data:', error);
     res.status(500).json({
       success: false,
-      message: 'Error fetching history data',
-      error: error.message
+      message: 'Error fetching history data'
     });
   }
 });
@@ -23825,8 +24023,7 @@ router.get('/:roomId/monthly', async (req, res) => {
     console.error('Error fetching monthly trend:', error);
     res.status(500).json({
       success: false,
-      message: 'Error fetching monthly trend',
-      error: error.message,
+      message: 'Error fetching monthly trend'
     });
   }
 });
@@ -23997,8 +24194,7 @@ router.get('/:roomId/daily', async (req, res) => {
     console.error('Error fetching daily history:', error);
     res.status(500).json({
       success: false,
-      message: 'Error fetching daily history',
-      error: error.message,
+      message: 'Error fetching daily history'
     });
   }
 });
@@ -24038,7 +24234,7 @@ router.get('/status', async (req, res) => {
   } catch (error) {
     res.status(500).json({ 
       success: false, 
-      message: error.message 
+      message: 'Terjadi kesalahan pada server'
     });
   }
 });
@@ -24055,7 +24251,7 @@ router.get('/buildings', async (req, res) => {
   } catch (error) {
     res.status(500).json({ 
       success: false, 
-      message: error.message 
+      message: 'Terjadi kesalahan pada server'
     });
   }
 });
@@ -24075,7 +24271,7 @@ router.get('/rooms', async (req, res) => {
   } catch (error) {
     res.status(500).json({ 
       success: false, 
-      message: error.message 
+      message: 'Terjadi kesalahan pada server'
     });
   }
 });

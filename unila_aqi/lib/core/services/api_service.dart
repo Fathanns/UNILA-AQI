@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'session_guard_service.dart';
 import 'storage_service.dart';
 import '../../core/constants/app_constants.dart';
 
@@ -115,7 +116,8 @@ class ApiService {
 
   Future<dynamic> post(String endpoint, Map<String, dynamic> body) async {
     final response = await _request('POST', endpoint, body: body);
-    return _handleResponse(response);
+    final skipGuard = endpoint == 'auth/login' || endpoint == 'auth/register-admin';
+    return _handleResponse(response, skipSessionGuard: skipGuard);
   }
 
   Future<dynamic> put(String endpoint, Map<String, dynamic> body) async {
@@ -128,7 +130,7 @@ class ApiService {
     return _handleResponse(response);
   }
 
-  dynamic _handleResponse(http.Response response) {
+  dynamic _handleResponse(http.Response response, {bool skipSessionGuard = false}) {
     final statusCode = response.statusCode;
     final responseBody = response.body;
 
@@ -152,6 +154,9 @@ class ApiService {
         final errorMessage = (jsonResponse is Map && jsonResponse['message'] != null)
             ? jsonResponse['message'].toString()
             : 'Request failed with status $statusCode';
+        if (statusCode == 401 && !skipSessionGuard) {
+          SessionGuardService().handleUnauthorizedResponse(message: errorMessage);
+        }
         throw Exception(errorMessage);
       }
     } catch (e) {

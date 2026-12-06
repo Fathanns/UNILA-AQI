@@ -44,11 +44,14 @@ class ProfileRepository {
       return parsed;
     }
 
-    if (parsed is Map && parsed['message'] != null) {
-      final msg = parsed['message'].toString().trim();
-      if (msg.isNotEmpty) {
-        throw Exception(msg);
-      }
+    final msg = (parsed is Map && parsed['message'] != null)
+        ? parsed['message'].toString().trim()
+        : '';
+    if (response.statusCode == 401) {
+      SessionGuardService().handleUnauthorizedResponse(message: msg);
+    }
+    if (msg.isNotEmpty) {
+      throw Exception(msg);
     }
 
     if (parsed == null) {

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../models/iot_device.dart';
 import '../../core/constants/app_constants.dart';
+import '../../core/services/session_guard_service.dart';
 import '../../core/services/storage_service.dart';
 
 class IoTDeviceRepository {
@@ -41,11 +42,14 @@ class IoTDeviceRepository {
       throw Exception('Server unavailable (${response.statusCode})');
     }
     final parsed = _tryDecodeJson(response.body);
-    if (parsed is Map && parsed['message'] != null) {
-      final msg = parsed['message'].toString().trim();
-      if (msg.isNotEmpty) {
-        throw Exception(msg);
-      }
+    final msg = (parsed is Map && parsed['message'] != null)
+        ? parsed['message'].toString().trim()
+        : '';
+    if (response.statusCode == 401) {
+      SessionGuardService().handleUnauthorizedResponse(message: msg);
+    }
+    if (msg.isNotEmpty) {
+      throw Exception(msg);
     }
     if (parsed == null) {
       throw Exception('Server unavailable (${response.statusCode})');

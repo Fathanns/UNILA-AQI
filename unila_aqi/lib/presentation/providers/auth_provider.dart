@@ -3,21 +3,21 @@ import '../../core/services/auth_service.dart';
 
 class AuthProvider with ChangeNotifier {
   final AuthService _authService = AuthService();
-  
+
   Map<String, dynamic>? _currentUser;
   bool _isLoggedIn = false;
   bool _isLoading = false;
-  
+
   Map<String, dynamic>? get currentUser => _currentUser;
   bool get isLoggedIn => _isLoggedIn;
   bool get isLoading => _isLoading;
   bool get isAdmin => _currentUser?['role'] == 'admin';
-  
+
   // Initialize auth state
   Future<void> initialize() async {
     _isLoading = true;
     notifyListeners();
-    
+
     try {
       _isLoggedIn = await _authService.isLoggedIn();
       if (_isLoggedIn) {
@@ -31,15 +31,15 @@ class AuthProvider with ChangeNotifier {
       notifyListeners();
     }
   }
-  
+
   // Login
   Future<void> login(String username, String password, String role) async {
     _isLoading = true;
     notifyListeners();
-    
+
     try {
       final response = await _authService.loginAdmin(username, password);
-      
+
       if (response['success'] == true) {
         _currentUser = response['user'];
         _isLoggedIn = true;
@@ -53,7 +53,7 @@ class AuthProvider with ChangeNotifier {
       notifyListeners();
     }
   }
-  
+
   // Logout
   // FIXED: sebelumnya `rethrow` menyebabkan state lokal tidak ter-update
   // saat server error. Sekarang: error hanya di-log, state lokal direset
@@ -61,7 +61,7 @@ class AuthProvider with ChangeNotifier {
   Future<void> logout() async {
     _isLoading = true;
     notifyListeners();
-    
+
     try {
       await _authService.logout();
     } catch (e) {
@@ -73,12 +73,21 @@ class AuthProvider with ChangeNotifier {
       notifyListeners();
     }
   }
-  
+
+  /// Sinkronisasi state lokal saat sesi dicabut dari perangkat lain (tanpa
+  /// memanggil endpoint /auth/logout agar tokenVersion tidak ikut naik lagi).
+  void clearLocalSessionState() {
+    _currentUser = null;
+    _isLoggedIn = false;
+    _isLoading = false;
+    notifyListeners();
+  }
+
   // Change password
   Future<void> changePassword(String oldPassword, String newPassword) async {
     _isLoading = true;
     notifyListeners();
-    
+
     try {
       await _authService.changePassword(oldPassword, newPassword);
     } catch (e) {
