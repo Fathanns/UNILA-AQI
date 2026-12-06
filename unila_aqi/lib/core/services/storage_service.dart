@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class StorageService {
@@ -6,10 +8,92 @@ class StorageService {
   factory StorageService() => _instance;
   StorageService._internal();
 
+  static const String _authTokenKey = 'auth_token';
+
+  final FlutterSecureStorage _secureStorage = const FlutterSecureStorage(
+    aOptions: AndroidOptions(encryptedSharedPreferences: true),
+  );
+
   late SharedPreferences _prefs;
+  bool _initialized = false;
+  String? _cachedAuthToken;
 
   Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
+    _initialized = true;
+    await _loadAndMigrateAuthToken();
+  }
+
+  Future<void> _ensureInitialized() async {
+    if (!_initialized) {
+      await init();
+    }
+  }
+
+  /// Muat token dari penyimpanan terenkripsi (Android Keystore / iOS Keychain).
+  /// Jika masih ada token lama di SharedPreferences plaintext, migrasi otomatis
+  /// ke FlutterSecureStorage lalu hapus salinan plaintext-nya.
+  Future<void> _loadAndMigrateAuthToken() async {
+    try {
+      final secureToken = await _secureStorage.read(key: _authTokenKey);
+      if (secureToken != null && secureToken.isNotEmpty) {
+        _cachedAuthToken = secureToken;
+        if (_prefs.containsKey(_authTokenKey)) {
+          await _prefs.remove(_authTokenKey);
+        }
+        return;
+      }
+
+      final legacyToken = _prefs.getString(_authTokenKey);
+      if (legacyToken != null && legacyToken.isNotEmpty) {
+        await _secureStorage.write(key: _authTokenKey, value: legacyToken);
+        await _prefs.remove(_authTokenKey);
+        _cachedAuthToken = legacyToken;
+      } else {
+        _cachedAuthToken = null;
+      }
+    } catch (e) {
+      debugPrint('⚠️ Secure storage init warning: $e');
+      _cachedAuthToken = null;
+    }
+  }
+
+  // ============ SECURE AUTH TOKEN OPERATIONS ============
+
+  Future<void> saveAuthToken(String token) async {
+    await _ensureInitialized();
+    _cachedAuthToken = token;
+    await _secureStorage.write(key: _authTokenKey, value: token);
+    if (_prefs.containsKey(_authTokenKey)) {
+      await _prefs.remove(_authTokenKey);
+    }
+  }
+
+  Future<String?> getAuthToken() async {
+    await _ensureInitialized();
+    if (_cachedAuthToken != null) {
+      return _cachedAuthToken;
+    }
+    try {
+      _cachedAuthToken = await _secureStorage.read(key: _authTokenKey);
+    } catch (e) {
+      debugPrint('⚠️ Secure storage read error: $e');
+      _cachedAuthToken = null;
+    }
+    return _cachedAuthToken;
+  }
+
+  Future<void> deleteAuthToken() async {
+    await _ensureInitialized();
+    _cachedAuthToken = null;
+    try {
+      await _secureStorage.delete(key: _authTokenKey);
+    } catch (e) {
+      debugPrint('⚠️ Secure storage delete error: $e');
+    }
+    if (_prefs.containsKey(_authTokenKey)) {
+      await _prefs.remove(_authTokenKey);
+    }
   }
 
   // Socket.io connection settings
@@ -53,12 +137,19 @@ class StorageService {
     await _prefs.remove('subscribed_rooms');
   }
 
-  // String operations
+  // String operations (otomatis mengarahkan auth_token ke FlutterSecureStorage)
   Future<void> setString(String key, String value) async {
+    if (key == _authTokenKey) {
+      await saveAuthToken(value);
+      return;
+    }
     await _prefs.setString(key, value);
   }
 
   String? getString(String key) {
+    if (key == _authTokenKey) {
+      return _cachedAuthToken;
+    }
     return _prefs.getString(key);
   }
 
@@ -113,16 +204,24 @@ class StorageService {
 
   // Remove key
   Future<void> remove(String key) async {
+    if (key == _authTokenKey) {
+      await deleteAuthToken();
+      return;
+    }
     await _prefs.remove(key);
   }
 
   // Clear all data
   Future<void> clear() async {
+    await deleteAuthToken();
     await _prefs.clear();
   }
 
   // Check if key exists
   bool containsKey(String key) {
+    if (key == _authTokenKey) {
+      return _cachedAuthToken != null && _cachedAuthToken!.isNotEmpty;
+    }
     return _prefs.containsKey(key);
   }
 

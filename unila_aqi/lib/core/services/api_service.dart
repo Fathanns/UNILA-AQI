@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
+import 'storage_service.dart';
 import '../../core/constants/app_constants.dart';
 
 class ApiService {
@@ -26,8 +26,7 @@ class ApiService {
   final http.Client _client = http.Client();
 
   Future<Map<String, String>> _getHeaders() async {
-    final prefs = await SharedPreferences.getInstance();
-    final token = prefs.getString('auth_token');
+    final token = await StorageService().getAuthToken();
 
     final headers = {
       'Content-Type': 'application/json',
@@ -91,6 +90,22 @@ class ApiService {
     } catch (_) {
       return false;
     }
+  }
+
+  /// Cabut sesi JWT di server saat admin logout (POST /api/auth/logout).
+  Future<void> logout() async {
+    final token = await StorageService().getAuthToken();
+    if (token == null || token.isEmpty) return;
+
+    final headers = {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+      'Authorization': 'Bearer $token',
+    };
+
+    await _client
+        .post(Uri.parse('$baseUrl/auth/logout'), headers: headers)
+        .timeout(const Duration(seconds: 5));
   }
 
   Future<dynamic> get(String endpoint, {Map<String, String>? queryParams}) async {

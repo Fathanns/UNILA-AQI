@@ -8,12 +8,14 @@ class ProfileRepository {
   final StorageService _storage = StorageService();
 
   Future<Map<String, String>> _getHeaders() async {
-    final token = _storage.getString('auth_token');
+    final token = await _storage.getAuthToken();
     final headers = {
       'Content-Type': 'application/json',
       'Accept': 'application/json',
     };
-    if (token != null) headers['Authorization'] = 'Bearer $token';
+    if (token != null && token.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $token';
+    }
     return headers;
   }
 
@@ -119,6 +121,15 @@ class ProfileRepository {
         )
         .timeout(_timeout);
 
-    return _handleResponse(response, 'Gagal mengubah password');
+    final result = _handleResponse(response, 'Gagal mengubah password');
+
+    // Simpan token baru dari backend agar sesi di perangkat ini tetap aktif
+    // sementara semua token lama di perangkat lain langsung dicabut.
+    final newToken = result['token'];
+    if (newToken is String && newToken.isNotEmpty) {
+      await _storage.saveAuthToken(newToken);
+    }
+
+    return result;
   }
 }
