@@ -4,6 +4,7 @@ const Room = require('../models/Room');
 const IoTDevice = require('../models/IoTDevice');
 const SensorData = require('../models/SensorData');
 const { calculateAQI } = require('../utils/aqiCalculator');
+const notificationService = require('./notificationService');
 
 // Helper border — dipakai konsisten di semua log blok
 const BORDER_TOP = '┌────────────────────────────────────────────────────────────────────────────────────';
@@ -388,6 +389,11 @@ class IoTService {
 
       // Broadcast lebih dulu agar layar terbarui secepat mungkin
       this.broadcastRoomUpdate(room, 'iot', deviceName);
+
+      // Evaluasi & kirim FCM push notification jika ISPU >= 101 (non-blocking)
+      notificationService.evaluateAndNotify(room, aqiResult).catch((err) => {
+        console.error('❌ FCM evaluate error:', err.message);
+      });
       logs.push(`📢 Broadcast IoT update for room ${room.name}: AQI ${room.currentAQI}`);
 
       await SensorData.create({
