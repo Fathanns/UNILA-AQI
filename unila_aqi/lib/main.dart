@@ -10,7 +10,9 @@ import 'presentation/providers/room_provider.dart';
 import 'presentation/providers/building_provider.dart';
 import 'presentation/pages/auth/mode_selection_screen.dart';
 import 'presentation/pages/dashboard/dashboard_screen.dart';
+import 'presentation/pages/preferences/room_preferences_screen.dart';
 import 'core/services/storage_service.dart';
+import 'core/services/room_preference_service.dart';
 import 'core/services/session_guard_service.dart';
 import 'presentation/pages/admin/profile_management.dart';
 
@@ -19,6 +21,7 @@ void main() async {
 
   // Initialize services
   await StorageService().init();
+  await RoomPreferenceService().init();
 
   runApp(
     MultiProvider(
@@ -74,6 +77,7 @@ class MyApp extends StatelessWidget {
         '/admin/rooms': (context) => const RoomManagementScreen(),
         '/admin/iot-devices': (context) => const IoTManagementScreen(),
         '/admin/profile': (context) => const ProfileManagementScreen(),
+        '/preferences/rooms': (context) => const RoomPreferencesScreen(),
       },
       // Enable smooth scrolling
       scrollBehavior: const MaterialScrollBehavior().copyWith(

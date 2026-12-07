@@ -42,7 +42,7 @@ import 'dart:async';
     bool _isLoading = false;
     bool _hasError = false;
     bool _isRefreshing = false;
-  final Set<String> _togglingVisibilityIds = {};
+  final Map<String, bool> _pendingVisibility = {};
     bool _wasDisconnected = false;
     String _errorMessage = '';
 
@@ -112,9 +112,26 @@ import 'dart:async';
           _applyTelemetry(data);
           break;
         case 'dashboard-room-updated':
-          // Perubahan struktur (nama, gedung, device) — reload terdebounce
-          // agar daftar gedung ikut terbarui.
-          _scheduleReload();
+          final snap = RoomRealtime.snapshotOf(data);
+          final id = RoomRealtime.roomIdOf(data);
+          final action = data['action']?.toString();
+          if (snap != null && id != null) {
+            final idx = _rooms.indexWhere((r) => r.id == id);
+            if (idx != -1) {
+              final safeSnap = Map<String, dynamic>.from(snap);
+              if (_pendingVisibility.containsKey(id)) {
+                safeSnap['isVisibleOnDashboard'] = _pendingVisibility[id];
+              }
+              _rooms[idx] = RoomRealtime.merge(_rooms[idx], safeSnap);
+              _filterRooms();
+              _saveRoomsCache();
+            }
+          }
+          // Untuk toggle visibilitas cukup update in-place tanpa reload penuh
+          // agar tidak terjadi race condition / switch berkedip.
+          if (action != 'visibility-updated') {
+            _scheduleReload();
+          }
           break;
         case 'room-deleted':
           final id = RoomRealtime.roomIdOf(data);
@@ -240,8 +257,19 @@ import 'dart:async';
 
         if (!mounted) return;
 
+        final mergedRooms = _pendingVisibility.isEmpty
+            ? rooms
+            : rooms.map((r) {
+                if (_pendingVisibility.containsKey(r.id)) {
+                  return RoomRealtime.merge(r, {
+                    'isVisibleOnDashboard': _pendingVisibility[r.id],
+                  });
+                }
+                return r;
+              }).toList();
+
         setState(() {
-          _rooms = rooms;
+          _rooms = mergedRooms;
           _buildings = buildings;
           _hasError = false;
           _errorMessage = '';
@@ -592,31 +620,38 @@ import 'dart:async';
       );
     }
 
-  Future<void> _toggleRoomVisibility(Room room, bool newValue) async {
-    if (_togglingVisibilityIds.contains(room.id)) return;
+  Future<void> _saveRoomsCache() async {
+    try {
+      await _storage.setJson(_cacheKey, {
+        'data': _rooms.map((r) => r.toJson()).toList(),
+        'buildings': _buildings.map((b) => b.toJson()).toList(),
+      });
+    } catch (_) {}
+  }
 
-    setState(() {
-      _togglingVisibilityIds.add(room.id);
-      final idx = _rooms.indexWhere((r) => r.id == room.id);
-      if (idx != -1) {
-        _rooms[idx] = RoomRealtime.merge(_rooms[idx], {
-          'isVisibleOnDashboard': newValue,
-        });
-        _applyFilters();
-      }
-    });
+  Future<void> _toggleRoomVisibility(Room room, bool newValue) async {
+    if (_pendingVisibility.containsKey(room.id)) return;
+
+    _pendingVisibility[room.id] = newValue;
+    final idx = _rooms.indexWhere((r) => r.id == room.id);
+    if (idx != -1) {
+      _rooms[idx] = RoomRealtime.merge(_rooms[idx], {
+        'isVisibleOnDashboard': newValue,
+      });
+    }
+    _filterRooms();
 
     try {
       final updated =
           await _roomRepository.updateRoomVisibility(room.id, newValue);
       if (!mounted) return;
-      setState(() {
-        final idx = _rooms.indexWhere((r) => r.id == updated.id);
-        if (idx != -1) {
-          _rooms[idx] = updated;
-          _applyFilters();
-        }
-      });
+      _pendingVisibility.remove(room.id);
+      final updatedIdx = _rooms.indexWhere((r) => r.id == updated.id);
+      if (updatedIdx != -1) {
+        _rooms[updatedIdx] = updated;
+      }
+      _filterRooms();
+      await _saveRoomsCache();
       Helpers.showSnackBar(
         context,
         newValue
@@ -625,16 +660,15 @@ import 'dart:async';
       );
     } catch (e) {
       if (!mounted) return;
+      _pendingVisibility.remove(room.id);
       // Revert optimistic update jika gagal
-      setState(() {
-        final idx = _rooms.indexWhere((r) => r.id == room.id);
-        if (idx != -1) {
-          _rooms[idx] = RoomRealtime.merge(_rooms[idx], {
-            'isVisibleOnDashboard': !newValue,
-          });
-          _applyFilters();
-        }
-      });
+      final revertIdx = _rooms.indexWhere((r) => r.id == room.id);
+      if (revertIdx != -1) {
+        _rooms[revertIdx] = RoomRealtime.merge(_rooms[revertIdx], {
+          'isVisibleOnDashboard': !newValue,
+        });
+      }
+      _filterRooms();
       if (Helpers.isNetworkError(e)) {
         Helpers.showServerError(context);
       } else {
@@ -646,12 +680,6 @@ import 'dart:async';
           ),
           isError: true,
         );
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _togglingVisibilityIds.remove(room.id);
-        });
       }
     }
   }
@@ -723,32 +751,41 @@ import 'dart:async';
                     ),
                   ),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                     decoration: BoxDecoration(
-                      color: aqiColor.withOpacity(0.1),
+                      color: aqiColor,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: aqiColor.withOpacity(0.4)),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         Text(
                           Helpers.formatAQI(aqi),
-                          style: TextStyle(
-                            fontSize: 14,
+                          style: const TextStyle(
+                            fontSize: 16,
                             fontWeight: FontWeight.w800,
-                            color: aqiColor,
-                            fontFamily: 'Inter',
+                            color: Colors.white,
+                            height: 1.05,
                           ),
                         ),
-                        Text(
-                          aqiLabel,
-                          style: TextStyle(
-                            fontSize: 8,
-                            fontWeight: FontWeight.w700,
-                            color: aqiColor,
-                            fontFamily: 'Inter',
-                            letterSpacing: 0.3,
+                        const SizedBox(height: 2),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.2),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            aqiLabel,
+                            style: const TextStyle(
+                              fontSize: 8.5,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                              letterSpacing: 0.5,
+                            ),
                           ),
                         ),
                       ],
@@ -762,69 +799,39 @@ import 'dart:async';
               _buildDeviceBadge(room),
 
               // Toggle tampilkan/sembunyikan ruangan di Dashboard (global)
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                decoration: BoxDecoration(
-                  color: room.isVisibleOnDashboard
-                      ? AppColors.primary.withOpacity(0.05)
-                      : Colors.grey.withOpacity(0.08),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: room.isVisibleOnDashboard
-                        ? AppColors.primary.withOpacity(0.2)
-                        : AppColors.border,
-                  ),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Row(
-                        children: [
-                          const Text(
-                            'Tampilkan di Dashboard',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.textPrimary,
-                              fontFamily: 'Inter',
-                            ),
-                          ),
-                          if (!room.isVisibleOnDashboard) ...[
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.grey.shade200,
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(
-                                'Disembunyikan',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.grey.shade700,
-                                  fontFamily: 'Inter',
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Tampilkan di Dashboard',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
+                        fontFamily: 'Inter',
                       ),
                     ),
-                    Switch(
-                      value: room.isVisibleOnDashboard,
-                      activeColor: AppColors.primary,
-                      onChanged: _togglingVisibilityIds.contains(room.id)
-                          ? null
-                          : (val) => _toggleRoomVisibility(room, val),
-                    ),
-                  ],
-                ),
+                  ),
+                  Switch(
+                    value: room.isVisibleOnDashboard,
+                    activeColor: Colors.white,
+                    activeTrackColor: AppColors.primary,
+                    inactiveThumbColor: Colors.white,
+                    inactiveTrackColor: Colors.grey.shade400,
+                    trackOutlineColor: WidgetStateProperty.resolveWith((states) {
+                      if (states.contains(WidgetState.selected)) {
+                        return AppColors.primary;
+                      }
+                      return Colors.grey.shade600;
+                    }),
+                    trackOutlineWidth: const WidgetStatePropertyAll(1.5),
+                    onChanged: _pendingVisibility.containsKey(room.id)
+                        ? null
+                        : (val) => _toggleRoomVisibility(room, val),
+                  ),
+                ],
               ),
 
               const SizedBox(height: 10),

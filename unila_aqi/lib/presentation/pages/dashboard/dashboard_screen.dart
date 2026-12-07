@@ -14,6 +14,7 @@ import '../../../core/utils/helpers.dart';
 import '../../../core/constants/colors.dart';
 import '../../../core/services/session_guard_service.dart';
 import '../../pages/info/aqi_info_screen.dart';
+import '../preferences/room_preferences_screen.dart';
 import '../../../presentation/widgets/common/server_status_indicator.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -232,6 +233,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
+  void _handlePreferencesTap() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const RoomPreferencesScreen(),
+      ),
+    );
+  }
+
   void _handleHelpTap() {
     Navigator.push(
       context,
@@ -292,6 +302,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         onProfileTap: () {
           Navigator.pushNamed(context, '/admin/profile');
         },
+        onPreferencesTap: _handlePreferencesTap,
         onHelpTap: _handleHelpTap,
         onLogoutTap: _handleLogout,
       ),
@@ -307,7 +318,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   TextField(
                     controller: _searchController,
                     decoration: InputDecoration(
-                      hintText: '🔍 Search...',
+                      hintText: '🔍 Cari gedung atau ruangan...',
                       filled: true,
                       fillColor: Colors.white,
                       border: OutlineInputBorder(
@@ -432,6 +443,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         icon = Icons.search_off;
                       } else if (hasBuildingFilter) {
                         icon = Icons.filter_alt_off_outlined;
+                      } else if (roomProvider.hasHiddenRoomsByPreference) {
+                        icon = Icons.visibility_off_outlined;
                       } else {
                         icon = Icons.meeting_room_outlined;
                       }
@@ -450,6 +463,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         message =
                             'Tidak ada ruangan di gedung\n'
                             '"${roomProvider.selectedBuilding}"';
+                      } else if (roomProvider.hasHiddenRoomsByPreference) {
+                        message =
+                            'Semua ruangan sedang disembunyikan\ndi Preferensi';
                       } else {
                         message = 'Belum ada data ruangan';
                       }
@@ -477,6 +493,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               },
                               icon: const Icon(Icons.refresh, size: 18),
                               label: const Text('Reset Filter & Pencarian'),
+                            )
+                          else if (roomProvider.hasHiddenRoomsByPreference)
+                            ElevatedButton.icon(
+                              onPressed: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) =>
+                                        const RoomPreferencesScreen(),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.tune_rounded, size: 18),
+                              label: const Text('Atur Preferensi'),
                             ),
                         ],
                       );

@@ -10,10 +10,10 @@ class AppDrawer extends StatelessWidget {
   final VoidCallback? onRoomsTap;
   final VoidCallback? onDevicesTap;
   final VoidCallback? onProfileTap;
+  final VoidCallback? onPreferencesTap;
   final VoidCallback? onLogoutTap;
-  final VoidCallback? onHelpTap; 
-  
-  
+  final VoidCallback? onHelpTap;
+
   const AppDrawer({
     super.key,
     required this.isAdmin,
@@ -22,6 +22,7 @@ class AppDrawer extends StatelessWidget {
     this.onRoomsTap,
     this.onDevicesTap,
     this.onProfileTap,
+    this.onPreferencesTap,
     this.onLogoutTap,
     this.onHelpTap,
   });
@@ -30,15 +31,13 @@ class AppDrawer extends StatelessWidget {
   Widget build(BuildContext context) {
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
     final currentUser = authProvider.currentUser;
-    
+
     return Drawer(
       child: Column(
         children: [
           // Header
-                    // Header
           Container(
             padding: const EdgeInsets.fromLTRB(16, 48, 16, 24),
-            // --- PERUBAHAN DI SINI ---
             decoration: BoxDecoration(
               gradient: AppColors.primaryGradient,
               boxShadow: [
@@ -49,21 +48,18 @@ class AppDrawer extends StatelessWidget {
                 ),
               ],
             ),
-            // -------------------------
             child: Column(
               children: [
                 Container(
                   width: 100,
                   height: 100,
                   decoration: BoxDecoration(
-                    // --- PERUBAHAN DI SINI (Menyesuaikan gaya Profil Admin) ---
-                    color: Colors.white.withOpacity(0.2), 
+                    color: Colors.white.withOpacity(0.2),
                     shape: BoxShape.circle,
                     border: Border.all(
                       color: Colors.white.withOpacity(0.5),
                       width: 3,
                     ),
-                    // -------------------------
                   ),
                   child: Padding(
                     padding: const EdgeInsets.all(8.0),
@@ -124,7 +120,6 @@ class AppDrawer extends StatelessWidget {
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                      
                     ],
                   ),
                 ),
@@ -135,7 +130,7 @@ class AppDrawer extends StatelessWidget {
           Expanded(
             child: ListView(
               padding: EdgeInsets.zero,
-               children: [
+              children: [
                 _buildMenuItem(
                   icon: Icons.dashboard,
                   label: 'DASHBOARD',
@@ -164,15 +159,18 @@ class AppDrawer extends StatelessWidget {
                     onTap: onProfileTap,
                   ),
                 ],
-                // ✅ TAMBAH: Menu Help untuk semua user
                 const Divider(indent: 16, endIndent: 16),
+                _buildMenuItem(
+                  icon: Icons.tune_rounded,
+                  label: 'PREFERENSI',
+                  onTap: onPreferencesTap,
+                ),
                 _buildMenuItem(
                   icon: Icons.help_outline,
                   label: 'BANTUAN & INFORMASI',
                   onTap: onHelpTap,
                 ),
               ],
-              
             ),
           ),
 
@@ -219,7 +217,7 @@ class AppDrawer extends StatelessWidget {
       ),
     );
   }
-  
+
   Widget _buildMenuItem({
     required IconData icon,
     required String label,

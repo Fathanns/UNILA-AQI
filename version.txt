@@ -868,6 +868,111 @@ class AuthService {
 
 ================================================================================================================================================================================================
 
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\core\services\room_preference_service.dart
+
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Menyimpan preferensi tampilan dashboard & notifikasi secara lokal
+/// per perangkat menggunakan SharedPreferences.
+///
+/// Menggunakan pola blacklist (`_hiddenRoomIds`):
+/// - Ruangan baru yang ditambahkan admin otomatis langsung tampil di dashboard.
+/// - Hanya ruangan yang secara eksplisit dimatikan user yang masuk daftar hidden.
+class RoomPreferenceService extends ChangeNotifier {
+  static final RoomPreferenceService _instance =
+      RoomPreferenceService._internal();
+  factory RoomPreferenceService() => _instance;
+  RoomPreferenceService._internal();
+
+  static const String _hiddenRoomsKey = 'pref_hidden_room_ids';
+  static const String _notificationsEnabledKey = 'pref_notifications_enabled';
+
+  /// Hook opsional yang akan dipakai NotificationService (Tahap 4)
+  /// untuk otomatis sinkronisasi FCM Topic setiap kali preferensi berubah.
+  static Future<void> Function()? onPreferencesChanged;
+
+  final Set<String> _hiddenRoomIds = <String>{};
+  bool _notificationsEnabled = true;
+  bool _initialized = false;
+
+  Set<String> get hiddenRoomIds => Set<String>.unmodifiable(_hiddenRoomIds);
+  bool get notificationsEnabled => _notificationsEnabled;
+  bool get isInitialized => _initialized;
+
+  Future<void> init() async {
+    if (_initialized) return;
+    final prefs = await SharedPreferences.getInstance();
+    final savedHidden = prefs.getStringList(_hiddenRoomsKey) ?? <String>[];
+    _hiddenRoomIds
+      ..clear()
+      ..addAll(savedHidden.where((id) => id.trim().isNotEmpty));
+    _notificationsEnabled = prefs.getBool(_notificationsEnabledKey) ?? true;
+    _initialized = true;
+    notifyListeners();
+  }
+
+  /// Apakah ruangan ini dipilih untuk tampil di dashboard perangkat ini.
+  bool isRoomVisible(String roomId) => !_hiddenRoomIds.contains(roomId);
+
+  Future<void> setRoomVisible(String roomId, bool visible) async {
+    await init();
+    final changed = visible
+        ? _hiddenRoomIds.remove(roomId)
+        : _hiddenRoomIds.add(roomId);
+    if (!changed) return;
+
+    await _persistHiddenRooms();
+    notifyListeners();
+    await _triggerSyncHook();
+  }
+
+  Future<void> setRoomsVisible(Iterable<String> roomIds, bool visible) async {
+    await init();
+    bool changed = false;
+    for (final id in roomIds) {
+      if (id.trim().isEmpty) continue;
+      final itemChanged =
+          visible ? _hiddenRoomIds.remove(id) : _hiddenRoomIds.add(id);
+      if (itemChanged) changed = true;
+    }
+    if (!changed) return;
+
+    await _persistHiddenRooms();
+    notifyListeners();
+    await _triggerSyncHook();
+  }
+
+  Future<void> setNotificationsEnabled(bool enabled) async {
+    await init();
+    if (_notificationsEnabled == enabled) return;
+
+    _notificationsEnabled = enabled;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_notificationsEnabledKey, enabled);
+    notifyListeners();
+    await _triggerSyncHook();
+  }
+
+  Future<void> _persistHiddenRooms() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_hiddenRoomsKey, _hiddenRoomIds.toList());
+  }
+
+  Future<void> _triggerSyncHook() async {
+    final hook = onPreferencesChanged;
+    if (hook != null) {
+      try {
+        await hook();
+      } catch (e) {
+        debugPrint('⚠️ Preference sync hook error: $e');
+      }
+    }
+  }
+}
+
+================================================================================================================================================================================================
+
 c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\core\services\server_status_service.dart
 
 import 'dart:async';
@@ -4313,6 +4418,9 @@ class RoomRealtime {
       iotDeviceName: snap.containsKey('iotDeviceName')
           ? snap['iotDeviceName']?.toString()
           : current?.iotDeviceName,
+      isVisibleOnDashboard: snap['isVisibleOnDashboard'] is bool
+          ? snap['isVisibleOnDashboard'] as bool
+          : (current?.isVisibleOnDashboard ?? true),
       currentAQI: snap.containsKey('currentAQI')
           ? _toDouble(snap['currentAQI'])
           : current?.currentAQI,
@@ -4338,6 +4446,8 @@ class Room {
   /// Nama device IoT yang dikaitkan (diresolve backend dari `iotDeviceId`).
   /// `null` = belum ada device / cache lama tanpa field ini.
   final String? iotDeviceName;
+  /// Kontrol visibilitas global oleh admin (default `true`).
+  final bool isVisibleOnDashboard;
   final double? currentAQI; // ✅ nullable — null = no_data, mendukung desimal
   final RoomData currentData;
   final DateTime createdAt;
@@ -4350,6 +4460,7 @@ class Room {
     required this.buildingName,
     this.iotDeviceId,
     this.iotDeviceName,
+    this.isVisibleOnDashboard = true,
     this.currentAQI,
     required this.currentData,
     required this.createdAt,
@@ -4367,6 +4478,9 @@ class Room {
           (json['building'] is Map ? json['building']['name'] : 'Unknown'),
       iotDeviceId: json['iotDeviceId'],
       iotDeviceName: json['iotDeviceName']?.toString(),
+      isVisibleOnDashboard: json['isVisibleOnDashboard'] is bool
+          ? json['isVisibleOnDashboard'] as bool
+          : true,
       currentAQI: json['currentAQI'] == null
           ? null
           : (json['currentAQI'] as num).toDouble(),
@@ -4384,6 +4498,7 @@ class Room {
       'buildingName': buildingName,
       'iotDeviceId': iotDeviceId,
       'iotDeviceName': iotDeviceName,
+      'isVisibleOnDashboard': isVisibleOnDashboard,
       'currentAQI': currentAQI,
       'currentData': currentData.toJson(),
       'createdAt': createdAt.toIso8601String(),
@@ -5906,6 +6021,39 @@ class RoomRepository {
     }
   }
 
+  Future<Room> updateRoomVisibility(
+    String id,
+    bool isVisibleOnDashboard,
+  ) async {
+    try {
+      final headers = await _getHeaders();
+      final response = await http
+          .put(
+            Uri.parse('${AppConstants.apiBaseUrl}/rooms/$id/visibility'),
+            headers: headers,
+            body: jsonEncode({
+              'isVisibleOnDashboard': isVisibleOnDashboard,
+            }),
+          )
+          .timeout(_timeout);
+
+      if (response.statusCode == 200) {
+        final jsonResponse = _tryDecodeJson(response.body);
+        if (jsonResponse is Map && jsonResponse['success'] == true) {
+          return Room.fromJson(jsonResponse['data']);
+        }
+        throw Exception(
+          (jsonResponse is Map ? jsonResponse['message']?.toString() : null) ??
+              'Gagal memperbarui tampilan ruangan',
+        );
+      } else {
+        _throwErrorResponse(response, 'Gagal memperbarui tampilan ruangan');
+      }
+    } catch (e) {
+      rethrow;
+    }
+  }
+
   Future<void> deleteRoom(String id) async {
     try {
       final headers = await _getHeaders();
@@ -5941,7 +6089,9 @@ import 'presentation/providers/room_provider.dart';
 import 'presentation/providers/building_provider.dart';
 import 'presentation/pages/auth/mode_selection_screen.dart';
 import 'presentation/pages/dashboard/dashboard_screen.dart';
+import 'presentation/pages/preferences/room_preferences_screen.dart';
 import 'core/services/storage_service.dart';
+import 'core/services/room_preference_service.dart';
 import 'core/services/session_guard_service.dart';
 import 'presentation/pages/admin/profile_management.dart';
 
@@ -5950,6 +6100,7 @@ void main() async {
 
   // Initialize services
   await StorageService().init();
+  await RoomPreferenceService().init();
 
   runApp(
     MultiProvider(
@@ -6005,6 +6156,7 @@ class MyApp extends StatelessWidget {
         '/admin/rooms': (context) => const RoomManagementScreen(),
         '/admin/iot-devices': (context) => const IoTManagementScreen(),
         '/admin/profile': (context) => const ProfileManagementScreen(),
+        '/preferences/rooms': (context) => const RoomPreferencesScreen(),
       },
       // Enable smooth scrolling
       scrollBehavior: const MaterialScrollBehavior().copyWith(
@@ -9326,6 +9478,7 @@ import 'dart:async';
     bool _isLoading = false;
     bool _hasError = false;
     bool _isRefreshing = false;
+  final Map<String, bool> _pendingVisibility = {};
     bool _wasDisconnected = false;
     String _errorMessage = '';
 
@@ -9395,9 +9548,26 @@ import 'dart:async';
           _applyTelemetry(data);
           break;
         case 'dashboard-room-updated':
-          // Perubahan struktur (nama, gedung, device) — reload terdebounce
-          // agar daftar gedung ikut terbarui.
-          _scheduleReload();
+          final snap = RoomRealtime.snapshotOf(data);
+          final id = RoomRealtime.roomIdOf(data);
+          final action = data['action']?.toString();
+          if (snap != null && id != null) {
+            final idx = _rooms.indexWhere((r) => r.id == id);
+            if (idx != -1) {
+              final safeSnap = Map<String, dynamic>.from(snap);
+              if (_pendingVisibility.containsKey(id)) {
+                safeSnap['isVisibleOnDashboard'] = _pendingVisibility[id];
+              }
+              _rooms[idx] = RoomRealtime.merge(_rooms[idx], safeSnap);
+              _filterRooms();
+              _saveRoomsCache();
+            }
+          }
+          // Untuk toggle visibilitas cukup update in-place tanpa reload penuh
+          // agar tidak terjadi race condition / switch berkedip.
+          if (action != 'visibility-updated') {
+            _scheduleReload();
+          }
           break;
         case 'room-deleted':
           final id = RoomRealtime.roomIdOf(data);
@@ -9523,8 +9693,19 @@ import 'dart:async';
 
         if (!mounted) return;
 
+        final mergedRooms = _pendingVisibility.isEmpty
+            ? rooms
+            : rooms.map((r) {
+                if (_pendingVisibility.containsKey(r.id)) {
+                  return RoomRealtime.merge(r, {
+                    'isVisibleOnDashboard': _pendingVisibility[r.id],
+                  });
+                }
+                return r;
+              }).toList();
+
         setState(() {
-          _rooms = rooms;
+          _rooms = mergedRooms;
           _buildings = buildings;
           _hasError = false;
           _errorMessage = '';
@@ -9875,6 +10056,70 @@ import 'dart:async';
       );
     }
 
+  Future<void> _saveRoomsCache() async {
+    try {
+      await _storage.setJson(_cacheKey, {
+        'data': _rooms.map((r) => r.toJson()).toList(),
+        'buildings': _buildings.map((b) => b.toJson()).toList(),
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _toggleRoomVisibility(Room room, bool newValue) async {
+    if (_pendingVisibility.containsKey(room.id)) return;
+
+    _pendingVisibility[room.id] = newValue;
+    final idx = _rooms.indexWhere((r) => r.id == room.id);
+    if (idx != -1) {
+      _rooms[idx] = RoomRealtime.merge(_rooms[idx], {
+        'isVisibleOnDashboard': newValue,
+      });
+    }
+    _filterRooms();
+
+    try {
+      final updated =
+          await _roomRepository.updateRoomVisibility(room.id, newValue);
+      if (!mounted) return;
+      _pendingVisibility.remove(room.id);
+      final updatedIdx = _rooms.indexWhere((r) => r.id == updated.id);
+      if (updatedIdx != -1) {
+        _rooms[updatedIdx] = updated;
+      }
+      _filterRooms();
+      await _saveRoomsCache();
+      Helpers.showSnackBar(
+        context,
+        newValue
+            ? '${room.name} ditampilkan di dashboard'
+            : '${room.name} disembunyikan dari dashboard',
+      );
+    } catch (e) {
+      if (!mounted) return;
+      _pendingVisibility.remove(room.id);
+      // Revert optimistic update jika gagal
+      final revertIdx = _rooms.indexWhere((r) => r.id == room.id);
+      if (revertIdx != -1) {
+        _rooms[revertIdx] = RoomRealtime.merge(_rooms[revertIdx], {
+          'isVisibleOnDashboard': !newValue,
+        });
+      }
+      _filterRooms();
+      if (Helpers.isNetworkError(e)) {
+        Helpers.showServerError(context);
+      } else {
+        Helpers.showSnackBar(
+          context,
+          Helpers.extractBackendMessage(
+            e,
+            fallback: 'Gagal mengubah tampilan ruangan di dashboard',
+          ),
+          isError: true,
+        );
+      }
+    }
+  }
+
     Widget _buildRoomCard(Room room) {
       final aqi = room.currentAQI;
       final aqiColor = Helpers.getAQIColor(aqi);
@@ -9942,32 +10187,41 @@ import 'dart:async';
                     ),
                   ),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                     decoration: BoxDecoration(
-                      color: aqiColor.withOpacity(0.1),
+                      color: aqiColor,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: aqiColor.withOpacity(0.4)),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         Text(
                           Helpers.formatAQI(aqi),
-                          style: TextStyle(
-                            fontSize: 14,
+                          style: const TextStyle(
+                            fontSize: 16,
                             fontWeight: FontWeight.w800,
-                            color: aqiColor,
-                            fontFamily: 'Inter',
+                            color: Colors.white,
+                            height: 1.05,
                           ),
                         ),
-                        Text(
-                          aqiLabel,
-                          style: TextStyle(
-                            fontSize: 8,
-                            fontWeight: FontWeight.w700,
-                            color: aqiColor,
-                            fontFamily: 'Inter',
-                            letterSpacing: 0.3,
+                        const SizedBox(height: 2),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.2),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            aqiLabel,
+                            style: const TextStyle(
+                              fontSize: 8.5,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                              letterSpacing: 0.5,
+                            ),
                           ),
                         ),
                       ],
@@ -9979,6 +10233,42 @@ import 'dart:async';
               // Sumber data ruangan — tampilkan NAMA device yang dikaitkan.
               const SizedBox(height: 12),
               _buildDeviceBadge(room),
+
+              // Toggle tampilkan/sembunyikan ruangan di Dashboard (global)
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Tampilkan di Dashboard',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
+                        fontFamily: 'Inter',
+                      ),
+                    ),
+                  ),
+                  Switch(
+                    value: room.isVisibleOnDashboard,
+                    activeColor: Colors.white,
+                    activeTrackColor: AppColors.primary,
+                    inactiveThumbColor: Colors.white,
+                    inactiveTrackColor: Colors.grey.shade400,
+                    trackOutlineColor: WidgetStateProperty.resolveWith((states) {
+                      if (states.contains(WidgetState.selected)) {
+                        return AppColors.primary;
+                      }
+                      return Colors.grey.shade600;
+                    }),
+                    trackOutlineWidth: const WidgetStatePropertyAll(1.5),
+                    onChanged: _pendingVisibility.containsKey(room.id)
+                        ? null
+                        : (val) => _toggleRoomVisibility(room, val),
+                  ),
+                ],
+              ),
 
               const SizedBox(height: 10),
               Row(
@@ -11718,6 +12008,7 @@ import '../../../core/utils/helpers.dart';
 import '../../../core/constants/colors.dart';
 import '../../../core/services/session_guard_service.dart';
 import '../../pages/info/aqi_info_screen.dart';
+import '../preferences/room_preferences_screen.dart';
 import '../../../presentation/widgets/common/server_status_indicator.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -11936,6 +12227,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
+  void _handlePreferencesTap() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const RoomPreferencesScreen(),
+      ),
+    );
+  }
+
   void _handleHelpTap() {
     Navigator.push(
       context,
@@ -11996,6 +12296,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         onProfileTap: () {
           Navigator.pushNamed(context, '/admin/profile');
         },
+        onPreferencesTap: _handlePreferencesTap,
         onHelpTap: _handleHelpTap,
         onLogoutTap: _handleLogout,
       ),
@@ -12011,7 +12312,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   TextField(
                     controller: _searchController,
                     decoration: InputDecoration(
-                      hintText: '🔍 Search...',
+                      hintText: '🔍 Cari gedung atau ruangan...',
                       filled: true,
                       fillColor: Colors.white,
                       border: OutlineInputBorder(
@@ -12136,6 +12437,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         icon = Icons.search_off;
                       } else if (hasBuildingFilter) {
                         icon = Icons.filter_alt_off_outlined;
+                      } else if (roomProvider.hasHiddenRoomsByPreference) {
+                        icon = Icons.visibility_off_outlined;
                       } else {
                         icon = Icons.meeting_room_outlined;
                       }
@@ -12154,6 +12457,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         message =
                             'Tidak ada ruangan di gedung\n'
                             '"${roomProvider.selectedBuilding}"';
+                      } else if (roomProvider.hasHiddenRoomsByPreference) {
+                        message =
+                            'Semua ruangan sedang disembunyikan\ndi Preferensi';
                       } else {
                         message = 'Belum ada data ruangan';
                       }
@@ -12181,6 +12487,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               },
                               icon: const Icon(Icons.refresh, size: 18),
                               label: const Text('Reset Filter & Pencarian'),
+                            )
+                          else if (roomProvider.hasHiddenRoomsByPreference)
+                            ElevatedButton.icon(
+                              onPressed: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) =>
+                                        const RoomPreferencesScreen(),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.tune_rounded, size: 18),
+                              label: const Text('Atur Preferensi'),
                             ),
                         ],
                       );
@@ -14398,6 +14718,494 @@ class _ExpandableSectionState extends State<_ExpandableSection>
 
 ================================================================================================================================================================================================
 
+c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\preferences\room_preferences_screen.dart
+
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../../core/constants/colors.dart';
+import '../../../core/services/room_preference_service.dart';
+import '../../../core/utils/helpers.dart';
+import '../../../data/models/room.dart';
+import '../../providers/room_provider.dart';
+
+class RoomPreferencesScreen extends StatefulWidget {
+  const RoomPreferencesScreen({super.key});
+
+  @override
+  State<RoomPreferencesScreen> createState() => _RoomPreferencesScreenState();
+}
+
+class _RoomPreferencesScreenState extends State<RoomPreferencesScreen> {
+  final TextEditingController _searchController = TextEditingController();
+  final RoomPreferenceService _preferenceService = RoomPreferenceService();
+
+  @override
+  void initState() {
+    super.initState();
+    _preferenceService.init();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Widget _buildBoldSwitch({
+    required bool value,
+    required ValueChanged<bool> onChanged,
+  }) {
+    return Switch(
+      value: value,
+      onChanged: onChanged,
+      activeColor: Colors.white,
+      activeTrackColor: AppColors.primary,
+      inactiveThumbColor: Colors.white,
+      inactiveTrackColor: Colors.grey.shade400,
+      trackOutlineColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.selected)) {
+          return AppColors.primary;
+        }
+        return Colors.grey.shade600;
+      }),
+      trackOutlineWidth: const WidgetStatePropertyAll(1.5),
+    );
+  }
+
+  Map<String, List<Room>> _groupRoomsByBuilding(List<Room> rooms) {
+    final grouped = <String, List<Room>>{};
+    for (final room in rooms) {
+      final bName = room.buildingName.trim().isEmpty
+          ? 'Lainnya'
+          : room.buildingName.trim();
+      grouped.putIfAbsent(bName, () => []).add(room);
+    }
+
+    final sortedKeys = grouped.keys.toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+
+    final sortedMap = <String, List<Room>>{};
+    for (final key in sortedKeys) {
+      final list = List<Room>.from(grouped[key]!)
+        ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      sortedMap[key] = list;
+    }
+    return sortedMap;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Preferensi'),
+        centerTitle: true,
+      ),
+      body: Consumer<RoomProvider>(
+        builder: (context, roomProvider, _) {
+          // Hanya menampilkan ruangan yang diizinkan tampil secara global oleh admin
+          final allEligibleRooms = roomProvider.visibleRooms;
+
+          return AnimatedBuilder(
+            animation: _preferenceService,
+            builder: (context, _) {
+              final query = _searchController.text.trim().toLowerCase();
+              final filteredRooms = query.isEmpty
+                  ? allEligibleRooms
+                  : allEligibleRooms.where((room) {
+                      return room.name.toLowerCase().contains(query) ||
+                          room.buildingName.toLowerCase().contains(query);
+                    }).toList();
+
+              final grouped = _groupRoomsByBuilding(filteredRooms);
+              final totalRooms = allEligibleRooms.length;
+              final activeRoomsCount = allEligibleRooms
+                  .where((r) => _preferenceService.isRoomVisible(r.id))
+                  .length;
+
+              return Column(
+                children: [
+                  // Header kontrol: Notifikasi + Pencarian + Counter & Aksi Cepat
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                    decoration: const BoxDecoration(
+                      color: AppColors.surface,
+                      border: Border(
+                        bottom: BorderSide(color: AppColors.border),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Toggle Notifikasi Kualitas Udara
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _preferenceService.notificationsEnabled
+                                ? AppColors.primary.withOpacity(0.06)
+                                : Colors.grey.withOpacity(0.07),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: _preferenceService.notificationsEnabled
+                                  ? AppColors.primary.withOpacity(0.25)
+                                  : AppColors.border,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                _preferenceService.notificationsEnabled
+                                    ? Icons.notifications_active_outlined
+                                    : Icons.notifications_off_outlined,
+                                color: _preferenceService.notificationsEnabled
+                                    ? AppColors.primary
+                                    : AppColors.textHint,
+                                size: 22,
+                              ),
+                              const SizedBox(width: 12),
+                              const Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Notifikasi Kualitas Udara',
+                                      style: TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.textPrimary,
+                                        fontFamily: 'Inter',
+                                      ),
+                                    ),
+                                    SizedBox(height: 2),
+                                   
+                                  ],
+                                ),
+                              ),
+                              _buildBoldSwitch(
+                                value: _preferenceService.notificationsEnabled,
+                                onChanged: (val) {
+                                  _preferenceService
+                                      .setNotificationsEnabled(val);
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+
+                        // Search bar
+                        TextField(
+                          controller: _searchController,
+                          onChanged: (_) => setState(() {}),
+                          decoration: InputDecoration(
+                            hintText: 'Cari gedung atau ruangan...',
+                            prefixIcon: const Icon(Icons.search, size: 20),
+                            suffixIcon: _searchController.text.isNotEmpty
+                                ? IconButton(
+                                    icon: const Icon(Icons.clear, size: 18),
+                                    onPressed: () {
+                                      _searchController.clear();
+                                      setState(() {});
+                                    },
+                                  )
+                                : null,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide:
+                                  const BorderSide(color: AppColors.border),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide:
+                                  const BorderSide(color: AppColors.border),
+                            ),
+                            filled: true,
+                            fillColor: AppColors.background,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        // Tombol cepat Tampilkan Semua & Sembunyikan di bawah counter
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: totalRooms == 0 ||
+                                        activeRoomsCount == totalRooms
+                                    ? null
+                                    : () {
+                                        _preferenceService.setRoomsVisible(
+                                          allEligibleRooms.map((r) => r.id),
+                                          true,
+                                        );
+                                      },
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: AppColors.primary,
+                                  side: BorderSide(
+                                    color: totalRooms == 0 ||
+                                            activeRoomsCount == totalRooms
+                                        ? AppColors.border
+                                        : AppColors.primary,
+                                  ),
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 8),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                ),
+                                child: const Text(
+                                  'Tampilkan Semua',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed:
+                                    totalRooms == 0 || activeRoomsCount == 0
+                                        ? null
+                                        : () {
+                                            _preferenceService.setRoomsVisible(
+                                              allEligibleRooms.map((r) => r.id),
+                                              false,
+                                            );
+                                          },
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: AppColors.error,
+                                  side: BorderSide(
+                                    color: totalRooms == 0 ||
+                                            activeRoomsCount == 0
+                                        ? AppColors.border
+                                        : AppColors.error,
+                                  ),
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 8),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                ),
+                                child: const Text(
+                                  'Sembunyikan',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // Daftar Gedung & Ruangan
+                  Expanded(
+                    child: totalRooms == 0
+                        ? _buildEmptyState(
+                            icon: Icons.meeting_room_outlined,
+                            message:
+                                'Belum ada ruangan yang tersedia untuk ditampilkan di dashboard.',
+                          )
+                        : grouped.isEmpty
+                            ? _buildEmptyState(
+                                icon: Icons.search_off,
+                                message:
+                                    'Tidak ada gedung atau ruangan yang cocok dengan "${_searchController.text.trim()}".',
+                              )
+                            : ListView.builder(
+                                padding: const EdgeInsets.all(16),
+                                itemCount: grouped.length,
+                                itemBuilder: (context, index) {
+                                  final buildingName =
+                                      grouped.keys.elementAt(index);
+                                  final rooms = grouped[buildingName]!;
+                                  return _buildBuildingCard(
+                                    buildingName,
+                                    rooms,
+                                  );
+                                },
+                              ),
+                  ),
+                ],
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildBuildingCard(String buildingName, List<Room> rooms) {
+    final activeInBuilding =
+        rooms.where((r) => _preferenceService.isRoomVisible(r.id)).length;
+    final anyActive = activeInBuilding > 0;
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: AppColors.border),
+      ),
+      elevation: 0,
+      clipBehavior: Clip.antiAlias,
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          initiallyExpanded: true,
+          tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+          childrenPadding: const EdgeInsets.only(bottom: 8),
+          leading: Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: anyActive
+                  ? AppColors.primary.withOpacity(0.1)
+                  : Colors.grey.withOpacity(0.12),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              Icons.location_city,
+              size: 20,
+              color: anyActive ? AppColors.primary : AppColors.textHint,
+            ),
+          ),
+          title: Text(
+            buildingName,
+            style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textPrimary,
+              fontFamily: 'Inter',
+            ),
+          ),
+          subtitle: Text(
+            '$activeInBuilding/${rooms.length} ruangan ditampilkan',
+            style: const TextStyle(
+              fontSize: 12,
+              color: AppColors.textSecondary,
+              fontFamily: 'Inter',
+            ),
+          ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _buildBoldSwitch(
+                value: anyActive,
+                onChanged: (val) {
+                  _preferenceService.setRoomsVisible(
+                    rooms.map((r) => r.id),
+                    val,
+                  );
+                },
+              ),
+              const Icon(Icons.expand_more, color: AppColors.textSecondary),
+            ],
+          ),
+          children: [
+            const Divider(height: 1, indent: 14, endIndent: 14),
+            ...rooms.map(_buildRoomRow),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRoomRow(Room room) {
+    final isVisible = _preferenceService.isRoomVisible(room.id);
+    final aqi = room.currentAQI;
+    final aqiColor = Helpers.getAQIColor(aqi);
+    final aqiLabel = Helpers.getAQILabel(aqi);
+
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+      leading: Icon(
+        Icons.meeting_room_outlined,
+        size: 20,
+        color: isVisible ? AppColors.primary : AppColors.textHint,
+      ),
+      title: Text(
+        room.name,
+        style: TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          color: isVisible ? AppColors.textPrimary : AppColors.textHint,
+          fontFamily: 'Inter',
+        ),
+      ),
+      subtitle: Row(
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(
+              color: aqiColor,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            'ISPU ${Helpers.formatAQI(aqi)} • $aqiLabel',
+            style: const TextStyle(
+              fontSize: 11.5,
+              color: AppColors.textSecondary,
+              fontFamily: 'Inter',
+            ),
+          ),
+        ],
+      ),
+      trailing: _buildBoldSwitch(
+        value: isVisible,
+        onChanged: (val) {
+          _preferenceService.setRoomVisible(room.id, val);
+        },
+      ),
+      onTap: () {
+        _preferenceService.setRoomVisible(room.id, !isVisible);
+      },
+    );
+  }
+
+  Widget _buildEmptyState({
+    required IconData icon,
+    required String message,
+  }) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 56, color: Colors.grey),
+            const SizedBox(height: 12),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 14.5,
+                color: Colors.grey,
+                height: 1.45,
+                fontFamily: 'Inter',
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+================================================================================================================================================================================================
+
 c:\Users\Fathan\Develop\UNILA-AQI\unila_aqi\lib\presentation\pages\room\room_detail_screen.dart
 
 import 'dart:async';
@@ -15655,6 +16463,7 @@ import 'package:unila_aqi/data/repositories/room_repository.dart';
 import 'package:unila_aqi/core/services/socket_service.dart';
 import 'package:unila_aqi/core/services/api_service.dart';
 import 'package:unila_aqi/core/services/storage_service.dart';
+import 'package:unila_aqi/core/services/room_preference_service.dart';
 import '../../data/models/room.dart';
 import '../../data/models/room_realtime.dart';
 
@@ -15663,6 +16472,16 @@ class RoomProvider with ChangeNotifier {
   final SocketService _socketService = SocketService();
   final ApiService _apiService = ApiService();
   final StorageService _storageService = StorageService();
+  final RoomPreferenceService _preferenceService = RoomPreferenceService();
+
+  RoomProvider() {
+    _preferenceService.addListener(_onPreferencesChanged);
+  }
+
+  void _onPreferencesChanged() {
+    _applyFilters();
+    notifyListeners();
+  }
 
   static const String _cacheKey = 'cache_dashboard_rooms';
 
@@ -15691,6 +16510,10 @@ class RoomProvider with ChangeNotifier {
 
   List<Room> get rooms => _filteredRooms;
   List<Room> get allRooms => _rooms;
+  List<Room> get visibleRooms =>
+      _rooms.where((room) => room.isVisibleOnDashboard).toList();
+  bool get hasHiddenRoomsByPreference =>
+      visibleRooms.any((room) => !_preferenceService.isRoomVisible(room.id));
   bool get isLoading => _isLoading;
   bool get isRefreshing => _isRefreshing;
   bool get hasError => _hasError;
@@ -15704,7 +16527,9 @@ class RoomProvider with ChangeNotifier {
   List<String> get buildings {
     final buildingSet = <String>{};
     for (final room in _rooms) {
-      if (room.buildingName.isNotEmpty) {
+      if (room.isVisibleOnDashboard &&
+          _preferenceService.isRoomVisible(room.id) &&
+          room.buildingName.isNotEmpty) {
         buildingSet.add(room.buildingName);
       }
     }
@@ -16059,7 +16884,11 @@ class RoomProvider with ChangeNotifier {
   void _applyFilters() {
     _validateSelectedBuilding();
 
-    List<Room> result = List.from(_rooms);
+    List<Room> result = _rooms
+        .where((room) =>
+            room.isVisibleOnDashboard &&
+            _preferenceService.isRoomVisible(room.id))
+        .toList();
 
     if (_selectedBuilding != 'Semua Gedung') {
       result = result.where((room) => room.buildingName == _selectedBuilding).toList();
@@ -16177,6 +17006,7 @@ class RoomProvider with ChangeNotifier {
 
   @override
   void dispose() {
+    _preferenceService.removeListener(_onPreferencesChanged);
     _reloadTimer?.cancel();
     _connectionSubscription?.cancel();
     _dataSubscription?.cancel();
@@ -18973,10 +19803,10 @@ class AppDrawer extends StatelessWidget {
   final VoidCallback? onRoomsTap;
   final VoidCallback? onDevicesTap;
   final VoidCallback? onProfileTap;
+  final VoidCallback? onPreferencesTap;
   final VoidCallback? onLogoutTap;
-  final VoidCallback? onHelpTap; 
-  
-  
+  final VoidCallback? onHelpTap;
+
   const AppDrawer({
     super.key,
     required this.isAdmin,
@@ -18985,6 +19815,7 @@ class AppDrawer extends StatelessWidget {
     this.onRoomsTap,
     this.onDevicesTap,
     this.onProfileTap,
+    this.onPreferencesTap,
     this.onLogoutTap,
     this.onHelpTap,
   });
@@ -18993,15 +19824,13 @@ class AppDrawer extends StatelessWidget {
   Widget build(BuildContext context) {
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
     final currentUser = authProvider.currentUser;
-    
+
     return Drawer(
       child: Column(
         children: [
           // Header
-                    // Header
           Container(
             padding: const EdgeInsets.fromLTRB(16, 48, 16, 24),
-            // --- PERUBAHAN DI SINI ---
             decoration: BoxDecoration(
               gradient: AppColors.primaryGradient,
               boxShadow: [
@@ -19012,21 +19841,18 @@ class AppDrawer extends StatelessWidget {
                 ),
               ],
             ),
-            // -------------------------
             child: Column(
               children: [
                 Container(
                   width: 100,
                   height: 100,
                   decoration: BoxDecoration(
-                    // --- PERUBAHAN DI SINI (Menyesuaikan gaya Profil Admin) ---
-                    color: Colors.white.withOpacity(0.2), 
+                    color: Colors.white.withOpacity(0.2),
                     shape: BoxShape.circle,
                     border: Border.all(
                       color: Colors.white.withOpacity(0.5),
                       width: 3,
                     ),
-                    // -------------------------
                   ),
                   child: Padding(
                     padding: const EdgeInsets.all(8.0),
@@ -19087,7 +19913,6 @@ class AppDrawer extends StatelessWidget {
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                      
                     ],
                   ),
                 ),
@@ -19098,7 +19923,7 @@ class AppDrawer extends StatelessWidget {
           Expanded(
             child: ListView(
               padding: EdgeInsets.zero,
-               children: [
+              children: [
                 _buildMenuItem(
                   icon: Icons.dashboard,
                   label: 'DASHBOARD',
@@ -19127,15 +19952,18 @@ class AppDrawer extends StatelessWidget {
                     onTap: onProfileTap,
                   ),
                 ],
-                // ✅ TAMBAH: Menu Help untuk semua user
                 const Divider(indent: 16, endIndent: 16),
+                _buildMenuItem(
+                  icon: Icons.tune_rounded,
+                  label: 'PREFERENSI',
+                  onTap: onPreferencesTap,
+                ),
                 _buildMenuItem(
                   icon: Icons.help_outline,
                   label: 'BANTUAN & INFORMASI',
                   onTap: onHelpTap,
                 ),
               ],
-              
             ),
           ),
 
@@ -19182,7 +20010,7 @@ class AppDrawer extends StatelessWidget {
       ),
     );
   }
-  
+
   Widget _buildMenuItem({
     required IconData icon,
     required String label,
@@ -21777,6 +22605,13 @@ const roomSchema = new mongoose.Schema({
     type: String,
     default: null
   },
+  // Kontrol visibilitas global oleh admin:
+  // true  -> tampil di Dashboard & halaman Preferensi Ruangan
+  // false -> disembunyikan dari Dashboard, Preferensi Ruangan, dan notifikasi
+  isVisibleOnDashboard: {
+    type: Boolean,
+    default: true
+  },
   // FIXED: currentAQI nullable — null berarti "belum ada data valid".
   //   - null  → UI tampilkan card abu-abu "Tidak Ada Data"
   //   - 0..500 → nilai AQI normal
@@ -22882,6 +23717,7 @@ const broadcastRoomUpdate = async (io, room, action, oldData = null) => {
         buildingName: room.buildingName,
         iotDeviceId: room.iotDeviceId,
         iotDeviceName: iotDeviceName,
+        isVisibleOnDashboard: room.isVisibleOnDashboard !== false,
         currentAQI: room.currentAQI,
         currentData: room.currentData,
         createdAt: room.createdAt,
@@ -23482,6 +24318,54 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Error updating room'
+    });
+  }
+});
+
+// PUT toggle visibilitas ruangan di dashboard (admin only)
+router.put('/:id/visibility', authMiddleware, adminMiddleware, async (req, res) => {
+  try {
+    const { isVisibleOnDashboard } = req.body;
+    if (typeof isVisibleOnDashboard !== 'boolean') {
+      return res.status(400).json({
+        success: false,
+        message: 'isVisibleOnDashboard harus berupa boolean (true/false)'
+      });
+    }
+
+    const room = await Room.findById(req.params.id).populate('building', 'name code');
+    if (!room) {
+      return res.status(404).json({
+        success: false,
+        message: 'Room not found'
+      });
+    }
+
+    room.isVisibleOnDashboard = isVisibleOnDashboard;
+    room.updatedAt = new Date();
+    await room.save();
+
+    const io = req.app.get('socketio');
+    if (io) {
+      await broadcastRoomUpdate(io, room, 'visibility-updated');
+    }
+
+    const iotDeviceName = await resolveDeviceName(room.iotDeviceId);
+    const roomObj = room.toObject();
+    roomObj.iotDeviceName = iotDeviceName;
+
+    res.json({
+      success: true,
+      message: isVisibleOnDashboard
+        ? `Ruangan ${room.name} ditampilkan di dashboard`
+        : `Ruangan ${room.name} disembunyikan dari dashboard`,
+      data: roomObj
+    });
+  } catch (error) {
+    console.error('❌ Error updating room visibility:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Gagal memperbarui visibilitas ruangan'
     });
   }
 });

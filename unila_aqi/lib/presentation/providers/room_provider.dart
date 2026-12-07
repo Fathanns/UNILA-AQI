@@ -4,6 +4,7 @@ import 'package:unila_aqi/data/repositories/room_repository.dart';
 import 'package:unila_aqi/core/services/socket_service.dart';
 import 'package:unila_aqi/core/services/api_service.dart';
 import 'package:unila_aqi/core/services/storage_service.dart';
+import 'package:unila_aqi/core/services/room_preference_service.dart';
 import '../../data/models/room.dart';
 import '../../data/models/room_realtime.dart';
 
@@ -12,6 +13,16 @@ class RoomProvider with ChangeNotifier {
   final SocketService _socketService = SocketService();
   final ApiService _apiService = ApiService();
   final StorageService _storageService = StorageService();
+  final RoomPreferenceService _preferenceService = RoomPreferenceService();
+
+  RoomProvider() {
+    _preferenceService.addListener(_onPreferencesChanged);
+  }
+
+  void _onPreferencesChanged() {
+    _applyFilters();
+    notifyListeners();
+  }
 
   static const String _cacheKey = 'cache_dashboard_rooms';
 
@@ -42,6 +53,8 @@ class RoomProvider with ChangeNotifier {
   List<Room> get allRooms => _rooms;
   List<Room> get visibleRooms =>
       _rooms.where((room) => room.isVisibleOnDashboard).toList();
+  bool get hasHiddenRoomsByPreference =>
+      visibleRooms.any((room) => !_preferenceService.isRoomVisible(room.id));
   bool get isLoading => _isLoading;
   bool get isRefreshing => _isRefreshing;
   bool get hasError => _hasError;
@@ -55,7 +68,9 @@ class RoomProvider with ChangeNotifier {
   List<String> get buildings {
     final buildingSet = <String>{};
     for (final room in _rooms) {
-      if (room.isVisibleOnDashboard && room.buildingName.isNotEmpty) {
+      if (room.isVisibleOnDashboard &&
+          _preferenceService.isRoomVisible(room.id) &&
+          room.buildingName.isNotEmpty) {
         buildingSet.add(room.buildingName);
       }
     }
@@ -410,7 +425,11 @@ class RoomProvider with ChangeNotifier {
   void _applyFilters() {
     _validateSelectedBuilding();
 
-    List<Room> result = _rooms.where((room) => room.isVisibleOnDashboard).toList();
+    List<Room> result = _rooms
+        .where((room) =>
+            room.isVisibleOnDashboard &&
+            _preferenceService.isRoomVisible(room.id))
+        .toList();
 
     if (_selectedBuilding != 'Semua Gedung') {
       result = result.where((room) => room.buildingName == _selectedBuilding).toList();
@@ -528,6 +547,7 @@ class RoomProvider with ChangeNotifier {
 
   @override
   void dispose() {
+    _preferenceService.removeListener(_onPreferencesChanged);
     _reloadTimer?.cancel();
     _connectionSubscription?.cancel();
     _dataSubscription?.cancel();
