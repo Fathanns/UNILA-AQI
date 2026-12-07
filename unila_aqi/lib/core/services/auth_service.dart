@@ -1,6 +1,9 @@
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../data/repositories/profile_repository.dart';
+import '../constants/app_constants.dart';
 import 'api_service.dart';
 import 'storage_service.dart';
 
@@ -61,6 +64,86 @@ class AuthService {
     return token != null && token.isNotEmpty;
   }
 
+  /// Hapus kredensial lokal tanpa memanggil endpoint /auth/logout di server.
+  Future<void> clearLocalSession() async {
+    await _storage.deleteAuthToken();
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('user_id');
+    await prefs.remove('username');
+    await prefs.remove('role');
+    await prefs.setBool('is_logged_in', false);
+  }
+
+  /// Cek apakah payload JWT sudah melewati waktu kedaluwarsa (`exp`).
+  bool _isJwtExpired(String token) {
+    try {
+      final parts = token.split('.');
+      if (parts.length != 3) return true;
+      final normalized = base64Url.normalize(parts[1]);
+      final payloadStr = utf8.decode(base64Url.decode(normalized));
+      final payload = jsonDecode(payloadStr);
+      if (payload is! Map || payload['exp'] == null) return false;
+      final expSeconds = (payload['exp'] as num).toInt();
+      final nowSeconds = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      return nowSeconds >= expSeconds;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// Validasi apakah sesi admin yang tersimpan masih berlaku untuk auto-login
+  /// langsung ke Dashboard Admin saat aplikasi dibuka.
+  Future<bool> hasValidAdminSession({
+    Duration timeout = const Duration(seconds: 3),
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final loggedIn = prefs.getBool('is_logged_in') ?? false;
+    final role = prefs.getString('role');
+    if (!loggedIn || role != 'admin') return false;
+
+    final token = await _storage.getAuthToken();
+    if (token == null || token.isEmpty) {
+      await clearLocalSession();
+      return false;
+    }
+
+    // 1. Cek masa berlaku JWT secara lokal terlebih dahulu (tanpa tunggu jaringan)
+    if (_isJwtExpired(token)) {
+      await clearLocalSession();
+      return false;
+    }
+
+    // 2. Verifikasi ringan ke server untuk mendeteksi token yang sudah dicabut
+    // (mis. logout atau ganti password dari perangkat lain).
+    try {
+      final response = await http
+          .get(
+            Uri.parse('${AppConstants.apiBaseUrl}/auth/profile'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+              'Authorization': 'Bearer $token',
+            },
+          )
+          .timeout(timeout);
+
+      if (response.statusCode == 200) {
+        return true;
+      }
+      if (response.statusCode == 401 || response.statusCode == 403) {
+        await clearLocalSession();
+        return false;
+      }
+      // Server 5xx sementara: izinkan masuk karena JWT secara lokal masih aktif
+      return true;
+    } catch (e) {
+      // Offline / timeout: izinkan tetap masuk karena JWT belum expired secara lokal
+      debugPrint('⚠️ Verifikasi sesi admin dilewati (offline/timeout): $e');
+      return true;
+    }
+  }
+
   // Get current user
   Future<Map<String, dynamic>> getCurrentUser() async {
     final prefs = await SharedPreferences.getInstance();
@@ -86,13 +169,7 @@ class AuthService {
       debugPrint('⚠️ Server logout skipped: $e');
     }
 
-    await _storage.deleteAuthToken();
-
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('user_id');
-    await prefs.remove('username');
-    await prefs.remove('role');
-    await prefs.setBool('is_logged_in', false);
+    await clearLocalSession();
   }
 
   // Change password (delegasi ke ProfileRepository agar memanggil API asli & menyimpan token baru)

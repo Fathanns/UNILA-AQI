@@ -13,6 +13,7 @@ import 'presentation/pages/auth/mode_selection_screen.dart';
 import 'presentation/pages/dashboard/dashboard_screen.dart';
 import 'presentation/pages/preferences/room_preferences_screen.dart';
 import 'presentation/pages/room/room_detail_screen.dart';
+import 'core/services/auth_service.dart';
 import 'core/services/storage_service.dart';
 import 'core/services/room_preference_service.dart';
 import 'core/services/notification_service.dart';
@@ -29,6 +30,7 @@ void main() async {
     navigatorKey: SessionGuardService.navigatorKey,
   );
   final initialNotificationRoom = NotificationService().takeInitialRoom();
+  final hasValidAdminSession = await AuthService().hasValidAdminSession();
 
   runApp(
     MultiProvider(
@@ -37,23 +39,31 @@ void main() async {
         ChangeNotifierProvider(create: (_) => RoomProvider()),
         ChangeNotifierProvider(create: (_) => BuildingProvider()),
       ],
-      child: MyApp(initialNotificationRoom: initialNotificationRoom),
+      child: MyApp(
+        initialNotificationRoom: initialNotificationRoom,
+        hasValidAdminSession: hasValidAdminSession,
+      ),
     ),
   );
 }
 
 class MyApp extends StatelessWidget {
   final Room? initialNotificationRoom;
+  final bool hasValidAdminSession;
 
   const MyApp({
     super.key,
     this.initialNotificationRoom,
+    this.hasValidAdminSession = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    // Initialize socket connection when app starts
+    // Initialize socket connection & auth state when app starts
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      final authProvider = Provider.of<AuthProvider>(context, listen: false);
+      authProvider.initialize();
+
       final roomProvider = Provider.of<RoomProvider>(context, listen: false);
       // FIXED: catchError agar rejection dari initSocket tidak unhandled.
       roomProvider.initSocket().catchError((e) {
@@ -63,17 +73,26 @@ class MyApp extends StatelessWidget {
       NotificationService().consumePendingNavigation();
     });
 
+    final defaultRoute = hasValidAdminSession ? '/admin-dashboard' : '/';
+
     return MaterialApp(
       navigatorKey: SessionGuardService.navigatorKey,
       title: 'UNILA Air Quality Index',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
-      initialRoute: initialNotificationRoom == null ? '/' : '/dashboard',
+      initialRoute: initialNotificationRoom == null
+          ? defaultRoute
+          : (hasValidAdminSession ? '/admin-dashboard' : '/dashboard'),
       onGenerateInitialRoutes: initialNotificationRoom != null
           ? (_) => [
                 MaterialPageRoute(
-                  settings: const RouteSettings(name: '/dashboard'),
-                  builder: (_) => const DashboardScreen(isAdminMode: false),
+                  settings: RouteSettings(
+                    name: hasValidAdminSession
+                        ? '/admin-dashboard'
+                        : '/dashboard',
+                  ),
+                  builder: (_) =>
+                      DashboardScreen(isAdminMode: hasValidAdminSession),
                 ),
                 MaterialPageRoute(
                   builder: (_) =>

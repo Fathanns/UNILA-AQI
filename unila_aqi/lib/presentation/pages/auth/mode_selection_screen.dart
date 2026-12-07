@@ -2,9 +2,42 @@ import 'package:flutter/material.dart';
 import 'package:unila_aqi/presentation/pages/auth/admin_login_screen.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/constants/colors.dart';
+import '../../../core/services/auth_service.dart';
 
-class ModeSelectionScreen extends StatelessWidget {
+class ModeSelectionScreen extends StatefulWidget {
   const ModeSelectionScreen({super.key});
+
+  @override
+  State<ModeSelectionScreen> createState() => _ModeSelectionScreenState();
+}
+
+class _ModeSelectionScreenState extends State<ModeSelectionScreen> {
+  bool _isCheckingAdminSession = false;
+
+  Future<void> _handleAdminModeTap() async {
+    if (_isCheckingAdminSession) return;
+    setState(() => _isCheckingAdminSession = true);
+
+    try {
+      final isValid = await AuthService().hasValidAdminSession();
+      if (!mounted) return;
+
+      if (isValid) {
+        Navigator.pushReplacementNamed(context, '/admin-dashboard');
+      } else {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => const AdminLoginScreen(),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isCheckingAdminSession = false);
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -16,34 +49,34 @@ class ModeSelectionScreen extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               // Logo dengan Asset Image
-            Container(
-              width: 150,
-              height: 150,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: AppColors.background,
-                  width: 2,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.white,
-                    blurRadius: 8,
-                    offset: const Offset(0, 4),
+              Container(
+                width: 150,
+                height: 150,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: AppColors.background,
+                    width: 2,
                   ),
-                ],
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(8.0), // Padding untuk memberi ruang
-                child: Image.asset(
-                  'assets/images/logo_unila.png',
-                  width: 104, // 120 - (8*2) = 104
-                  height: 104,
-                  fit: BoxFit.contain, // Gunakan contain agar tidak terpotong
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.white,
+                      blurRadius: 8,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(8.0),
+                  child: Image.asset(
+                    'assets/images/logo_unila.png',
+                    width: 104,
+                    height: 104,
+                    fit: BoxFit.contain,
+                  ),
                 ),
               ),
-            ),
               const SizedBox(height: 24),
               // App Title
               Text(
@@ -78,7 +111,6 @@ class ModeSelectionScreen extends StatelessWidget {
                 width: double.infinity,
                 child: ElevatedButton(
                   onPressed: () {
-                    // Navigate to user dashboard
                     Navigator.pushReplacementNamed(context, '/dashboard');
                   },
                   style: ElevatedButton.styleFrom(
@@ -98,14 +130,7 @@ class ModeSelectionScreen extends StatelessWidget {
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const AdminLoginScreen(),
-                      ),
-                    );
-                  },
+                  onPressed: _isCheckingAdminSession ? null : _handleAdminModeTap,
                   style: OutlinedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     shape: RoundedRectangleBorder(
@@ -113,14 +138,20 @@ class ModeSelectionScreen extends StatelessWidget {
                     ),
                     side: const BorderSide(color: AppColors.primary, width: 2),
                   ),
-                  child: const Text(
-                    'Admin',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.primary,
-                    ),
-                  ),
+                  child: _isCheckingAdminSession
+                      ? const SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text(
+                          'Admin',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.primary,
+                          ),
+                        ),
                 ),
               ),
               const SizedBox(height: 32),
