@@ -11,6 +11,7 @@ import '../../data/repositories/room_repository.dart';
 import '../../presentation/pages/room/room_detail_screen.dart';
 import '../../presentation/providers/room_provider.dart';
 import 'room_preference_service.dart';
+import 'storage_service.dart';
 
 /// Handler pesan FCM ketika aplikasi berada di background atau terminated.
 @pragma('vm:entry-point')
@@ -36,6 +37,7 @@ class NotificationService {
       'Notifikasi saat ISPU ruangan memasuki kategori Tidak Sehat atau lebih tinggi.';
   static const String _subscribedTopicsKey = 'fcm_subscribed_topics';
   static const String _permissionRequestedKey = 'fcm_permission_requested';
+  static const String _roomsCacheKey = 'cache_dashboard_rooms';
 
   final FlutterLocalNotificationsPlugin _localNotifications =
       FlutterLocalNotificationsPlugin();
@@ -44,6 +46,8 @@ class NotificationService {
   bool _initialized = false;
   bool _fcmAvailable = false;
   String? _pendingRoomId;
+  Map<String, dynamic>? _pendingRoomData;
+  Room? _initialRoom;
   List<Room> _knownRooms = <Room>[];
   Set<String> _subscribedTopics = <String>{};
 
@@ -51,6 +55,14 @@ class NotificationService {
   bool _resyncRequested = false;
 
   bool get isAvailable => _fcmAvailable;
+
+  /// Mengambil objek `Room` awal bila aplikasi diluncurkan dari ketukan
+  /// notifikasi pada kondisi tertutup (terminated), lalu mengosongkannya.
+  Room? takeInitialRoom() {
+    final room = _initialRoom;
+    _initialRoom = null;
+    return room;
+  }
 
   static String sanitizeTopic(String roomId) {
     final cleaned = roomId.replaceAll(RegExp(r'[^a-zA-Z0-9-_.~%]'), '');
@@ -95,12 +107,18 @@ class NotificationService {
     // App dibuka dari background dengan mengetuk notifikasi
     FirebaseMessaging.onMessageOpenedApp.listen(_handleMessageOpenedApp);
 
-    // App dibuka dari kondisi terminated dengan mengetuk notifikasi
+    // App dibuka dari kondisi terminated dengan mengetuk notifikasi.
+    // Selesaikan objek Room sebelum runApp() agar MaterialApp bisa langsung
+    // membuka DashboardScreen -> RoomDetailScreen tanpa melewati ModeSelectionScreen.
     final initialMessage = await FirebaseMessaging.instance.getInitialMessage();
     if (initialMessage != null) {
-      final roomId = initialMessage.data['roomId']?.toString();
-      if (roomId != null && roomId.isNotEmpty) {
-        _pendingRoomId = roomId;
+      final roomId = initialMessage.data['roomId']?.toString() ?? '';
+      if (roomId.isNotEmpty) {
+        _initialRoom = await _resolveRoom(
+          roomId,
+          fallbackData: initialMessage.data,
+          timeout: const Duration(seconds: 3),
+        );
       }
     }
 
@@ -119,9 +137,10 @@ class NotificationService {
         try {
           final decoded = jsonDecode(payload);
           if (decoded is Map) {
-            final roomId = decoded['roomId']?.toString();
+            final map = Map<String, dynamic>.from(decoded);
+            final roomId = map['roomId']?.toString();
             if (roomId != null && roomId.isNotEmpty) {
-              _openRoomDetail(roomId);
+              _openRoomDetail(roomId, fallbackData: map);
             }
           }
         } catch (e) {
@@ -191,17 +210,38 @@ class NotificationService {
     if (!prefService.notificationsEnabled) return;
 
     final data = message.data;
+    final type = data['type']?.toString() ?? '';
     final roomId = data['roomId']?.toString() ?? '';
+    final notifTitle = message.notification?.title?.trim() ?? '';
+    final notifBody = message.notification?.body?.trim() ?? '';
+    final roomName = data['roomName']?.toString().trim() ?? '';
+    final aqi = data['aqi']?.toString().trim() ?? '';
+
+    // Abaikan pesan FCM kosong / internal / tanpa konten notifikasi agar tidak
+    // memunculkan notifikasi fallback generik ("UNILA AQI").
+    final hasNotificationContent =
+        notifTitle.isNotEmpty || notifBody.isNotEmpty;
+    final isValidAqiAlert = type == 'aqi_alert' &&
+        roomId.isNotEmpty &&
+        (roomName.isNotEmpty || aqi.isNotEmpty);
+
+    if (!hasNotificationContent && !isValidAqiAlert) {
+      debugPrint('ℹ️ Mengabaikan pesan FCM tanpa konten notifikasi: data=$data');
+      return;
+    }
+
     if (roomId.isNotEmpty && !prefService.isRoomVisible(roomId)) {
       return;
     }
 
-    final title =
-        message.notification?.title ?? data['roomName']?.toString() ?? 'UNILA AQI';
-    final body = message.notification?.body ??
-        (data['aqi'] != null
-            ? 'ISPU ${data['aqi']} — Periksa kualitas udara ruangan.'
-            : 'Peringatan kualitas udara ruangan.');
+    final title = notifTitle.isNotEmpty
+        ? notifTitle
+        : (roomName.isNotEmpty ? 'Peringatan Udara • $roomName' : 'UNILA AQI');
+    final body = notifBody.isNotEmpty
+        ? notifBody
+        : (aqi.isNotEmpty
+            ? 'ISPU $aqi — Periksa kualitas udara ruangan.'
+            : 'Periksa kualitas udara ruangan.');
 
     final notificationId =
         roomId.isNotEmpty ? roomId.hashCode : message.hashCode;
@@ -210,7 +250,7 @@ class NotificationService {
       id: notificationId,
       title: title,
       body: body,
-      notificationDetails: const NotificationDetails(
+      notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
           androidChannelId,
           androidChannelName,
@@ -219,6 +259,10 @@ class NotificationService {
           priority: Priority.high,
           icon: '@mipmap/ic_launcher',
           playSound: true,
+          styleInformation: BigTextStyleInformation(
+            body,
+            contentTitle: title,
+          ),
         ),
       ),
       payload: jsonEncode(data),
@@ -228,46 +272,106 @@ class NotificationService {
   void _handleMessageOpenedApp(RemoteMessage message) {
     final roomId = message.data['roomId']?.toString();
     if (roomId != null && roomId.isNotEmpty) {
-      _openRoomDetail(roomId);
+      _openRoomDetail(roomId, fallbackData: message.data);
     }
   }
 
-  /// Dipanggil dari `MyApp` setelah frame pertama siap untuk menangani kasus
-  /// app dibuka dari keadaan tertutup (terminated) lewat ketukan notifikasi.
+  /// Dipanggil dari `MyApp` setelah frame pertama siap bila ada navigasi tertunda.
   void consumePendingNavigation() {
     final roomId = _pendingRoomId;
+    final fallbackData = _pendingRoomData;
     if (roomId == null || roomId.isEmpty) return;
     _pendingRoomId = null;
-    _openRoomDetail(roomId);
+    _pendingRoomData = null;
+    _openRoomDetail(roomId, fallbackData: fallbackData);
   }
 
-  Future<void> _openRoomDetail(String roomId) async {
+  Room? _findRoomInCache(String roomId) {
+    try {
+      final cached = StorageService().getJson(_roomsCacheKey);
+      if (cached != null && cached['data'] is List) {
+        for (final item in (cached['data'] as List)) {
+          if (item is Map) {
+            final room = Room.fromJson(Map<String, dynamic>.from(item));
+            if (room.id == roomId) return room;
+          }
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Room _buildFallbackRoom(String roomId, Map<String, dynamic> data) {
+    final now = DateTime.now();
+    final parsedAqi = double.tryParse(data['aqi']?.toString() ?? '');
+    final rawName = data['roomName']?.toString().trim() ?? '';
+    return Room(
+      id: roomId,
+      name: rawName.isNotEmpty ? rawName : 'Detail Ruangan',
+      buildingId: '',
+      buildingName: data['buildingName']?.toString().trim() ?? '',
+      currentAQI: parsedAqi,
+      currentData: RoomData(updatedAt: now),
+      createdAt: now,
+      updatedAt: now,
+    );
+  }
+
+  Future<Room?> _resolveRoom(
+    String roomId, {
+    BuildContext? context,
+    Map<String, dynamic>? fallbackData,
+    Duration timeout = const Duration(seconds: 4),
+  }) async {
+    // 1. Cek di RoomProvider jika sudah tersedia di memori
+    if (context != null) {
+      try {
+        final roomProvider = Provider.of<RoomProvider>(context, listen: false);
+        final inMemory = roomProvider.getRoomById(roomId);
+        if (inMemory != null) return inMemory;
+      } catch (_) {}
+    }
+
+    // 2. Ambil data terbaru langsung dari backend dengan batas waktu singkat
+    try {
+      return await RoomRepository().getRoomById(roomId).timeout(timeout);
+    } catch (e) {
+      debugPrint('⚠️ Gagal memuat detail ruangan dari API (fallback ke cache): $e');
+    }
+
+    // 3. Fallback ke cache lokal dashboard agar tetap cepat terbuka
+    final cached = _findRoomInCache(roomId);
+    if (cached != null) return cached;
+
+    // 4. Fallback terakhir dari payload FCM agar tidak pernah stuck
+    if (fallbackData != null) {
+      return _buildFallbackRoom(roomId, fallbackData);
+    }
+    return null;
+  }
+
+  Future<void> _openRoomDetail(
+    String roomId, {
+    Map<String, dynamic>? fallbackData,
+  }) async {
     final navState = _navigatorKey?.currentState;
     final context = _navigatorKey?.currentContext;
     if (navState == null || context == null) {
       _pendingRoomId = roomId;
+      _pendingRoomData = fallbackData;
       return;
     }
 
-    Room? targetRoom;
-    try {
-      final roomProvider = Provider.of<RoomProvider>(context, listen: false);
-      targetRoom = roomProvider.getRoomById(roomId);
-    } catch (_) {}
-
-    if (targetRoom == null) {
-      try {
-        targetRoom = await RoomRepository().getRoomById(roomId);
-      } catch (e) {
-        debugPrint('⚠️ Gagal memuat detail ruangan dari notifikasi: $e');
-      }
-    }
-
+    final targetRoom = await _resolveRoom(
+      roomId,
+      context: context,
+      fallbackData: fallbackData,
+    );
     if (targetRoom == null) return;
 
     navState.push(
       MaterialPageRoute(
-        builder: (_) => RoomDetailScreen(room: targetRoom!),
+        builder: (_) => RoomDetailScreen(room: targetRoom),
       ),
     );
   }

@@ -5,12 +5,14 @@ import 'package:unila_aqi/presentation/pages/admin/building_management.dart';
 import 'package:unila_aqi/presentation/pages/admin/iot_management.dart';
 import 'package:unila_aqi/presentation/pages/admin/room_management.dart';
 import 'core/themes/app_theme.dart';
+import 'data/models/room.dart';
 import 'presentation/providers/auth_provider.dart';
 import 'presentation/providers/room_provider.dart';
 import 'presentation/providers/building_provider.dart';
 import 'presentation/pages/auth/mode_selection_screen.dart';
 import 'presentation/pages/dashboard/dashboard_screen.dart';
 import 'presentation/pages/preferences/room_preferences_screen.dart';
+import 'presentation/pages/room/room_detail_screen.dart';
 import 'core/services/storage_service.dart';
 import 'core/services/room_preference_service.dart';
 import 'core/services/notification_service.dart';
@@ -26,6 +28,7 @@ void main() async {
   await NotificationService().init(
     navigatorKey: SessionGuardService.navigatorKey,
   );
+  final initialNotificationRoom = NotificationService().takeInitialRoom();
 
   runApp(
     MultiProvider(
@@ -34,13 +37,18 @@ void main() async {
         ChangeNotifierProvider(create: (_) => RoomProvider()),
         ChangeNotifierProvider(create: (_) => BuildingProvider()),
       ],
-      child: const MyApp(),
+      child: MyApp(initialNotificationRoom: initialNotificationRoom),
     ),
   );
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  final Room? initialNotificationRoom;
+
+  const MyApp({
+    super.key,
+    this.initialNotificationRoom,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -60,7 +68,19 @@ class MyApp extends StatelessWidget {
       title: 'UNILA Air Quality Index',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
-      initialRoute: '/',
+      initialRoute: initialNotificationRoom == null ? '/' : '/dashboard',
+      onGenerateInitialRoutes: initialNotificationRoom != null
+          ? (_) => [
+                MaterialPageRoute(
+                  settings: const RouteSettings(name: '/dashboard'),
+                  builder: (_) => const DashboardScreen(isAdminMode: false),
+                ),
+                MaterialPageRoute(
+                  builder: (_) =>
+                      RoomDetailScreen(room: initialNotificationRoom!),
+                ),
+              ]
+          : null,
 
       // ✅ Localization: dukung Bahasa Indonesia
       localizationsDelegates: const [

@@ -9,6 +9,8 @@ try {
 }
 
 const DEFAULT_COOLDOWN_MINUTES = 15;
+const TIMEZONE = 'Asia/Jakarta';
+
 const DOMINANT_LABELS = {
   pm25: 'PM2.5',
   pm10: 'PM10',
@@ -18,12 +20,89 @@ const DOMINANT_LABELS = {
   no2: 'NO2',
 };
 
+const DOMINANT_RECOMMENDATIONS = {
+  pm25: {
+    tidak_sehat:
+      'Gunakan masker (N95/KN95) bila sensitif, tutup celah udara dari luar, dan nyalakan air purifier.',
+    sangat_tidak_sehat:
+      'Wajib gunakan masker N95/KN95, nyalakan air purifier kecepatan maksimum, dan batasi durasi tatap muka.',
+    berbahaya:
+      'Hentikan aktivitas tatap muka di ruangan ini. Segera evakuasi ke area berudara bersih dan gunakan masker N95/KN95.',
+  },
+  pm10: {
+    tidak_sehat:
+      'Gunakan masker untuk mencegah iritasi saluran napas dan kurangi aktivitas yang memicu debu di ruangan.',
+    sangat_tidak_sehat:
+      'Wajib gunakan masker, tutup pintu/jendela dari sumber debu luar, dan batasi durasi berada di ruangan.',
+    berbahaya:
+      'Hentikan aktivitas tatap muka di ruangan ini. Segera tinggalkan ruangan dan hindari paparan debu.',
+  },
+  co: {
+    tidak_sehat:
+      'Segera buka pintu dan jendela untuk ventilasi maksimal serta periksa sumber gas buang di sekitar ruangan.',
+    sangat_tidak_sehat:
+      'Segera keluar ruangan ke area terbuka berudara segar. Masker tidak menyaring gas CO—buka seluruh ventilasi.',
+    berbahaya:
+      'Bahaya keracunan CO! Hentikan aktivitas dan evakuasi segera ke udara terbuka. Cari bantuan medis bila pusing atau mual.',
+  },
+  so2: {
+    tidak_sehat:
+      'Penderita asma atau gangguan pernapasan disarankan meninggalkan ruangan. Periksa ventilasi dan sumber bau menyengat.',
+    sangat_tidak_sehat:
+      'Batasi durasi di ruangan, tutup jalur masuk gas dari luar, dan pindahkan kelompok rentan ke ruangan lain.',
+    berbahaya:
+      'Hentikan aktivitas tatap muka dan segera evakuasi dari ruangan untuk menghindari iritasi saluran napas berat.',
+  },
+  o3: {
+    tidak_sehat:
+      'Kurangi aktivitas fisik berat di ruangan dan matikan perangkat elektronik/ionizer yang berpotensi memicu ozon.',
+    sangat_tidak_sehat:
+      'Batasi durasi tatap muka, matikan sumber penghasil ozon, dan perbaiki sirkulasi udara ruangan.',
+    berbahaya:
+      'Hentikan aktivitas tatap muka dan segera tinggalkan ruangan untuk mencegah gangguan pernapasan akut.',
+  },
+  no2: {
+    tidak_sehat:
+      'Tingkatkan sirkulasi udara bersih dan jauhkan penderita asma atau saluran napas sensitif dari ruangan ini.',
+    sangat_tidak_sehat:
+      'Batasi durasi tatap muka, periksa potensi masuknya asap kendaraan/pembakaran, dan pindahkan kelompok rentan.',
+    berbahaya:
+      'Hentikan aktivitas tatap muka dan segera evakuasi dari ruangan untuk mencegah iritasi paru-paru berat.',
+  },
+};
+
 function formatISPU(aqi) {
   if (typeof aqi !== 'number' || !Number.isFinite(aqi)) return '-';
   const rounded = Math.round(aqi * 100) / 100;
   return Number.isInteger(rounded)
     ? String(rounded)
     : rounded.toFixed(2).replace(/\.?0+$/, '');
+}
+
+function formatIndonesianDateTime(timestampMs) {
+  const date = new Date(timestampMs);
+  const timeStr = new Intl.DateTimeFormat('id-ID', {
+    timeZone: TIMEZONE,
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  })
+    .format(date)
+    .replace('.', ':');
+
+  const dayStr = new Intl.DateTimeFormat('id-ID', {
+    timeZone: TIMEZONE,
+    weekday: 'long',
+  }).format(date);
+
+  const dateStr = new Intl.DateTimeFormat('id-ID', {
+    timeZone: TIMEZONE,
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(date);
+
+  return `${timeStr} WIB, ${dayStr}, ${dateStr}`;
 }
 
 function getSeverityInfo(aqi) {
@@ -35,7 +114,6 @@ function getSeverityInfo(aqi) {
       level: 1,
       key: 'tidak_sehat',
       label: 'Tidak Sehat',
-      titlePrefix: 'Udara Tidak Sehat',
       advice: 'Kurangi aktivitas fisik berat di dalam ruangan.',
     };
   }
@@ -44,7 +122,6 @@ function getSeverityInfo(aqi) {
       level: 2,
       key: 'sangat_tidak_sehat',
       label: 'Sangat Tidak Sehat',
-      titlePrefix: 'Udara Sangat Tidak Sehat',
       advice: 'Wajib gunakan masker dan batasi durasi tatap muka.',
     };
   }
@@ -52,9 +129,20 @@ function getSeverityInfo(aqi) {
     level: 3,
     key: 'berbahaya',
     label: 'Berbahaya',
-    titlePrefix: 'Udara Berbahaya',
     advice: 'Hentikan aktivitas tatap muka di ruangan ini.',
   };
+}
+
+function getDominantLabel(dominant) {
+  if (!dominant) return '-';
+  const key = String(dominant).toLowerCase();
+  return DOMINANT_LABELS[key] || String(dominant).toUpperCase();
+}
+
+function getDominantRecommendation(dominant, severity) {
+  const key = dominant ? String(dominant).toLowerCase() : '';
+  const pollutantAdvice = DOMINANT_RECOMMENDATIONS[key]?.[severity.key];
+  return pollutantAdvice || severity.advice;
 }
 
 function sanitizeTopic(roomId) {
@@ -179,13 +267,22 @@ class NotificationService {
 
     const topic = sanitizeTopic(roomId);
     const roomName = room.name || 'Ruangan';
-    const buildingName = room.buildingName ? ` (${room.buildingName})` : '';
-    const dominantText = aqiResult.dominant
-      ? ` • Dominan ${DOMINANT_LABELS[aqiResult.dominant] || aqiResult.dominant.toUpperCase()}`
-      : '';
+    const buildingName = (room.buildingName || '').trim();
+    const locationText = buildingName ? `${roomName}, ${buildingName}` : roomName;
+    const dominantLabel = getDominantLabel(aqiResult.dominant);
+    const recommendation = getDominantRecommendation(aqiResult.dominant, severity);
+    const formattedDateTime = formatIndonesianDateTime(now);
 
-    const title = `${severity.titlePrefix} — ${roomName}`;
-    const body = `ISPU ${formatISPU(aqi)} (${severity.label})${buildingName}${dominantText}. ${severity.advice}`;
+    const title = `Udara ${severity.label} • ${roomName}`;
+    const body = [
+      `Udara ${severity.label} terdeteksi di ${locationText} pada:`,
+      '',
+      formattedDateTime,
+      `ISPU ${formatISPU(aqi)}`,
+      `Dominan ${dominantLabel}`,
+      '',
+      recommendation,
+    ].join('\n');
 
     const message = {
       topic,
@@ -197,7 +294,7 @@ class NotificationService {
         type: 'aqi_alert',
         roomId,
         roomName,
-        buildingName: room.buildingName || '',
+        buildingName,
         aqi: formatISPU(aqi),
         category: severity.key,
         dominant: aqiResult.dominant || '',
