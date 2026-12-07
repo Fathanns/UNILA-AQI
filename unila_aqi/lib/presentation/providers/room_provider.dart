@@ -418,6 +418,8 @@ class RoomProvider with ChangeNotifier {
                   _rooms[i].isVisibleOnDashboard ||
               newRooms[i].updatedAt != _rooms[i].updatedAt) {
             hasChanges = true;
+          }
+          if (hasChanges && structureOrVisibilityChanged) {
             break;
           }
         }

@@ -158,18 +158,20 @@ class NotificationService {
     const severity = getSeverityInfo(aqi);
     const prev = this._roomState.get(roomId) || { lastLevel: 0, lastSentAt: 0 };
     const now = Date.now();
+    const cooldownElapsed = now - prev.lastSentAt >= this.getCooldownMs();
 
-    // Jika ISPU kembali normal (<= 100), reset lastLevel tetapi pertahankan lastSentAt
-    // agar fluktuasi di garis batas (99 -> 102 -> 98 -> 103) tidak memicu spam.
+    // Jika ISPU kembali normal (<= 100), reset lastLevel hanya setelah cooldown habis.
+    // Selama cooldown masih aktif, pertahankan lastLevel agar fluktuasi di garis batas
+    // (mis. 102 -> 98 -> 103) tidak dianggap eskalasi baru dan tidak memicu spam,
+    // sementara kenaikan level nyata (mis. Tidak Sehat -> Sangat Tidak Sehat) tetap terkirim.
     if (severity.level === 0) {
-      if (prev.lastLevel !== 0) {
+      if (prev.lastLevel !== 0 && cooldownElapsed) {
         this._roomState.set(roomId, { lastLevel: 0, lastSentAt: prev.lastSentAt });
       }
       return { sent: false, reason: 'normal_aqi' };
     }
 
     const isEscalation = severity.level > prev.lastLevel;
-    const cooldownElapsed = now - prev.lastSentAt >= this.getCooldownMs();
 
     if (!bypassCooldown && !isEscalation && !cooldownElapsed) {
       return { sent: false, reason: 'cooldown' };

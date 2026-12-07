@@ -55,14 +55,15 @@ class SocketService {
     }
 
     try {
+      // Disconnect existing socket if any sebelum menandai sedang connecting
+      // agar flag _isConnecting tidak ikut ter-reset menjadi false.
+      disconnect();
+
       _isConnecting = true;
       
       if (kDebugMode) {
         print('🔄 Connecting to WebSocket server...');
       }
-
-      // Disconnect existing socket if any
-      disconnect();
 
       // Create new socket connection with optimized settings
       _socket = IO.io(

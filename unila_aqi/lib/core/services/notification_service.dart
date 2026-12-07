@@ -35,6 +35,7 @@ class NotificationService {
   static const String androidChannelDesc =
       'Notifikasi saat ISPU ruangan memasuki kategori Tidak Sehat atau lebih tinggi.';
   static const String _subscribedTopicsKey = 'fcm_subscribed_topics';
+  static const String _permissionRequestedKey = 'fcm_permission_requested';
 
   final FlutterLocalNotificationsPlugin _localNotifications =
       FlutterLocalNotificationsPlugin();
@@ -145,16 +146,19 @@ class NotificationService {
 
   Future<void> _requestPermissions() async {
     try {
+      final prefs = await SharedPreferences.getInstance();
+      final alreadyRequested = prefs.getBool(_permissionRequestedKey) ?? false;
+      if (alreadyRequested) return;
+
+      // Cukup panggil satu kali melalui FirebaseMessaging karena di Android 13+
+      // fungsi ini sudah meminta izin POST_NOTIFICATIONS yang sama dengan
+      // flutter_local_notifications (memanggil keduanya memicu 2x popup saat ditolak).
       await FirebaseMessaging.instance.requestPermission(
         alert: true,
         badge: true,
         sound: true,
       );
-
-      final androidPlugin =
-          _localNotifications.resolvePlatformSpecificImplementation<
-              AndroidFlutterLocalNotificationsPlugin>();
-      await androidPlugin?.requestNotificationsPermission();
+      await prefs.setBool(_permissionRequestedKey, true);
     } catch (e) {
       debugPrint('⚠️ Gagal meminta izin notifikasi: $e');
     }
