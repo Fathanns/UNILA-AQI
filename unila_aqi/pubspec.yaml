@@ -25,6 +25,9 @@ dependencies:
   connectivity_plus: ^7.3.2
   flutter_secure_storage: ^9.0.0
   permission_handler: ^11.2.0
+  firebase_core: ^3.12.1
+  firebase_messaging: ^15.2.4
+  flutter_local_notifications: ^23.0.4
 
 dev_dependencies:
   flutter_test:
@@ -95,18 +98,3 @@ flutter_launcher_icons:
 flutter_native_splash:
   color: "#FFFFFF"
   image: assets/images/splash_logo.png
-
-  # Konfigurasi Android 12+ (berlaku untuk light & dark mode OS)
-  android_12:
-    color: "#FFFFFF"
-    image: assets/images/splash_logo.png
-    icon_background_color: "#FFFFFF"
-
-  # Dark mode (untuk Android < 12 & iOS)
-  color_dark: "#FFFFFF"
-  image_dark: assets/images/splash_logo.png
-
-  fullscreen: false
-  android: true
-  ios: true
-  web: false

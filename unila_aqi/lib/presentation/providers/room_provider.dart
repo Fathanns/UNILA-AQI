@@ -5,6 +5,7 @@ import 'package:unila_aqi/core/services/socket_service.dart';
 import 'package:unila_aqi/core/services/api_service.dart';
 import 'package:unila_aqi/core/services/storage_service.dart';
 import 'package:unila_aqi/core/services/room_preference_service.dart';
+import 'package:unila_aqi/core/services/notification_service.dart';
 import '../../data/models/room.dart';
 import '../../data/models/room_realtime.dart';
 
@@ -14,6 +15,7 @@ class RoomProvider with ChangeNotifier {
   final ApiService _apiService = ApiService();
   final StorageService _storageService = StorageService();
   final RoomPreferenceService _preferenceService = RoomPreferenceService();
+  final NotificationService _notificationService = NotificationService();
 
   RoomProvider() {
     _preferenceService.addListener(_onPreferencesChanged);
@@ -128,14 +130,14 @@ class RoomProvider with ChangeNotifier {
         _applyTelemetry(data);
         break;
       case 'dashboard-room-updated':
-        // Ruangan dibuat / diubah (nama, gedung, device) — upsert snapshot.
+        // Ruangan dibuat / diubah (nama, gedung, device, visibilitas) — upsert snapshot.
         _applyRoomSnapshot(data);
         break;
       case 'room-deleted':
         final id = RoomRealtime.roomIdOf(data);
         if (id == null) return;
         _rooms.removeWhere((room) => room.id == id);
-        _commitChange();
+        _commitChange(syncNotificationTopics: true);
         break;
       case 'building-updated':
         final bId = data['buildingId']?.toString();
@@ -209,13 +211,20 @@ class RoomProvider with ChangeNotifier {
       return;
     }
 
+    bool visibilityOrStructureChanged = false;
     final idx = _rooms.indexWhere((r) => r.id == id);
     if (idx == -1) {
       _rooms.add(RoomRealtime.merge(null, snap));
+      visibilityOrStructureChanged = true;
     } else {
-      _rooms[idx] = RoomRealtime.merge(_rooms[idx], snap);
+      final prevVisible = _rooms[idx].isVisibleOnDashboard;
+      final updated = RoomRealtime.merge(_rooms[idx], snap);
+      _rooms[idx] = updated;
+      if (prevVisible != updated.isVisibleOnDashboard) {
+        visibilityOrStructureChanged = true;
+      }
     }
-    _commitChange();
+    _commitChange(syncNotificationTopics: visibilityOrStructureChanged);
   }
 
   /// Perbarui nama gedung di semua ruangan terkait secara instan
@@ -246,10 +255,13 @@ class RoomProvider with ChangeNotifier {
     }
   }
 
-  void _commitChange() {
+  void _commitChange({bool syncNotificationTopics = false}) {
     _applyFilters();
     _lastUpdate = DateTime.now();
     notifyListeners();
+    if (syncNotificationTopics) {
+      unawaited(_notificationService.syncRooms(_rooms));
+    }
   }
 
   /// Reload penuh, digabung (debounce) agar beberapa event beruntun
@@ -299,6 +311,7 @@ class RoomProvider with ChangeNotifier {
           _applyFilters();
           _lastUpdate = DateTime.now();
           notifyListeners();
+          unawaited(_notificationService.syncRooms(_rooms));
         }
       }
     } catch (_) {
@@ -320,6 +333,7 @@ class RoomProvider with ChangeNotifier {
       _rooms = await _roomRepository.getRooms();
       _applyFilters();
       _lastUpdate = DateTime.now();
+      unawaited(_notificationService.syncRooms(_rooms));
 
       // Simpan ke cache untuk cold-start berikutnya
       try {
@@ -363,6 +377,7 @@ class RoomProvider with ChangeNotifier {
       _errorMessage = '';
       _applyFilters();
       _lastUpdate = DateTime.now();
+      unawaited(_notificationService.syncRooms(_rooms));
 
       try {
         await _storageService.setJson(_cacheKey, {
@@ -385,14 +400,22 @@ class RoomProvider with ChangeNotifier {
       final newRooms = await _roomRepository.getRooms();
 
       bool hasChanges = false;
+      bool structureOrVisibilityChanged = newRooms.length != _rooms.length;
       if (newRooms.length != _rooms.length) {
         hasChanges = true;
       } else {
         for (int i = 0; i < newRooms.length; i++) {
           if (newRooms[i].id != _rooms[i].id ||
+              newRooms[i].isVisibleOnDashboard !=
+                  _rooms[i].isVisibleOnDashboard) {
+            structureOrVisibilityChanged = true;
+          }
+          if (newRooms[i].id != _rooms[i].id ||
               newRooms[i].name != _rooms[i].name ||
               newRooms[i].buildingName != _rooms[i].buildingName ||
               newRooms[i].currentAQI != _rooms[i].currentAQI ||
+              newRooms[i].isVisibleOnDashboard !=
+                  _rooms[i].isVisibleOnDashboard ||
               newRooms[i].updatedAt != _rooms[i].updatedAt) {
             hasChanges = true;
             break;
@@ -408,6 +431,9 @@ class RoomProvider with ChangeNotifier {
         _applyFilters();
         _lastUpdate = DateTime.now();
         notifyListeners();
+        if (structureOrVisibilityChanged) {
+          unawaited(_notificationService.syncRooms(_rooms));
+        }
 
         try {
           await _storageService.setJson(_cacheKey, {

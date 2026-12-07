@@ -13,6 +13,7 @@ import 'presentation/pages/dashboard/dashboard_screen.dart';
 import 'presentation/pages/preferences/room_preferences_screen.dart';
 import 'core/services/storage_service.dart';
 import 'core/services/room_preference_service.dart';
+import 'core/services/notification_service.dart';
 import 'core/services/session_guard_service.dart';
 import 'presentation/pages/admin/profile_management.dart';
 
@@ -22,6 +23,9 @@ void main() async {
   // Initialize services
   await StorageService().init();
   await RoomPreferenceService().init();
+  await NotificationService().init(
+    navigatorKey: SessionGuardService.navigatorKey,
+  );
 
   runApp(
     MultiProvider(
@@ -48,6 +52,7 @@ class MyApp extends StatelessWidget {
         debugPrint('❌ initSocket error: $e');
       });
       SessionGuardService().startListening();
+      NotificationService().consumePendingNavigation();
     });
 
     return MaterialApp(

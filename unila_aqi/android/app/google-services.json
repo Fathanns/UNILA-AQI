@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "280229141020",
+    "project_id": "unila-aqi",
+    "storage_bucket": "unila-aqi.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:280229141020:android:e0d6ee6daa22c838dc1dd9",
+        "android_client_info": {
+          "package_name": "id.my.vynsx.unila_aqi"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB095eIYHBLDtBcXqPTFDVZL2qc9Kh1cns"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
