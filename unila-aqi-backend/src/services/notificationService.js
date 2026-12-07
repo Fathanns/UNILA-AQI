@@ -20,63 +20,77 @@ const DOMINANT_LABELS = {
   no2: 'NO2',
 };
 
+const DOMINANT_UNITS = {
+  pm25: 'µg/m³',
+  pm10: 'µg/m³',
+  co: 'µg/m³',
+  so2: 'µg/m³',
+  o3: 'µg/m³',
+  no2: 'µg/m³',
+};
+
+// Disamakan persis dengan Helpers.getDetailedRecommendations() di helpers.dart
 const DOMINANT_RECOMMENDATIONS = {
   pm25: {
     tidak_sehat:
-      'Gunakan masker (N95/KN95) bila sensitif, tutup celah udara dari luar, dan nyalakan air purifier.',
+      'Wajib nyalakan air purifier. Masker disarankan. Tutup jendela.',
     sangat_tidak_sehat:
-      'Wajib gunakan masker N95/KN95, nyalakan air purifier kecepatan maksimum, dan batasi durasi tatap muka.',
+      'Masker wajib (surgical/N95). Air purifier kecepatan maksimum.',
     berbahaya:
-      'Hentikan aktivitas tatap muka di ruangan ini. Segera evakuasi ke area berudara bersih dan gunakan masker N95/KN95.',
+      'Tidak ada aktivitas tatap muka. Evakuasi ruangan bila perlu.',
   },
   pm10: {
     tidak_sehat:
-      'Gunakan masker untuk mencegah iritasi saluran napas dan kurangi aktivitas yang memicu debu di ruangan.',
+      'Masker disarankan. Nyalakan air purifier. Tutup jendela.',
     sangat_tidak_sehat:
-      'Wajib gunakan masker, tutup pintu/jendela dari sumber debu luar, dan batasi durasi berada di ruangan.',
+      'Masker wajib. Air purifier kecepatan maksimum. Batasi aktivitas fisik.',
     berbahaya:
-      'Hentikan aktivitas tatap muka di ruangan ini. Segera tinggalkan ruangan dan hindari paparan debu.',
+      'Tidak ada aktivitas tatap muka. Evakuasi. Investigasi sumber debu.',
   },
   co: {
     tidak_sehat:
-      'Segera buka pintu dan jendela untuk ventilasi maksimal serta periksa sumber gas buang di sekitar ruangan.',
+      'Buka jendela/pintu untuk ventilasi silang. Nyalakan exhaust fan.',
     sangat_tidak_sehat:
-      'Segera keluar ruangan ke area terbuka berudara segar. Masker tidak menyaring gas CO—buka seluruh ventilasi.',
+      'Ventilasi darurat — buka semua akses udara, exhaust maksimum.',
     berbahaya:
-      'Bahaya keracunan CO! Hentikan aktivitas dan evakuasi segera ke udara terbuka. Cari bantuan medis bila pusing atau mual.',
+      'Evakuasi ruangan. Investigasi segera (sistem HVAC, kebocoran).',
   },
   so2: {
     tidak_sehat:
-      'Penderita asma atau gangguan pernapasan disarankan meninggalkan ruangan. Periksa ventilasi dan sumber bau menyengat.',
+      'Nyalakan ventilasi/exhaust. Masker disarankan. Kurangi aktivitas fisik berat.',
     sangat_tidak_sehat:
-      'Batasi durasi di ruangan, tutup jalur masuk gas dari luar, dan pindahkan kelompok rentan ke ruangan lain.',
+      'Masker wajib. Ventilasi maksimum. Pertimbangkan relokasi kelas atau daring.',
     berbahaya:
-      'Hentikan aktivitas tatap muka dan segera evakuasi dari ruangan untuk menghindari iritasi saluran napas berat.',
+      'Evakuasi ruangan. Investigasi sumber gas sulfur segera.',
   },
   o3: {
     tidak_sehat:
-      'Kurangi aktivitas fisik berat di ruangan dan matikan perangkat elektronik/ionizer yang berpotensi memicu ozon.',
+      'Kurangi aktivitas fisik berat. Masker disarankan. Nyalakan air purifier bila ada.',
     sangat_tidak_sehat:
-      'Batasi durasi tatap muka, matikan sumber penghasil ozon, dan perbaiki sirkulasi udara ruangan.',
+      'Masker wajib. Batasi durasi tatap muka. Pertimbangkan daring.',
     berbahaya:
-      'Hentikan aktivitas tatap muka dan segera tinggalkan ruangan untuk mencegah gangguan pernapasan akut.',
+      'Tidak ada aktivitas tatap muka. Evakuasi ruangan. Investigasi sumber ozon.',
   },
   no2: {
     tidak_sehat:
-      'Tingkatkan sirkulasi udara bersih dan jauhkan penderita asma atau saluran napas sensitif dari ruangan ini.',
+      'Nyalakan exhaust/ventilasi. Masker disarankan. Kurangi kapasitas ruangan.',
     sangat_tidak_sehat:
-      'Batasi durasi tatap muka, periksa potensi masuknya asap kendaraan/pembakaran, dan pindahkan kelompok rentan.',
+      'Masker wajib. Ventilasi darurat. Pertimbangkan mengosongkan ruangan sementara.',
     berbahaya:
-      'Hentikan aktivitas tatap muka dan segera evakuasi dari ruangan untuk mencegah iritasi paru-paru berat.',
+      'Evakuasi ruangan. Investigasi kebocoran gas/sistem HVAC segera.',
   },
 };
 
-function formatISPU(aqi) {
-  if (typeof aqi !== 'number' || !Number.isFinite(aqi)) return '-';
-  const rounded = Math.round(aqi * 100) / 100;
+function formatNumber(val) {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return null;
+  const rounded = Math.round(val * 100) / 100;
   return Number.isInteger(rounded)
     ? String(rounded)
     : rounded.toFixed(2).replace(/\.?0+$/, '');
+}
+
+function formatISPU(aqi) {
+  return formatNumber(aqi) ?? '-';
 }
 
 function formatIndonesianDateTime(timestampMs) {
@@ -114,7 +128,8 @@ function getSeverityInfo(aqi) {
       level: 1,
       key: 'tidak_sehat',
       label: 'Tidak Sehat',
-      advice: 'Kurangi aktivitas fisik berat di dalam ruangan.',
+      advice:
+        'Kurangi aktivitas fisik berat di ruangan. Nyalakan air purifier bila tersedia. Pertimbangkan memindahkan kelas ke ruangan dengan ventilasi lebih baik.',
     };
   }
   if (aqi <= 300) {
@@ -122,21 +137,37 @@ function getSeverityInfo(aqi) {
       level: 2,
       key: 'sangat_tidak_sehat',
       label: 'Sangat Tidak Sehat',
-      advice: 'Wajib gunakan masker dan batasi durasi tatap muka.',
+      advice:
+        'Wajib memakai masker di dalam ruangan. Nyalakan air purifier kecepatan maksimum. Batasi durasi tatap muka.',
     };
   }
   return {
     level: 3,
     key: 'berbahaya',
     label: 'Berbahaya',
-    advice: 'Hentikan aktivitas tatap muka di ruangan ini.',
+    advice:
+      'Tidak ada aktivitas akademik tatap muka. Alihkan seluruhnya ke daring.',
   };
 }
 
-function getDominantLabel(dominant) {
-  if (!dominant) return '-';
+function getDominantInfo(dominant, currentData) {
+  if (!dominant) {
+    return { text: '-', value: '', unit: '' };
+  }
   const key = String(dominant).toLowerCase();
-  return DOMINANT_LABELS[key] || String(dominant).toUpperCase();
+  const label = DOMINANT_LABELS[key] || String(dominant).toUpperCase();
+  const rawValue =
+    currentData && typeof currentData === 'object' ? currentData[key] : null;
+  const formattedValue = formatNumber(rawValue);
+  if (formattedValue === null) {
+    return { text: label, value: '', unit: '' };
+  }
+  const unit = DOMINANT_UNITS[key] || 'µg/m³';
+  return {
+    text: `${label} (${formattedValue} ${unit})`,
+    value: formattedValue,
+    unit,
+  };
 }
 
 function getDominantRecommendation(dominant, severity) {
@@ -268,18 +299,16 @@ class NotificationService {
     const topic = sanitizeTopic(roomId);
     const roomName = room.name || 'Ruangan';
     const buildingName = (room.buildingName || '').trim();
-    const locationText = buildingName ? `${roomName}, ${buildingName}` : roomName;
-    const dominantLabel = getDominantLabel(aqiResult.dominant);
+    const locationLine = buildingName ? `${roomName} | ${buildingName}` : roomName;
+    const dominantInfo = getDominantInfo(aqiResult.dominant, room.currentData);
     const recommendation = getDominantRecommendation(aqiResult.dominant, severity);
     const formattedDateTime = formatIndonesianDateTime(now);
 
-    const title = `Udara ${severity.label} • ${roomName}`;
+    const title = `Udara ${severity.label} | ${roomName}`;
     const body = [
-      `Udara ${severity.label} terdeteksi di ${locationText} pada:`,
-      '',
+      locationLine,
       formattedDateTime,
-      `ISPU ${formatISPU(aqi)}`,
-      `Dominan ${dominantLabel}`,
+      `ISPU ${formatISPU(aqi)} | Dominan ${dominantInfo.text}`,
       '',
       recommendation,
     ].join('\n');
@@ -298,6 +327,8 @@ class NotificationService {
         aqi: formatISPU(aqi),
         category: severity.key,
         dominant: aqiResult.dominant || '',
+        dominantValue: dominantInfo.value,
+        dominantUnit: dominantInfo.unit,
         timestamp: new Date(now).toISOString(),
       },
       android: {

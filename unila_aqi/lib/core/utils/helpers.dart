@@ -915,19 +915,19 @@ class Helpers {
     // 1. AQI
     if (aqi <= 50) {
       recommendations.add(
-          'AQI: Aman untuk perkuliahan normal dengan durasi berapa pun. Tidak perlu tindakan khusus.');
+          'ISPU: Aman untuk perkuliahan normal dengan durasi berapa pun. Tidak perlu tindakan khusus.');
     } else if (aqi <= 100) {
       recommendations.add(
-          'AQI: Perkuliahan tatap muka tetap aman. Pastikan ruangan bebas debu berlebih. Kelompok sensitif sebaiknya tidak duduk dekat jendela/sumber polusi.');
+          'ISPU: Perkuliahan tatap muka tetap aman. Pastikan ruangan bebas debu berlebih. Kelompok sensitif sebaiknya tidak duduk dekat jendela/sumber polusi.');
     } else if (aqi <= 200) {
       recommendations.add(
-          'AQI: Kurangi aktivitas fisik berat di ruangan. Nyalakan air purifier bila tersedia. Pertimbangkan memindahkan kelas ke ruangan dengan ventilasi lebih baik.');
+          'ISPU: Kurangi aktivitas fisik berat di ruangan. Nyalakan air purifier bila tersedia. Pertimbangkan memindahkan kelas ke ruangan dengan ventilasi lebih baik.');
     } else if (aqi <= 300) {
       recommendations.add(
-          'AQI: Wajib memakai masker di dalam ruangan. Nyalakan air purifier kecepatan maksimum. Batasi durasi tatap muka.');
+          'ISPU: Wajib memakai masker di dalam ruangan. Nyalakan air purifier kecepatan maksimum. Batasi durasi tatap muka.');
     } else {
       recommendations.add(
-          'AQI: Tidak ada aktivitas akademik tatap muka. Alihkan seluruhnya ke daring.');
+          'ISPU: Tidak ada aktivitas akademik tatap muka. Alihkan seluruhnya ke daring.');
     }
 
     // 2. PM2.5 (Permen LHK P.14/2020)
