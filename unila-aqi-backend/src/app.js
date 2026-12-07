@@ -7,6 +7,7 @@ const helmet = require('helmet');
 const http = require('http');
 const socketIo = require('socket.io');
 const iotService = require('./services/iotService');
+const notificationService = require('./services/notificationService');
 const { authMiddleware, adminMiddleware } = require('./middleware/authMiddleware');
 const { forceRefreshLimiter } = require('./middleware/rateLimiters');
 const seedRoutes = require('./routes/seedRoutes');
@@ -453,6 +454,9 @@ mongoose
     // Seed admin awal (jika belum ada) & sync nama gedung pada ruangan
     await seedInitialAdmin();
     await syncBuildingNames();
+
+    // Inisialisasi Firebase Admin (FCM) untuk push notification
+    notificationService.init();
 
     // Start background services (push mode + auto health probe 5 detik)
     iotService.start(io);

@@ -5,6 +5,7 @@ const Building = require('../models/Building');
 const SensorData = require('../models/SensorData');
 const IoTDevice = require('../models/IoTDevice');
 const { authMiddleware, adminMiddleware } = require('../middleware/authMiddleware');
+const notificationService = require('../services/notificationService');
 const {
   getAQICategory,
   aqiToPm25,
@@ -209,6 +210,10 @@ router.post('/demo-cycle', authMiddleware, adminMiddleware, async (req, res) => 
         });
       }
 
+      notificationService
+        .evaluateAndNotify(room, { aqi: target.aqi, dominant: 'pm25' }, { bypassCooldown: true })
+        .catch(() => {});
+
       results.push({
         roomId: room._id,
         room: room.name,
@@ -289,6 +294,10 @@ router.post('/:id/demo-aqi', authMiddleware, adminMiddleware, async (req, res) =
         timestamp: new Date()
       });
     }
+
+    notificationService
+      .evaluateAndNotify(room, { aqi: target, dominant: 'pm25' }, { bypassCooldown: true })
+      .catch(() => {});
 
     res.json({
       success: true,
