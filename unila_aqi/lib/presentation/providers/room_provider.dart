@@ -40,6 +40,8 @@ class RoomProvider with ChangeNotifier {
 
   List<Room> get rooms => _filteredRooms;
   List<Room> get allRooms => _rooms;
+  List<Room> get visibleRooms =>
+      _rooms.where((room) => room.isVisibleOnDashboard).toList();
   bool get isLoading => _isLoading;
   bool get isRefreshing => _isRefreshing;
   bool get hasError => _hasError;
@@ -53,7 +55,7 @@ class RoomProvider with ChangeNotifier {
   List<String> get buildings {
     final buildingSet = <String>{};
     for (final room in _rooms) {
-      if (room.buildingName.isNotEmpty) {
+      if (room.isVisibleOnDashboard && room.buildingName.isNotEmpty) {
         buildingSet.add(room.buildingName);
       }
     }
@@ -408,7 +410,7 @@ class RoomProvider with ChangeNotifier {
   void _applyFilters() {
     _validateSelectedBuilding();
 
-    List<Room> result = List.from(_rooms);
+    List<Room> result = _rooms.where((room) => room.isVisibleOnDashboard).toList();
 
     if (_selectedBuilding != 'Semua Gedung') {
       result = result.where((room) => room.buildingName == _selectedBuilding).toList();

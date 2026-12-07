@@ -227,6 +227,39 @@ class RoomRepository {
     }
   }
 
+  Future<Room> updateRoomVisibility(
+    String id,
+    bool isVisibleOnDashboard,
+  ) async {
+    try {
+      final headers = await _getHeaders();
+      final response = await http
+          .put(
+            Uri.parse('${AppConstants.apiBaseUrl}/rooms/$id/visibility'),
+            headers: headers,
+            body: jsonEncode({
+              'isVisibleOnDashboard': isVisibleOnDashboard,
+            }),
+          )
+          .timeout(_timeout);
+
+      if (response.statusCode == 200) {
+        final jsonResponse = _tryDecodeJson(response.body);
+        if (jsonResponse is Map && jsonResponse['success'] == true) {
+          return Room.fromJson(jsonResponse['data']);
+        }
+        throw Exception(
+          (jsonResponse is Map ? jsonResponse['message']?.toString() : null) ??
+              'Gagal memperbarui tampilan ruangan',
+        );
+      } else {
+        _throwErrorResponse(response, 'Gagal memperbarui tampilan ruangan');
+      }
+    } catch (e) {
+      rethrow;
+    }
+  }
+
   Future<void> deleteRoom(String id) async {
     try {
       final headers = await _getHeaders();

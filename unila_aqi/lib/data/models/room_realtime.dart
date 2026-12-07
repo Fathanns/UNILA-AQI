@@ -54,6 +54,9 @@ class RoomRealtime {
       iotDeviceName: snap.containsKey('iotDeviceName')
           ? snap['iotDeviceName']?.toString()
           : current?.iotDeviceName,
+      isVisibleOnDashboard: snap['isVisibleOnDashboard'] is bool
+          ? snap['isVisibleOnDashboard'] as bool
+          : (current?.isVisibleOnDashboard ?? true),
       currentAQI: snap.containsKey('currentAQI')
           ? _toDouble(snap['currentAQI'])
           : current?.currentAQI,

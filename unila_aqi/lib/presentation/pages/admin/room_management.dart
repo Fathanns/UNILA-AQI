@@ -42,6 +42,7 @@ import 'dart:async';
     bool _isLoading = false;
     bool _hasError = false;
     bool _isRefreshing = false;
+  final Set<String> _togglingVisibilityIds = {};
     bool _wasDisconnected = false;
     String _errorMessage = '';
 
@@ -591,6 +592,70 @@ import 'dart:async';
       );
     }
 
+  Future<void> _toggleRoomVisibility(Room room, bool newValue) async {
+    if (_togglingVisibilityIds.contains(room.id)) return;
+
+    setState(() {
+      _togglingVisibilityIds.add(room.id);
+      final idx = _rooms.indexWhere((r) => r.id == room.id);
+      if (idx != -1) {
+        _rooms[idx] = RoomRealtime.merge(_rooms[idx], {
+          'isVisibleOnDashboard': newValue,
+        });
+        _applyFilters();
+      }
+    });
+
+    try {
+      final updated =
+          await _roomRepository.updateRoomVisibility(room.id, newValue);
+      if (!mounted) return;
+      setState(() {
+        final idx = _rooms.indexWhere((r) => r.id == updated.id);
+        if (idx != -1) {
+          _rooms[idx] = updated;
+          _applyFilters();
+        }
+      });
+      Helpers.showSnackBar(
+        context,
+        newValue
+            ? '${room.name} ditampilkan di dashboard'
+            : '${room.name} disembunyikan dari dashboard',
+      );
+    } catch (e) {
+      if (!mounted) return;
+      // Revert optimistic update jika gagal
+      setState(() {
+        final idx = _rooms.indexWhere((r) => r.id == room.id);
+        if (idx != -1) {
+          _rooms[idx] = RoomRealtime.merge(_rooms[idx], {
+            'isVisibleOnDashboard': !newValue,
+          });
+          _applyFilters();
+        }
+      });
+      if (Helpers.isNetworkError(e)) {
+        Helpers.showServerError(context);
+      } else {
+        Helpers.showSnackBar(
+          context,
+          Helpers.extractBackendMessage(
+            e,
+            fallback: 'Gagal mengubah tampilan ruangan di dashboard',
+          ),
+          isError: true,
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _togglingVisibilityIds.remove(room.id);
+        });
+      }
+    }
+  }
+
     Widget _buildRoomCard(Room room) {
       final aqi = room.currentAQI;
       final aqiColor = Helpers.getAQIColor(aqi);
@@ -695,6 +760,72 @@ import 'dart:async';
               // Sumber data ruangan — tampilkan NAMA device yang dikaitkan.
               const SizedBox(height: 12),
               _buildDeviceBadge(room),
+
+              // Toggle tampilkan/sembunyikan ruangan di Dashboard (global)
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                decoration: BoxDecoration(
+                  color: room.isVisibleOnDashboard
+                      ? AppColors.primary.withOpacity(0.05)
+                      : Colors.grey.withOpacity(0.08),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: room.isVisibleOnDashboard
+                        ? AppColors.primary.withOpacity(0.2)
+                        : AppColors.border,
+                  ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Row(
+                        children: [
+                          const Text(
+                            'Tampilkan di Dashboard',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textPrimary,
+                              fontFamily: 'Inter',
+                            ),
+                          ),
+                          if (!room.isVisibleOnDashboard) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.grey.shade200,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                'Disembunyikan',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.grey.shade700,
+                                  fontFamily: 'Inter',
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    Switch(
+                      value: room.isVisibleOnDashboard,
+                      activeColor: AppColors.primary,
+                      onChanged: _togglingVisibilityIds.contains(room.id)
+                          ? null
+                          : (val) => _toggleRoomVisibility(room, val),
+                    ),
+                  ],
+                ),
+              ),
 
               const SizedBox(height: 10),
               Row(
