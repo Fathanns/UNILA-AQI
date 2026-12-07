@@ -1,9 +1,5 @@
 node_modules/
 .env
-
 .env.local
 .DS_Store
 *.log
-
-# Firebase credentials
-config/firebase-service-account.json
