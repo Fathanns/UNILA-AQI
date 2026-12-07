@@ -19,6 +19,13 @@ const roomSchema = new mongoose.Schema({
     type: String,
     default: null
   },
+  // Kontrol visibilitas global oleh admin:
+  // true  -> tampil di Dashboard & halaman Preferensi Ruangan
+  // false -> disembunyikan dari Dashboard, Preferensi Ruangan, dan notifikasi
+  isVisibleOnDashboard: {
+    type: Boolean,
+    default: true
+  },
   // FIXED: currentAQI nullable — null berarti "belum ada data valid".
   //   - null  → UI tampilkan card abu-abu "Tidak Ada Data"
   //   - 0..500 → nilai AQI normal

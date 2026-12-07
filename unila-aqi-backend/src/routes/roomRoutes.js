@@ -51,6 +51,7 @@ const broadcastRoomUpdate = async (io, room, action, oldData = null) => {
         buildingName: room.buildingName,
         iotDeviceId: room.iotDeviceId,
         iotDeviceName: iotDeviceName,
+        isVisibleOnDashboard: room.isVisibleOnDashboard !== false,
         currentAQI: room.currentAQI,
         currentData: room.currentData,
         createdAt: room.createdAt,
@@ -651,6 +652,54 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Error updating room'
+    });
+  }
+});
+
+// PUT toggle visibilitas ruangan di dashboard (admin only)
+router.put('/:id/visibility', authMiddleware, adminMiddleware, async (req, res) => {
+  try {
+    const { isVisibleOnDashboard } = req.body;
+    if (typeof isVisibleOnDashboard !== 'boolean') {
+      return res.status(400).json({
+        success: false,
+        message: 'isVisibleOnDashboard harus berupa boolean (true/false)'
+      });
+    }
+
+    const room = await Room.findById(req.params.id).populate('building', 'name code');
+    if (!room) {
+      return res.status(404).json({
+        success: false,
+        message: 'Room not found'
+      });
+    }
+
+    room.isVisibleOnDashboard = isVisibleOnDashboard;
+    room.updatedAt = new Date();
+    await room.save();
+
+    const io = req.app.get('socketio');
+    if (io) {
+      await broadcastRoomUpdate(io, room, 'visibility-updated');
+    }
+
+    const iotDeviceName = await resolveDeviceName(room.iotDeviceId);
+    const roomObj = room.toObject();
+    roomObj.iotDeviceName = iotDeviceName;
+
+    res.json({
+      success: true,
+      message: isVisibleOnDashboard
+        ? `Ruangan ${room.name} ditampilkan di dashboard`
+        : `Ruangan ${room.name} disembunyikan dari dashboard`,
+      data: roomObj
+    });
+  } catch (error) {
+    console.error('❌ Error updating room visibility:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Gagal memperbarui visibilitas ruangan'
     });
   }
 });
