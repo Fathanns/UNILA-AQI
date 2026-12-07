@@ -81,9 +81,16 @@ const DOMINANT_RECOMMENDATIONS = {
   },
 };
 
+function normalizePollutantKey(dominant) {
+  if (!dominant) return '';
+  return String(dominant).toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
 function formatNumber(val) {
-  if (typeof val !== 'number' || !Number.isFinite(val)) return null;
-  const rounded = Math.round(val * 100) / 100;
+  if (val === null || val === undefined || val === '') return null;
+  const num = typeof val === 'number' ? val : Number(val);
+  if (!Number.isFinite(num)) return null;
+  const rounded = Math.round(num * 100) / 100;
   return Number.isInteger(rounded)
     ? String(rounded)
     : rounded.toFixed(2).replace(/\.?0+$/, '');
@@ -154,24 +161,28 @@ function getDominantInfo(dominant, currentData) {
   if (!dominant) {
     return { text: '-', value: '', unit: '' };
   }
-  const key = String(dominant).toLowerCase();
+  const key = normalizePollutantKey(dominant);
   const label = DOMINANT_LABELS[key] || String(dominant).toUpperCase();
+  const dataObj =
+    currentData && typeof currentData.toObject === 'function'
+      ? currentData.toObject()
+      : currentData;
   const rawValue =
-    currentData && typeof currentData === 'object' ? currentData[key] : null;
+    dataObj && typeof dataObj === 'object' ? dataObj[key] : null;
   const formattedValue = formatNumber(rawValue);
   if (formattedValue === null) {
     return { text: label, value: '', unit: '' };
   }
   const unit = DOMINANT_UNITS[key] || 'µg/m³';
   return {
-    text: `${label} (${formattedValue} ${unit})`,
+    text: `${label} ${formattedValue} ${unit}`,
     value: formattedValue,
     unit,
   };
 }
 
 function getDominantRecommendation(dominant, severity) {
-  const key = dominant ? String(dominant).toLowerCase() : '';
+  const key = normalizePollutantKey(dominant);
   const pollutantAdvice = DOMINANT_RECOMMENDATIONS[key]?.[severity.key];
   return pollutantAdvice || severity.advice;
 }
