@@ -72,7 +72,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     final roomProvider = Provider.of<RoomProvider>(context, listen: false);
     final needsRecovery =
-        _wasOffline || (roomProvider.hasError && roomProvider.rooms.isEmpty);
+        _wasOffline || (roomProvider.hasError && roomProvider.allRooms.isEmpty);
 
     if (needsRecovery) {
       _wasOffline = false;
@@ -120,7 +120,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (roomProvider.hasError) {
       final isNetwork = Helpers.isNetworkError(roomProvider.errorMessage);
 
-      if (roomProvider.rooms.isEmpty) {
+      if (roomProvider.allRooms.isEmpty) {
         if (isNetwork) {
           Helpers.showServerError(context);
         } else {
@@ -158,7 +158,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     } catch (e) {
       if (_isMounted) {
         if (Helpers.isNetworkError(e)) {
-          if (roomProvider.rooms.isNotEmpty) {
+          if (roomProvider.allRooms.isNotEmpty) {
             Helpers.showOfflineCacheNotice(context);
           } else {
             Helpers.showServerError(context);
@@ -178,7 +178,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (_isMounted && roomProvider.hasError) {
       final isNet = Helpers.isNetworkError(roomProvider.errorMessage);
       if (isNet) {
-        if (roomProvider.rooms.isNotEmpty) {
+        if (roomProvider.allRooms.isNotEmpty) {
           Helpers.showOfflineCacheNotice(context);
         } else {
           Helpers.showServerError(context);
@@ -318,7 +318,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   TextField(
                     controller: _searchController,
                     decoration: InputDecoration(
-                      hintText: '🔍 Cari gedung atau ruangan...',
+                      hintText: '🔍 Search...',
                       filled: true,
                       fillColor: Colors.white,
                       border: OutlineInputBorder(
@@ -376,15 +376,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             ),
           ),
-          // Loading State — hanya jika belum ada data dan bukan sedang menampilkan error
+          // Loading State — hanya jika belum ada data sama sekali dan bukan sedang error
           if ((roomProvider.isLoading || roomProvider.isRefreshing) &&
-              roomProvider.rooms.isEmpty &&
+              roomProvider.allRooms.isEmpty &&
               !roomProvider.hasError)
             const SliverFillRemaining(
-              child: Center(child: CircularProgressIndicator()),
+              hasScrollBody: false,
+              child: Center(
+                child: Padding(
+                  padding: EdgeInsets.only(bottom: 96),
+                  child: CircularProgressIndicator(),
+                ),
+              ),
             )
-          // Error State — tetap tampil (redup saat refresh) agar tidak berkedip ke state kosong
-          else if (roomProvider.hasError && roomProvider.rooms.isEmpty)
+          // Error State — hanya jika data ruangan memang kosong (bukan karena disembunyikan di Preferensi/filter)
+          else if (roomProvider.hasError && roomProvider.allRooms.isEmpty)
             SliverFillRemaining(
               hasScrollBody: false,
               child: Center(
@@ -428,9 +434,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
           // Empty State
           else if (roomProvider.rooms.isEmpty)
             SliverFillRemaining(
+              hasScrollBody: false,
               child: Center(
                 child: Padding(
-                  padding: const EdgeInsets.all(24),
+                  // Kompensasi tinggi search + filter di atas agar posisi visual
+                  // pas di tengah layar secara vertikal.
+                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 96),
                   child: Builder(
                     builder: (context) {
                       final hasSearch = roomProvider.searchQuery.trim().isNotEmpty;
@@ -472,6 +481,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
                       return Column(
                         mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(icon, size: 64, color: Colors.grey),
                           const SizedBox(height: 16),
@@ -484,8 +494,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               height: 1.5,
                             ),
                           ),
-                          const SizedBox(height: 8),
-                          if (hasFilter)
+                          if (hasFilter) ...[
+                            const SizedBox(height: 8),
                             TextButton.icon(
                               onPressed: () {
                                 roomProvider.clearFilters();
@@ -493,21 +503,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               },
                               icon: const Icon(Icons.refresh, size: 18),
                               label: const Text('Reset Filter & Pencarian'),
-                            )
-                          else if (roomProvider.hasHiddenRoomsByPreference)
-                            ElevatedButton.icon(
-                              onPressed: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (context) =>
-                                        const RoomPreferencesScreen(),
-                                  ),
-                                );
-                              },
-                              icon: const Icon(Icons.tune_rounded, size: 18),
-                              label: const Text('Atur Preferensi'),
                             ),
+                          ],
                         ],
                       );
                     },
