@@ -42,7 +42,11 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
       );
 
       if (mounted) {
-        Navigator.pushReplacementNamed(context, '/admin-dashboard');
+        Navigator.pushNamedAndRemoveUntil(
+          context,
+          '/admin-dashboard',
+          (route) => false,
+        );
       }
     } catch (e) {
       if (!mounted) return;
@@ -80,7 +84,7 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
           icon: const Icon(Icons.arrow_back),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text('UNILA Air Quality Index'),
+        title: const Text('JTE Air Quality Index'),
         centerTitle: true,
       ),
       body: SingleChildScrollView(

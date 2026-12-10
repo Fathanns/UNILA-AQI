@@ -12,6 +12,67 @@ class RoomCard extends StatelessWidget {
     this.onTap,
   });
 
+  Widget? _buildDominantPollutantCell(RoomData data, String? dominant) {
+    switch (dominant) {
+      case 'pm25':
+        return _buildParameterCell(
+          label: 'PM2.5',
+          value: Helpers.formatSensorValue(data.pm25),
+          unit: 'µg/m³',
+          status: Helpers.getPM25Status(data.pm25),
+          color: Helpers.getPM25Color(data.pm25),
+          isDominant: true,
+        );
+      case 'pm10':
+        return _buildParameterCell(
+          label: 'PM10',
+          value: Helpers.formatSensorValue(data.pm10),
+          unit: 'µg/m³',
+          status: Helpers.getPM10Status(data.pm10),
+          color: Helpers.getPM10Color(data.pm10),
+          isDominant: true,
+        );
+      case 'co':
+        return _buildParameterCell(
+          label: 'CO',
+          value: Helpers.formatSensorValue(data.co),
+          unit: 'µg/m³',
+          status: Helpers.getCOStatus(data.co),
+          color: Helpers.getCOColor(data.co),
+          isDominant: true,
+        );
+      case 'so2':
+        return _buildParameterCell(
+          label: 'SO2',
+          value: Helpers.formatSensorValue(data.so2),
+          unit: 'µg/m³',
+          status: Helpers.getSO2Status(data.so2),
+          color: Helpers.getSO2Color(data.so2),
+          isDominant: true,
+        );
+      case 'o3':
+        return _buildParameterCell(
+          label: 'O3',
+          value: Helpers.formatSensorValue(data.o3),
+          unit: 'µg/m³',
+          status: Helpers.getO3Status(data.o3),
+          color: Helpers.getO3Color(data.o3),
+          isDominant: true,
+        );
+      case 'no2':
+        return _buildParameterCell(
+          label: 'NO2',
+          value: Helpers.formatSensorValue(data.no2),
+          unit: 'µg/m³',
+          status: Helpers.getNO2Status(data.no2),
+          color: Helpers.getNO2Color(data.no2),
+          isDominant: true,
+        );
+      default:
+        return null;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final aqi = room.currentAQI;
@@ -19,6 +80,8 @@ class RoomCard extends StatelessWidget {
     final aqiLabel = Helpers.getAQILabel(aqi);
     final hasAnyData = room.hasAnyData;
     final dominantPollutant = Helpers.getDominantPollutant(room.currentData);
+    final dominantCell =
+        _buildDominantPollutantCell(room.currentData, dominantPollutant);
 
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 8, horizontal: 0),
@@ -35,6 +98,7 @@ class RoomCard extends StatelessWidget {
               // Header
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
                     child: Column(
@@ -46,8 +110,9 @@ class RoomCard extends StatelessWidget {
                             fontSize: 18,
                             fontWeight: FontWeight.w700,
                             color: Color(0xFF212529),
+                            height: 1.25,
                           ),
-                          overflow: TextOverflow.ellipsis,
+                          softWrap: true,
                         ),
                         const SizedBox(height: 2),
                         Text(
@@ -56,11 +121,12 @@ class RoomCard extends StatelessWidget {
                             fontSize: 12,
                             color: Color(0xFF6C757D),
                           ),
-                          overflow: TextOverflow.ellipsis,
+                          softWrap: true,
                         ),
                       ],
                     ),
                   ),
+                  const SizedBox(width: 12),
                   Container(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -129,7 +195,7 @@ class RoomCard extends StatelessWidget {
 
               const SizedBox(height: 20),
 
-              // Grid param dinamis — card yang null otomatis hilang
+              // Ringkasan parameter: polutan dominan, suhu, dan waktu update
               GridView.count(
                 physics: const NeverScrollableScrollPhysics(),
                 shrinkWrap: true,
@@ -138,79 +204,17 @@ class RoomCard extends StatelessWidget {
                 crossAxisSpacing: 12,
                 childAspectRatio: 1.1,
                 children: [
-                  if (room.currentData.hasPM25)
-                    _buildParameterCell(
-                      label: 'PM2.5',
-                      value: Helpers.formatSensorValue(room.currentData.pm25),
-                      unit: 'µg/m³',
-                      status: Helpers.getPM25Status(room.currentData.pm25),
-                      color: Helpers.getPM25Color(room.currentData.pm25),
-                      isDominant: dominantPollutant == 'pm25',
-                    ),
-                  if (room.currentData.hasPM10)
-                    _buildParameterCell(
-                      label: 'PM10',
-                      value: Helpers.formatSensorValue(room.currentData.pm10),
-                      unit: 'µg/m³',
-                      status: Helpers.getPM10Status(room.currentData.pm10),
-                      color: Helpers.getPM10Color(room.currentData.pm10),
-                      isDominant: dominantPollutant == 'pm10',
-                    ),
-                  if (room.currentData.hasCO)
-                    _buildParameterCell(
-                      label: 'CO',
-                      value: Helpers.formatSensorValue(room.currentData.co),
-                      unit: 'µg/m³',
-                      status: Helpers.getCOStatus(room.currentData.co),
-                      color: Helpers.getCOColor(room.currentData.co),
-                      isDominant: dominantPollutant == 'co',
-                    ),
-                  if (room.currentData.hasSO2)
-                    _buildParameterCell(
-                      label: 'SO2',
-                      value: Helpers.formatSensorValue(room.currentData.so2),
-                      unit: 'µg/m³',
-                      status: Helpers.getSO2Status(room.currentData.so2),
-                      color: Helpers.getSO2Color(room.currentData.so2),
-                      isDominant: dominantPollutant == 'so2',
-                    ),
-                  if (room.currentData.hasO3)
-                    _buildParameterCell(
-                      label: 'O3',
-                      value: Helpers.formatSensorValue(room.currentData.o3),
-                      unit: 'µg/m³',
-                      status: Helpers.getO3Status(room.currentData.o3),
-                      color: Helpers.getO3Color(room.currentData.o3),
-                      isDominant: dominantPollutant == 'o3',
-                    ),
-                  if (room.currentData.hasNO2)
-                    _buildParameterCell(
-                      label: 'NO2',
-                      value: Helpers.formatSensorValue(room.currentData.no2),
-                      unit: 'µg/m³',
-                      status: Helpers.getNO2Status(room.currentData.no2),
-                      color: Helpers.getNO2Color(room.currentData.no2),
-                      isDominant: dominantPollutant == 'no2',
-                    ),
+                  if (dominantCell != null) dominantCell,
                   if (room.currentData.hasTemperature)
                     _buildParameterCell(
                       label: 'SUHU',
-                      value: Helpers.formatSensorValue(room.currentData.temperature),
+                      value:
+                          Helpers.formatSensorValue(room.currentData.temperature),
                       unit: '°C',
                       status: Helpers.getTemperatureStatus(
                           room.currentData.temperature),
                       color: Helpers.getTemperatureColor(
                           room.currentData.temperature),
-                    ),
-                  if (room.currentData.hasHumidity)
-                    _buildParameterCell(
-                      label: 'LEMBAB',
-                      value: Helpers.formatSensorValue(room.currentData.humidity),
-                      unit: '%',
-                      status: Helpers.getHumidityStatus(
-                          room.currentData.humidity),
-                      color: Helpers.getHumidityColor(
-                          room.currentData.humidity),
                     ),
                   _buildLastUpdateCell(room),
                 ],
@@ -222,7 +226,6 @@ class RoomCard extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.start,
                 children: [
-                  
                   if (!hasAnyData && aqi == null)
                     Padding(
                       padding: const EdgeInsets.only(left: 8),

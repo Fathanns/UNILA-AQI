@@ -620,7 +620,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       }
 
       // --- AQI ---
-      if (text.startsWith('AQI:')) {
+      if (text.startsWith('ISPU:') || text.startsWith('AQI:')) {
         if (aqi == null || aqi < 0) return _RecSeverity.warning;
         if (aqi <= 50) return _RecSeverity.normal;
         if (aqi <= 100) return _RecSeverity.warning;

@@ -77,29 +77,47 @@ class MyApp extends StatelessWidget {
 
     return MaterialApp(
       navigatorKey: SessionGuardService.navigatorKey,
-      title: 'UNILA Air Quality Index',
+      title: 'JTE Air Quality Index',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       initialRoute: initialNotificationRoom == null
           ? defaultRoute
           : (hasValidAdminSession ? '/admin-dashboard' : '/dashboard'),
-      onGenerateInitialRoutes: initialNotificationRoom != null
-          ? (_) => [
-                MaterialPageRoute(
-                  settings: RouteSettings(
-                    name: hasValidAdminSession
-                        ? '/admin-dashboard'
-                        : '/dashboard',
-                  ),
-                  builder: (_) =>
-                      DashboardScreen(isAdminMode: hasValidAdminSession),
-                ),
-                MaterialPageRoute(
-                  builder: (_) =>
-                      RoomDetailScreen(room: initialNotificationRoom!),
-                ),
-              ]
-          : null,
+      // Selalu bangun initial routes secara eksplisit agar initialRoute
+      // '/admin-dashboard' tidak otomatis menumpuk '/' (ModeSelectionScreen) di bawahnya.
+      onGenerateInitialRoutes: (_) {
+        if (initialNotificationRoom != null) {
+          return [
+            MaterialPageRoute(
+              settings: RouteSettings(
+                name: hasValidAdminSession ? '/admin-dashboard' : '/dashboard',
+              ),
+              builder: (_) =>
+                  DashboardScreen(isAdminMode: hasValidAdminSession),
+            ),
+            MaterialPageRoute(
+              builder: (_) =>
+                  RoomDetailScreen(room: initialNotificationRoom!),
+            ),
+          ];
+        }
+
+        if (hasValidAdminSession) {
+          return [
+            MaterialPageRoute(
+              settings: const RouteSettings(name: '/admin-dashboard'),
+              builder: (_) => const DashboardScreen(isAdminMode: true),
+            ),
+          ];
+        }
+
+        return [
+          MaterialPageRoute(
+            settings: const RouteSettings(name: '/'),
+            builder: (_) => const ModeSelectionScreen(),
+          ),
+        ];
+      },
 
       // ✅ Localization: dukung Bahasa Indonesia
       localizationsDelegates: const [

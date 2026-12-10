@@ -115,48 +115,63 @@ class AQIInfoRepository {
     return [
       AQICategory(
         name: 'Baik',
-        description: 'Kualitas udara sangat baik, tidak menimbulkan risiko kesehatan',
+        description:
+            'Kualitas udara sangat baik, tidak menimbulkan risiko kesehatan',
         color: AppColors.aqiGood,
         min: 0,
         max: 50,
-        healthEffect: 'Tingkat kualitas udara yang sangat baik, tidak memberikan efek negatif terhadap manusia, hewan, dan tumbuhan.',
-        recommendation: 'Aman untuk perkuliahan normal dengan durasi berapa pun. Tidak perlu tindakan khusus.',
+        healthEffect:
+            'Kualitas udara sangat baik dan tidak menimbulkan dampak negatif bagi kesehatan manusia, hewan, maupun tumbuhan.',
+        recommendation:
+            'Aktivitas perkuliahan dapat berlangsung normal tanpa batasan durasi. Tidak diperlukan tindakan khusus.',
       ),
       AQICategory(
         name: 'Sedang',
-        description: 'Kualitas udara masih dapat diterima pada kesehatan manusia, hewan, dan tumbuhan',
+        description:
+            'Kualitas udara masih dapat diterima pada kesehatan manusia, hewan, dan tumbuhan',
         color: AppColors.aqiModerate,
         min: 51,
         max: 100,
-        healthEffect: 'Tingkat kualitas udara masih dapat diterima; kelompok sensitif mungkin merasakan efek ringan.',
-        recommendation: 'Perkuliahan tatap muka tetap aman. Pastikan ruangan bebas debu berlebih. Kelompok sensitif sebaiknya tidak duduk dekat jendela/sumber polusi.',
+        healthEffect:
+            'Kualitas udara masih dapat diterima, namun kelompok sensitif (seperti penderita asma atau alergi) berpotensi mengalami keluhan ringan.',
+        recommendation:
+            'Perkuliahan tatap muka tetap aman dilakukan. Jaga kebersihan ruangan dari debu berlebih, dan kelompok sensitif disarankan menghindari posisi duduk di dekat jendela atau sumber polusi.',
       ),
       AQICategory(
         name: 'Tidak Sehat',
-        description: 'Tingkat kualitas udara bersifat merugikan pada manusia, hewan, dan tumbuhan',
+        description:
+            'Tingkat kualitas udara bersifat merugikan pada manusia, hewan, dan tumbuhan',
         color: AppColors.aqiUnhealthySensitive,
         min: 101,
         max: 200,
-        healthEffect: 'Setiap orang mulai berisiko mengalami gangguan kesehatan; kelompok sensitif dapat mengalami efek lebih serius.',
-        recommendation: 'Kurangi aktivitas fisik berat di ruangan. Nyalakan air purifier bila tersedia. Pertimbangkan memindahkan kelas ke ruangan dengan ventilasi lebih baik.',
+        healthEffect:
+            'Seluruh penghuni ruangan mulai berisiko mengalami gangguan kesehatan, sementara kelompok sensitif dapat mengalami dampak yang lebih serius.',
+        recommendation:
+            'Kurangi aktivitas fisik berat di dalam ruangan dan aktifkan air purifier bila tersedia. Pertimbangkan memindahkan kegiatan ke ruangan dengan ventilasi yang lebih baik.',
       ),
       AQICategory(
         name: 'Sangat Tidak Sehat',
-        description: 'Tingkat kualitas udara dapat meningkatkan risiko kesehatan pada sejumlah segmen populasi yang terpapar',
+        description:
+            'Tingkat kualitas udara dapat meningkatkan risiko kesehatan pada sejumlah segmen populasi yang terpapar',
         color: AppColors.aqiUnhealthy,
         min: 201,
         max: 300,
-        healthEffect: 'Peringatan kesehatan serius; seluruh penghuni ruangan berisiko mengalami gangguan pernapasan.',
-        recommendation: 'Wajib memakai masker di dalam ruangan. Nyalakan air purifier kecepatan maksimum. Batasi durasi tatap muka.',
+        healthEffect:
+            'Peringatan kesehatan serius, seluruh penghuni ruangan berisiko tinggi mengalami gangguan pernapasan dan iritasi.',
+        recommendation:
+            'Gunakan masker selama berada di dalam ruangan, nyalakan air purifier pada kecepatan maksimum, dan batasi durasi perkuliahan tatap muka.',
       ),
       AQICategory(
         name: 'Berbahaya',
-        description: 'Tingkat kualitas udara yang dapat merugikan kesehatan serius dan perlu penanganan cepat',
+        description:
+            'Tingkat kualitas udara yang dapat merugikan kesehatan serius dan perlu penanganan cepat',
         color: AppColors.aqiHazardous,
         min: 301,
         max: 500,
-        healthEffect: 'Kondisi darurat kesehatan; dampak serius pada seluruh populasi.',
-        recommendation: 'Tidak ada aktivitas akademik tatap muka. Alihkan seluruhnya ke daring.',
+        healthEffect:
+            'Kondisi darurat kesehatan, berisiko menimbulkan dampak serius bagi seluruh penghuni ruangan tanpa terkecuali.',
+        recommendation:
+            'Hentikan seluruh aktivitas akademik tatap muka di ruangan ini dan alihkan sepenuhnya ke metode daring.',
       ),
     ];
   }

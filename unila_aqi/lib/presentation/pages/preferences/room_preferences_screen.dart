@@ -16,6 +16,7 @@ class RoomPreferencesScreen extends StatefulWidget {
 class _RoomPreferencesScreenState extends State<RoomPreferencesScreen> {
   final TextEditingController _searchController = TextEditingController();
   final RoomPreferenceService _preferenceService = RoomPreferenceService();
+  final Map<String, bool> _expandedBuildings = {};
 
   @override
   void initState() {
@@ -327,6 +328,7 @@ class _RoomPreferencesScreenState extends State<RoomPreferencesScreen> {
     final activeInBuilding =
         rooms.where((r) => _preferenceService.isRoomVisible(r.id)).length;
     final anyActive = activeInBuilding > 0;
+    final isExpanded = _expandedBuildings[buildingName] ?? false;
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
@@ -339,7 +341,13 @@ class _RoomPreferencesScreenState extends State<RoomPreferencesScreen> {
       child: Theme(
         data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
         child: ExpansionTile(
-          initiallyExpanded: true,
+          key: ValueKey<String>(buildingName),
+          initiallyExpanded: isExpanded,
+          onExpansionChanged: (expanded) {
+            setState(() {
+              _expandedBuildings[buildingName] = expanded;
+            });
+          },
           tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
           childrenPadding: const EdgeInsets.only(bottom: 8),
           leading: Container(
@@ -386,7 +394,15 @@ class _RoomPreferencesScreenState extends State<RoomPreferencesScreen> {
                   );
                 },
               ),
-              const Icon(Icons.expand_more, color: AppColors.textSecondary),
+              AnimatedRotation(
+                turns: isExpanded ? 0.5 : 0,
+                duration: const Duration(milliseconds: 220),
+                child: const Icon(
+                  Icons.expand_more_rounded,
+                  color: AppColors.textSecondary,
+                  size: 24,
+                ),
+              ),
             ],
           ),
           children: [

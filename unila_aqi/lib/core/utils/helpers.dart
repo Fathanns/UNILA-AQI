@@ -913,42 +913,44 @@ class Helpers {
     }
 
     // 1. AQI
-    if (aqi <= 50) {
-      recommendations.add(
-          'ISPU: Aman untuk perkuliahan normal dengan durasi berapa pun. Tidak perlu tindakan khusus.');
-    } else if (aqi <= 100) {
-      recommendations.add(
-          'ISPU: Perkuliahan tatap muka tetap aman. Pastikan ruangan bebas debu berlebih. Kelompok sensitif sebaiknya tidak duduk dekat jendela/sumber polusi.');
-    } else if (aqi <= 200) {
-      recommendations.add(
-          'ISPU: Kurangi aktivitas fisik berat di ruangan. Nyalakan air purifier bila tersedia. Pertimbangkan memindahkan kelas ke ruangan dengan ventilasi lebih baik.');
-    } else if (aqi <= 300) {
-      recommendations.add(
-          'ISPU: Wajib memakai masker di dalam ruangan. Nyalakan air purifier kecepatan maksimum. Batasi durasi tatap muka.');
-    } else {
-      recommendations.add(
-          'ISPU: Tidak ada aktivitas akademik tatap muka. Alihkan seluruhnya ke daring.');
-    }
+    // if (aqi <= 50) {
+    //   recommendations.add(
+    //       'ISPU: Aman untuk perkuliahan normal dengan durasi berapa pun. Tidak perlu tindakan khusus.');
+    // } else if (aqi <= 100) {
+    //   recommendations.add(
+    //       'ISPU: Perkuliahan tatap muka tetap aman. Pastikan ruangan bebas debu berlebih. Kelompok sensitif sebaiknya tidak duduk dekat jendela/sumber polusi.');
+    // } else if (aqi <= 200) {
+    //   recommendations.add(
+    //       'ISPU: Kurangi aktivitas fisik berat di ruangan. Nyalakan air purifier bila tersedia. Pertimbangkan memindahkan kelas ke ruangan dengan ventilasi lebih baik.');
+    // } else if (aqi <= 300) {
+    //   recommendations.add(
+    //       'ISPU: Wajib memakai masker di dalam ruangan. Nyalakan air purifier kecepatan maksimum. Batasi durasi tatap muka.');
+    // } else {
+    //   recommendations.add(
+    //       'ISPU: Tidak ada aktivitas akademik tatap muka. Alihkan seluruhnya ke daring.');
+    // }
 
     // 2. PM2.5 (Permen LHK P.14/2020)
     final pm25 = data.pm25;
     if (pm25 != null) {
       if (pm25 < 0) {
-        recommendations.add('PM2.5: Nilai tidak valid. Periksa kondisi atau kalibrasi sensor.');
+        recommendations.add(
+            'PM2.5: Nilai tidak valid. Periksa kondisi atau kalibrasi sensor.');
       } else if (pm25 <= 15.5) {
-        recommendations.add('PM2.5: Aman untuk perkuliahan. Jaga kebersihan lantai dan meja.');
+        recommendations.add(
+            'PM2.5: Aman untuk aktivitas perkuliahan normal. Tetap jaga kebersihan lantai dan meja.');
       } else if (pm25 <= 55.4) {
         recommendations.add(
-            'PM2.5: Nyalakan air purifier bila ada. Hindari aktivitas berdebu.');
+            'PM2.5: Aktifkan air purifier bila tersedia dan hindari aktivitas yang menimbulkan debu.');
       } else if (pm25 <= 150.4) {
         recommendations.add(
-            'PM2.5: Wajib nyalakan air purifier. Masker disarankan. Tutup jendela.');
+            'PM2.5: Nyalakan air purifier dan disarankan mengenakan masker selama berada di ruangan.');
       } else if (pm25 <= 250.4) {
         recommendations.add(
-            'PM2.5: Masker wajib (surgical/N95). Air purifier kecepatan maksimum.');
+            'PM2.5: Gunakan masker selama di dalam ruangan dan atur air purifier pada kecepatan maksimum.');
       } else {
         recommendations.add(
-            'PM2.5: Tidak ada aktivitas tatap muka. Evakuasi ruangan bila perlu.');
+            'PM2.5: Hentikan aktivitas tatap muka dan segera evakuasi ruangan bila diperlukan.');
       }
     }
 
@@ -956,21 +958,23 @@ class Helpers {
     final pm10 = data.pm10;
     if (pm10 != null) {
       if (pm10 < 0) {
-        recommendations.add('PM10: Nilai tidak valid. Periksa kondisi atau kalibrasi sensor.');
+        recommendations.add(
+            'PM10: Nilai tidak valid. Periksa kondisi atau kalibrasi sensor.');
       } else if (pm10 <= 50) {
-        recommendations.add('PM10: Aman. Jaga kebersihan lantai dan meja.');
+        recommendations.add(
+            'PM10: Aman untuk aktivitas perkuliahan normal. Tetap jaga kebersihan lantai dan meja.');
       } else if (pm10 <= 150) {
         recommendations.add(
-            'PM10: Bersihkan kelas secara basah (pel basah) sebelum perkuliahan.');
+            'PM10: Bersihkan ruangan dengan metode basah (pel basah) sebelum perkuliahan dimulai.');
       } else if (pm10 <= 350) {
         recommendations.add(
-            'PM10: Masker disarankan. Nyalakan air purifier. Tutup jendela.');
+            'PM10: Aktifkan air purifier dan disarankan mengenakan masker selama berada di ruangan.');
       } else if (pm10 <= 420) {
         recommendations.add(
-            'PM10: Masker wajib. Air purifier kecepatan maksimum. Batasi aktivitas fisik.');
+            'PM10: Gunakan masker, atur air purifier pada kecepatan maksimum, dan batasi aktivitas fisik di dalam ruangan.');
       } else {
         recommendations.add(
-            'PM10: Tidak ada aktivitas tatap muka. Evakuasi. Investigasi sumber debu.');
+            'PM10: Hentikan aktivitas tatap muka, segera evakuasi ruangan, dan periksa sumber debu.');
       }
     }
 
@@ -978,21 +982,22 @@ class Helpers {
     final co = data.co;
     if (co != null) {
       if (co < 0) {
-        recommendations.add('CO: Nilai tidak valid. Periksa kondisi atau kalibrasi sensor.');
+        recommendations.add(
+            'CO: Nilai tidak valid. Periksa kondisi atau kalibrasi sensor.');
       } else if (co <= 4000) {
-        recommendations.add('CO: Aman untuk perkuliahan normal.');
+        recommendations.add('CO: Aman untuk aktivitas perkuliahan normal.');
       } else if (co <= 8000) {
         recommendations.add(
-            'CO: Pastikan ventilasi mekanis/AC fresh air berjalan.');
+            'CO: Pastikan ventilasi mekanis dan sirkulasi udara segar AC berfungsi dengan baik.');
       } else if (co <= 15000) {
         recommendations.add(
-            'CO: Buka jendela/pintu untuk ventilasi silang. Nyalakan exhaust fan.');
+            'CO: Buka jendela dan pintu untuk ventilasi silang, lalu nyalakan exhaust fan.');
       } else if (co <= 30000) {
         recommendations.add(
-            'CO: Ventilasi darurat — buka semua akses udara, exhaust maksimum.');
+            'CO: Lakukan ventilasi darurat dengan membuka seluruh akses udara dan menyalakan exhaust fan pada kecepatan maksimum.');
       } else {
         recommendations.add(
-            'CO: Evakuasi ruangan. Investigasi segera (sistem HVAC, kebocoran).');
+            'CO: Segera evakuasi ruangan dan periksa sistem HVAC atau potensi kebocoran gas.');
       }
     }
 
@@ -1000,65 +1005,68 @@ class Helpers {
     final so2 = data.so2;
     if (so2 != null) {
       if (so2 < 0) {
-        recommendations.add('SO2: Nilai tidak valid. Periksa kondisi atau kalibrasi sensor.');
+        recommendations.add(
+            'SO2: Nilai tidak valid. Periksa kondisi atau kalibrasi sensor.');
       } else if (so2 <= 52) {
-        recommendations.add('SO2: Aman untuk perkuliahan normal.');
+        recommendations.add('SO2: Aman untuk aktivitas perkuliahan normal.');
       } else if (so2 <= 180) {
         recommendations.add(
-            'SO2: Pastikan ventilasi ruangan baik. Hindari sumber pembakaran di sekitar ruangan.');
+            'SO2: Pastikan ventilasi ruangan berjalan baik dan hindari sumber pembakaran di sekitar ruangan.');
       } else if (so2 <= 400) {
         recommendations.add(
-            'SO2: Nyalakan ventilasi/exhaust. Masker disarankan. Kurangi aktivitas fisik berat.');
+            'SO2: Aktifkan ventilasi atau exhaust fan, kurangi aktivitas fisik berat, dan disarankan mengenakan masker.');
       } else if (so2 <= 800) {
         recommendations.add(
-            'SO2: Masker wajib. Ventilasi maksimum. Pertimbangkan relokasi kelas atau daring.');
+            'SO2: Gunakan masker, maksimalkan ventilasi ruangan, dan pertimbangkan memindahkan kelas atau mengalihkannya ke daring.');
       } else {
         recommendations.add(
-            'SO2: Evakuasi ruangan. Investigasi sumber gas sulfur segera.');
+            'SO2: Segera evakuasi ruangan dan lakukan pemeriksaan terhadap sumber gas sulfur.');
       }
     }
 
-    // 6. O3
-    final o3 = data.o3;
-    if (o3 != null) {
-      if (o3 < 0) {
-        recommendations.add('O3: Nilai tidak valid. Periksa kondisi atau kalibrasi sensor.');
-      } else if (o3 <= 120) {
-        recommendations.add('O3: Aman untuk perkuliahan normal.');
-      } else if (o3 <= 235) {
-        recommendations.add(
-            'O3: Kelompok sensitif sebaiknya mengurangi aktivitas fisik berat.');
-      } else if (o3 <= 400) {
-        recommendations.add(
-            'O3: Kurangi aktivitas fisik berat. Masker disarankan. Nyalakan air purifier bila ada.');
-      } else if (o3 <= 800) {
-        recommendations.add(
-            'O3: Masker wajib. Batasi durasi tatap muka. Pertimbangkan daring.');
-      } else {
-        recommendations.add(
-            'O3: Tidak ada aktivitas tatap muka. Evakuasi ruangan. Investigasi sumber ozon.');
-      }
-    }
-
-    // 7. NO2
+    // 6. NO2
     final no2 = data.no2;
     if (no2 != null) {
       if (no2 < 0) {
-        recommendations.add('NO2: Nilai tidak valid. Periksa kondisi atau kalibrasi sensor.');
+        recommendations.add(
+            'NO2: Nilai tidak valid. Periksa kondisi atau kalibrasi sensor.');
       } else if (no2 <= 80) {
-        recommendations.add('NO2: Aman untuk perkuliahan normal.');
+        recommendations.add('NO2: Aman untuk aktivitas perkuliahan normal.');
       } else if (no2 <= 200) {
         recommendations.add(
-            'NO2: Pastikan ventilasi baik. Hindari sumber pembakaran di dalam ruangan.');
+            'NO2: Pastikan sirkulasi udara ruangan baik dan hindari sumber pembakaran di dalam ruangan.');
       } else if (no2 <= 1130) {
         recommendations.add(
-            'NO2: Nyalakan exhaust/ventilasi. Masker disarankan. Kurangi kapasitas ruangan.');
+            'NO2: Nyalakan ventilasi atau exhaust fan, kurangi kepadatan penghuni ruangan, dan disarankan mengenakan masker.');
       } else if (no2 <= 2260) {
         recommendations.add(
-            'NO2: Masker wajib. Ventilasi darurat. Pertimbangkan mengosongkan ruangan sementara.');
+            'NO2: Gunakan masker, lakukan ventilasi darurat, dan pertimbangkan mengosongkan ruangan sementara.');
       } else {
         recommendations.add(
-            'NO2: Evakuasi ruangan. Investigasi kebocoran gas/sistem HVAC segera.');
+            'NO2: Segera evakuasi ruangan dan periksa sistem HVAC atau potensi kebocoran gas.');
+      }
+    }
+
+    // 7. O3
+    final o3 = data.o3;
+    if (o3 != null) {
+      if (o3 < 0) {
+        recommendations.add(
+            'O3: Nilai tidak valid. Periksa kondisi atau kalibrasi sensor.');
+      } else if (o3 <= 120) {
+        recommendations.add('O3: Aman untuk aktivitas perkuliahan normal.');
+      } else if (o3 <= 235) {
+        recommendations.add(
+            'O3: Kelompok sensitif disarankan mengurangi aktivitas fisik berat di dalam ruangan.');
+      } else if (o3 <= 400) {
+        recommendations.add(
+            'O3: Kurangi aktivitas fisik berat, aktifkan air purifier bila tersedia, dan disarankan mengenakan masker.');
+      } else if (o3 <= 800) {
+        recommendations.add(
+            'O3: Gunakan masker, batasi durasi perkuliahan tatap muka, dan pertimbangkan pengalihan ke daring.');
+      } else {
+        recommendations.add(
+            'O3: Hentikan aktivitas tatap muka, segera evakuasi ruangan, dan periksa sumber ozon.');
       }
     }
 
@@ -1066,7 +1074,8 @@ class Helpers {
     final temp = data.temperature;
     if (temp != null) {
       if (temp < 0) {
-        recommendations.add('Suhu: Nilai tidak valid. Periksa kondisi atau kalibrasi sensor.');
+        recommendations.add(
+            'Suhu: Nilai tidak valid. Periksa kondisi atau kalibrasi sensor.');
       } else if (temp < 20.5) {
         recommendations.add(
             'Suhu: Terlalu dingin. Naikkan suhu AC atau matikan sementara, dan gunakan pakaian hangat.');
@@ -1081,7 +1090,7 @@ class Helpers {
             'Suhu: Hangat nyaman. Pastikan sirkulasi udara baik atau nyalakan AC/kipas secukupnya.');
       } else {
         recommendations.add(
-            'Suhu: Panas. Nyalakan AC/kipas, buka ventilasi bila AC tidak tersedia, dan sediakan air minum.');
+            'Suhu: Terlalu panas. Nyalakan AC/kipas, buka ventilasi bila AC tidak tersedia, dan sediakan air minum.');
       }
     }
 
@@ -1089,7 +1098,8 @@ class Helpers {
     final humidity = data.humidity;
     if (humidity != null) {
       if (humidity < 0) {
-        recommendations.add('Kelembaban: Nilai tidak valid. Periksa kondisi atau kalibrasi sensor.');
+        recommendations.add(
+            'Kelembaban: Nilai tidak valid. Periksa kondisi atau kalibrasi sensor.');
       } else if (humidity < 40) {
         recommendations.add(
             'Kelembaban: Udara terlalu kering (kurang lembab). Gunakan humidifier, hindari AC terlalu dingin, dan perbanyak minum air.');

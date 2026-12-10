@@ -1,7 +1,7 @@
 # File: pubspec.yaml
 
 name: unila_aqi
-description: UNILA Air Quality Index Monitoring System
+description: JTE Air Quality Index Monitoring System
 version: 1.0.0+1
 
 environment:

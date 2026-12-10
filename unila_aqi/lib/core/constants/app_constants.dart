@@ -5,9 +5,9 @@ class AppConstants {
   static const String socketUrl = 'https://api.vynsx.my.id'; // WebSocket URL
   
   // App Information
-  static const String appName = 'UNILA Air Quality Index';
+  static const String appName = 'JTE Air Quality Index';
   static const String appVersion = '1.0.0';
-  static const String appDescription = 'Sistem Monitoring Kualitas Udara UNILA';
+  static const String appDescription = 'Sistem Monitoring Kualitas Udara JTE';
   
   // Time Intervals
   static const int autoRefreshInterval = 60; // seconds

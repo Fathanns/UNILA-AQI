@@ -262,7 +262,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
           icon: const Icon(Icons.arrow_back),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text('UNILA Air Quality Index'),
+        title: const Text('JTE Air Quality Index'),
         centerTitle: true,
       ),
       body: SingleChildScrollView(
