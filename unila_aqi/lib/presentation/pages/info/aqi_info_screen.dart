@@ -11,15 +11,92 @@ class AQIInfoScreen extends StatefulWidget {
 }
 
 class _AQIInfoScreenState extends State<AQIInfoScreen> {
+  static const double _guidePreviewMaxHeight = 420.0;
+
+  static const List<String> _guideImageAssets = [
+    'assets/images/dashboard.jpeg',
+    'assets/images/room_card.jpeg',
+    'assets/images/appbar.jpeg',
+    'assets/images/red_indicator.jpeg',
+    'assets/images/search1.jpeg',
+    'assets/images/search2.jpeg',
+    'assets/images/filter1.jpeg',
+    'assets/images/filter2.jpeg',
+    'assets/images/sort.jpeg',
+    'assets/images/drawer_pengunjung.jpeg',
+    'assets/images/room_detail.png',
+    'assets/images/rekomendasi_keseahtan1.jpeg',
+    'assets/images/rekomendasi_keseahtan2.jpeg',
+    'assets/images/grafik24jam.jpeg',
+    'assets/images/grafikharian.jpg',
+    'assets/images/grafiktrend.png',
+    'assets/images/notifikasi.jpeg',
+    'assets/images/prefrensi.png',
+    'assets/images/notif.png',
+    'assets/images/switchtampil.png',
+    'assets/images/preferensiruangan.png',
+  ];
+
+  static int? _precachedGuideHeight;
+  static bool _isPrecachingGuides = false;
+
   final AQIInfoRepository _repository = AQIInfoRepository();
   AQIInfo? _aqiInfo;
   bool _isLoading = true;
   String? _error;
+  bool _precacheScheduled = false;
 
   @override
   void initState() {
     super.initState();
     _loadData();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_precacheScheduled) {
+      _precacheScheduled = true;
+      final targetHeight = _previewCacheHeight(context);
+      if (_precachedGuideHeight != targetHeight && !_isPrecachingGuides) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            _precacheGuideImages(targetHeight);
+          }
+        });
+      }
+    }
+  }
+
+  int _previewCacheHeight(BuildContext context) {
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    return (_guidePreviewMaxHeight * dpr).round().clamp(420, 1080);
+  }
+
+  Future<void> _precacheGuideImages(int targetHeight) async {
+    _isPrecachingGuides = true;
+    try {
+      const batchSize = 3;
+      for (var i = 0; i < _guideImageAssets.length; i += batchSize) {
+        if (!mounted) return;
+        final end = (i + batchSize > _guideImageAssets.length)
+            ? _guideImageAssets.length
+            : i + batchSize;
+        final batch = _guideImageAssets.sublist(i, end);
+        await Future.wait(
+          batch.map(
+            (path) => precacheImage(
+              ResizeImage(AssetImage(path), height: targetHeight),
+              context,
+              onError: (_, __) {},
+            ),
+          ),
+        );
+      }
+      _precachedGuideHeight = targetHeight;
+    } finally {
+      _isPrecachingGuides = false;
+    }
   }
 
   Future<void> _loadData() async {
@@ -1919,6 +1996,7 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
   }
 
   Widget _guideImage(String assetPath, {String? caption}) {
+    final previewCacheHeight = _previewCacheHeight(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
@@ -1953,6 +2031,7 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
                           child: Image.asset(
                             assetPath,
                             fit: BoxFit.contain,
+                            gaplessPlayback: true,
                           ),
                         ),
                       ),
@@ -1978,10 +2057,15 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(11),
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 420),
+                  constraints: const BoxConstraints(
+                    maxHeight: _guidePreviewMaxHeight,
+                  ),
                   child: Image.asset(
                     assetPath,
                     fit: BoxFit.contain,
+                    cacheHeight: previewCacheHeight,
+                    filterQuality: FilterQuality.medium,
+                    gaplessPlayback: true,
                     errorBuilder: (_, __, ___) => const Padding(
                       padding: EdgeInsets.all(24),
                       child: Column(
