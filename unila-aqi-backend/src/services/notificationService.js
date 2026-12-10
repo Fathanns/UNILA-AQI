@@ -33,51 +33,51 @@ const DOMINANT_UNITS = {
 const DOMINANT_RECOMMENDATIONS = {
   pm25: {
     tidak_sehat:
-      'Wajib nyalakan air purifier. Masker disarankan. Tutup jendela.',
+      'Nyalakan air purifier dan disarankan mengenakan masker selama berada di ruangan.',
     sangat_tidak_sehat:
-      'Masker wajib (surgical/N95). Air purifier kecepatan maksimum.',
+      'Gunakan masker selama di dalam ruangan dan atur air purifier pada kecepatan maksimum.',
     berbahaya:
-      'Tidak ada aktivitas tatap muka. Evakuasi ruangan bila perlu.',
+      'Hentikan aktivitas tatap muka dan segera evakuasi ruangan bila diperlukan.',
   },
   pm10: {
     tidak_sehat:
-      'Masker disarankan. Nyalakan air purifier. Tutup jendela.',
+      'Aktifkan air purifier dan disarankan mengenakan masker selama berada di ruangan.',
     sangat_tidak_sehat:
-      'Masker wajib. Air purifier kecepatan maksimum. Batasi aktivitas fisik.',
+      'Gunakan masker, atur air purifier pada kecepatan maksimum, dan batasi aktivitas fisik di dalam ruangan.',
     berbahaya:
-      'Tidak ada aktivitas tatap muka. Evakuasi. Investigasi sumber debu.',
+      'Hentikan aktivitas tatap muka, segera evakuasi ruangan, dan periksa sumber debu.',
   },
   co: {
     tidak_sehat:
-      'Buka jendela/pintu untuk ventilasi silang. Nyalakan exhaust fan.',
+      'Buka jendela dan pintu untuk ventilasi silang, lalu nyalakan exhaust fan.',
     sangat_tidak_sehat:
-      'Ventilasi darurat — buka semua akses udara, exhaust maksimum.',
+      'Lakukan ventilasi darurat dengan membuka seluruh akses udara dan menyalakan exhaust fan pada kecepatan maksimum.',
     berbahaya:
-      'Evakuasi ruangan. Investigasi segera (sistem HVAC, kebocoran).',
+      'Segera evakuasi ruangan dan periksa sistem HVAC atau potensi kebocoran gas.',
   },
   so2: {
     tidak_sehat:
-      'Nyalakan ventilasi/exhaust. Masker disarankan. Kurangi aktivitas fisik berat.',
+      'Aktifkan ventilasi atau exhaust fan, kurangi aktivitas fisik berat, dan disarankan mengenakan masker.',
     sangat_tidak_sehat:
-      'Masker wajib. Ventilasi maksimum. Pertimbangkan relokasi kelas atau daring.',
+      'Gunakan masker, maksimalkan ventilasi ruangan, dan pertimbangkan memindahkan kelas atau mengalihkannya ke daring.',
     berbahaya:
-      'Evakuasi ruangan. Investigasi sumber gas sulfur segera.',
-  },
-  o3: {
-    tidak_sehat:
-      'Kurangi aktivitas fisik berat. Masker disarankan. Nyalakan air purifier bila ada.',
-    sangat_tidak_sehat:
-      'Masker wajib. Batasi durasi tatap muka. Pertimbangkan daring.',
-    berbahaya:
-      'Tidak ada aktivitas tatap muka. Evakuasi ruangan. Investigasi sumber ozon.',
+      'Segera evakuasi ruangan dan lakukan pemeriksaan terhadap sumber gas sulfur.',
   },
   no2: {
     tidak_sehat:
-      'Nyalakan exhaust/ventilasi. Masker disarankan. Kurangi kapasitas ruangan.',
+      'Nyalakan ventilasi atau exhaust fan, kurangi kepadatan penghuni ruangan, dan disarankan mengenakan masker.',
     sangat_tidak_sehat:
-      'Masker wajib. Ventilasi darurat. Pertimbangkan mengosongkan ruangan sementara.',
+      'Gunakan masker, lakukan ventilasi darurat, dan pertimbangkan mengosongkan ruangan sementara.',
     berbahaya:
-      'Evakuasi ruangan. Investigasi kebocoran gas/sistem HVAC segera.',
+      'Segera evakuasi ruangan dan periksa sistem HVAC atau potensi kebocoran gas.',
+  },
+  o3: {
+    tidak_sehat:
+      'Kurangi aktivitas fisik berat, aktifkan air purifier bila tersedia, dan disarankan mengenakan masker.',
+    sangat_tidak_sehat:
+      'Gunakan masker, batasi durasi perkuliahan tatap muka, dan pertimbangkan pengalihan ke daring.',
+    berbahaya:
+      'Hentikan aktivitas tatap muka, segera evakuasi ruangan, dan periksa sumber ozon.',
   },
 };
 
@@ -136,7 +136,7 @@ function getSeverityInfo(aqi) {
       key: 'tidak_sehat',
       label: 'Tidak Sehat',
       advice:
-        'Kurangi aktivitas fisik berat di ruangan. Nyalakan air purifier bila tersedia. Pertimbangkan memindahkan kelas ke ruangan dengan ventilasi lebih baik.',
+        'Kurangi aktivitas fisik berat di dalam ruangan dan aktifkan air purifier bila tersedia. Pertimbangkan memindahkan kegiatan ke ruangan dengan ventilasi yang lebih baik.',
     };
   }
   if (aqi <= 300) {
@@ -145,7 +145,7 @@ function getSeverityInfo(aqi) {
       key: 'sangat_tidak_sehat',
       label: 'Sangat Tidak Sehat',
       advice:
-        'Wajib memakai masker di dalam ruangan. Nyalakan air purifier kecepatan maksimum. Batasi durasi tatap muka.',
+        'Gunakan masker selama berada di dalam ruangan, nyalakan air purifier pada kecepatan maksimum, dan batasi durasi perkuliahan tatap muka.',
     };
   }
   return {
@@ -153,7 +153,7 @@ function getSeverityInfo(aqi) {
     key: 'berbahaya',
     label: 'Berbahaya',
     advice:
-      'Tidak ada aktivitas akademik tatap muka. Alihkan seluruhnya ke daring.',
+      'Hentikan seluruh aktivitas akademik tatap muka di ruangan ini dan alihkan sepenuhnya ke metode daring.',
   };
 }
 

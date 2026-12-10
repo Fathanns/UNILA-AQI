@@ -64,13 +64,13 @@ const generateResetCode = () => {
 // HTML Template untuk Reset Password
 const sendResetCodeEmail = async (toEmail, code, username) => {
   const mailOptions = {
-    from: `"Unila AQI" <${SMTP_FROM}>`,
+    from: `"JTE Air Quality Index" <${SMTP_FROM}>`,
     to: toEmail,
-    subject: 'Kode Reset Password - Unila AQI',
+    subject: 'Kode Reset Password - JTE Air Quality Index',
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
         <div style="background: linear-gradient(135deg, #0066CC, #3388FF); padding: 24px; border-radius: 10px 10px 0 0; text-align: center;">
-          <h1 style="color: white; margin: 0;">Unila AQI</h1>
+          <h1 style="color: white; margin: 0;">JTE Air Quality Index</h1>
         </div>
         <div style="background: #f8f9fa; padding: 30px; border-radius: 0 0 10px 10px; border: 1px solid #e9ecef;">
           <h2 style="color: #212529; margin-top: 0;">Reset Password</h2>
@@ -92,13 +92,13 @@ const sendResetCodeEmail = async (toEmail, code, username) => {
 // HTML Template untuk Perubahan Email
 const sendEmailChangeCodeEmail = async (toEmail, code, username) => {
   const mailOptions = {
-    from: `"Unila AQI" <${SMTP_FROM}>`,
+    from: `"JTE Air Quality Index" <${SMTP_FROM}>`,
     to: toEmail,
-    subject: 'Kode Verifikasi Perubahan Email - Unila AQI',
+    subject: 'Kode Verifikasi Perubahan Email - JTE Air Quality Index',
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
         <div style="background: linear-gradient(135deg, #0066CC, #3388FF); padding: 24px; border-radius: 10px 10px 0 0; text-align: center;">
-          <h1 style="color: white; margin: 0;">Unila AQI</h1>
+          <h1 style="color: white; margin: 0;">JTE Air Quality Index</h1>
         </div>
         <div style="background: #f8f9fa; padding: 30px; border-radius: 0 0 10px 10px; border: 1px solid #e9ecef;">
           <h2 style="color: #212529; margin-top: 0;">Verifikasi Perubahan Email</h2>
