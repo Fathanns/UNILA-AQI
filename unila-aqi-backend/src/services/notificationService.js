@@ -266,11 +266,9 @@ class NotificationService {
   }
 
   /**
-   * Evaluasi nilai ISPU ruangan dan kirim Push Notification FCM ke topic `room_<roomId>`
-   * bila memenuhi aturan:
-   * 1. Ruangan tampil di dashboard (`isVisibleOnDashboard !== false`)
-   * 2. ISPU >= 101 (Tidak Sehat / Sangat Tidak Sehat / Berbahaya)
-   * 3. Terjadi kenaikan level bahaya ATAU cooldown per ruangan sudah lewat
+   * Evaluasi nilai ISPU ruangan dan kirim Push Notification FCM (data-only) ke topic `room_<roomId>`
+   * agar aplikasi Android dapat selalu memeriksa preferensi notifikasi lokal (termasuk saat
+   * background/terminated) serta menampilkan teks multi-baris penuh via BigTextStyleInformation.
    */
   async evaluateAndNotify(room, aqiResult, { bypassCooldown = false } = {}) {
     if (!this.initialized) this.init();
@@ -324,14 +322,15 @@ class NotificationService {
       recommendation,
     ].join('\n');
 
+    // Kirim sebagai pesan FCM data-only (tanpa blok `notification`) agar
+    // firebaseMessagingBackgroundHandler di Flutter bisa menyaring preferensi
+    // lokal secara instan di background/terminated sekaligus merender BigTextStyle.
     const message = {
       topic,
-      notification: {
-        title,
-        body,
-      },
       data: {
         type: 'aqi_alert',
+        title,
+        body,
         roomId,
         roomName,
         buildingName,
@@ -344,11 +343,6 @@ class NotificationService {
       },
       android: {
         priority: 'high',
-        notification: {
-          channelId: 'unila_aqi_alerts',
-          sound: 'default',
-          clickAction: 'FLUTTER_NOTIFICATION_CLICK',
-        },
       },
     };
 
