@@ -1,5 +1,5 @@
 const http = require('http');
-const url = require('url');
+const crypto = require('crypto');
 
 // ============================================================
 // KONFIGURASI SIMULATOR STANDALONE — H19
@@ -20,6 +20,21 @@ const ANOMALY_DURATION_SECONDS = 500; // Durasi anomali aktif 400 detik
 
 const INGEST_URL = process.env.INGEST_URL || '';
 const INGEST_SECRET = process.env.INGEST_SECRET || '';
+// Kunci autentikasi endpoint simulator (X-API-Key).
+// Memakai IOT_API_KEY bila diset, atau fallback ke INGEST_SECRET agar selaras dengan backend.
+const API_KEY = (process.env.IOT_API_KEY || INGEST_SECRET || '').trim();
+
+const RAW_CORS_ORIGIN = (process.env.SIMULATOR_CORS_ORIGIN || '').trim();
+const ALLOWED_ORIGINS =
+  RAW_CORS_ORIGIN && RAW_CORS_ORIGIN !== '*'
+    ? new Set(RAW_CORS_ORIGIN.split(',').map((o) => o.trim()).filter(Boolean))
+    : null;
+
+const MAX_BODY_BYTES = 16 * 1024; // 16 KB
+const RATE_LIMIT_WINDOW_MS = 60 * 1000; // 1 menit
+const RATE_LIMIT_PUBLIC_MAX = Number(process.env.SIMULATOR_RATE_LIMIT_MAX || 60);
+const RATE_LIMIT_AUTH_MAX = Number(process.env.SIMULATOR_AUTH_RATE_LIMIT_MAX || 180);
+const RATE_LIMIT_MAX_ENTRIES = 5000;
 
 const DAY_NAMES = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 const SENSOR_KEYS = ['pm25', 'pm10', 'co', 'so2', 'o3', 'no2', 'temperature', 'humidity'];
@@ -397,92 +412,226 @@ async function runPushCycle() {
 }
 
 // ============================================================
+// KEAMANAN HTTP (AUTH X-API-KEY, CORS TERBATAS, RATE LIMIT)
+// ============================================================
+function verifyApiKey(req) {
+  if (!API_KEY) return false;
+  const raw = req.headers['x-api-key'];
+  if (typeof raw !== 'string') return false;
+  const provided = raw.trim();
+  if (!provided) return false;
+
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(API_KEY, 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+function isTrustedLocalProxy(remoteAddress) {
+  const addr = String(remoteAddress || '').trim();
+  return (
+    addr === '127.0.0.1' ||
+    addr === '::1' ||
+    addr === '::ffff:127.0.0.1'
+  );
+}
+
+function getClientIp(req) {
+  const remote = req.socket?.remoteAddress || 'unknown';
+  // Hanya percaya header proxy (Cloudflare Tunnel) bila koneksi TCP berasal dari loopback lokal.
+  if (isTrustedLocalProxy(remote)) {
+    const cfIp = req.headers['cf-connecting-ip'];
+    if (typeof cfIp === 'string' && cfIp.trim()) {
+      return cfIp.trim();
+    }
+    const xff = req.headers['x-forwarded-for'];
+    if (typeof xff === 'string' && xff.trim()) {
+      return xff.split(',')[0].trim();
+    }
+  }
+  return remote;
+}
+
+const rateLimitStore = new Map();
+
+function checkRateLimit(clientIp, isAuthenticated) {
+  const now = Date.now();
+  const limit = isAuthenticated ? RATE_LIMIT_AUTH_MAX : RATE_LIMIT_PUBLIC_MAX;
+  const bucketKey = `${isAuthenticated ? 'auth' : 'pub'}:${clientIp}`;
+  let entry = rateLimitStore.get(bucketKey);
+
+  if (!entry || now >= entry.resetAt) {
+    // Batasi ukuran Map agar memori tetap aman di bawah batas PM2 (150M).
+    if (!entry && rateLimitStore.size >= RATE_LIMIT_MAX_ENTRIES) {
+      for (const [k, v] of rateLimitStore.entries()) {
+        if (now >= v.resetAt) rateLimitStore.delete(k);
+        if (rateLimitStore.size < RATE_LIMIT_MAX_ENTRIES) break;
+      }
+      if (rateLimitStore.size >= RATE_LIMIT_MAX_ENTRIES) {
+        const oldestKey = rateLimitStore.keys().next().value;
+        if (oldestKey !== undefined) rateLimitStore.delete(oldestKey);
+      }
+    }
+    entry = { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS };
+    rateLimitStore.set(bucketKey, entry);
+    return { allowed: true, retryAfterSec: 0 };
+  }
+
+  entry.count += 1;
+  if (entry.count > limit) {
+    const retryAfterSec = Math.max(1, Math.ceil((entry.resetAt - now) / 1000));
+    return { allowed: false, retryAfterSec };
+  }
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, entry] of rateLimitStore.entries()) {
+    if (now >= entry.resetAt) {
+      rateLimitStore.delete(key);
+    }
+  }
+}, RATE_LIMIT_WINDOW_MS).unref();
+
+function buildBaseHeaders(req, extraHeaders = {}) {
+  const headers = {
+    'X-Content-Type-Options': 'nosniff',
+    'Cache-Control': 'no-store',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'no-referrer',
+    ...extraHeaders,
+  };
+
+  // Tidak membuka Access-Control-Allow-Origin: * secara default (akses server-to-server).
+  const origin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
+  if (origin && ALLOWED_ORIGINS && ALLOWED_ORIGINS.has(origin)) {
+    headers['Access-Control-Allow-Origin'] = origin;
+    headers['Vary'] = 'Origin';
+    headers['Access-Control-Allow-Methods'] = 'GET, POST, HEAD, OPTIONS';
+    headers['Access-Control-Allow-Headers'] = 'Content-Type, X-API-Key';
+  }
+
+  return headers;
+}
+
+function sendJson(req, res, statusCode, data, extraHeaders = {}) {
+  if (res.headersSent || res.writableEnded) return;
+  const payload = JSON.stringify(data);
+  const headers = buildBaseHeaders(req, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': Buffer.byteLength(payload, 'utf8'),
+    ...extraHeaders,
+  });
+  res.writeHead(statusCode, headers);
+  res.end(req.method === 'HEAD' ? undefined : payload);
+}
+
+// ============================================================
 // HTTP SERVER STANDALONE (1 RUANGAN = 1 ENDPOINT)
 // ============================================================
-function setCorsHeaders(res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-}
-
-function sendJson(res, statusCode, data) {
-  res.writeHead(statusCode, {
-    'Content-Type': 'application/json',
-    'Access-Control-Allow-Origin': '*',
-  });
-  res.end(JSON.stringify(data, null, 2));
-}
-
 const server = http.createServer((req, res) => {
-  const parsedUrl = url.parse(req.url, true);
-  const pathname = parsedUrl.pathname;
-  const method = req.method;
-  const wib = getWIBTimeInfo();
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(req.url || '/', 'http://localhost');
+  } catch (_) {
+    return sendJson(req, res, 400, {
+      success: false,
+      message: 'Bad request',
+    });
+  }
 
-  console.log(`[${wib.timeLabel}] ${method} ${pathname}`);
-  setCorsHeaders(res);
+  const pathname = parsedUrl.pathname;
+  const method = req.method || 'GET';
+  const wib = getWIBTimeInfo();
+  const isAuthorized = verifyApiKey(req);
+  const clientIp = getClientIp(req);
+
+  const rate = checkRateLimit(clientIp, isAuthorized);
+  if (!rate.allowed) {
+    return sendJson(
+      req,
+      res,
+      429,
+      { success: false, message: 'Too many requests' },
+      { 'Retry-After': String(rate.retryAfterSec) }
+    );
+  }
+
+  console.log(`[${wib.timeLabel}] ${method} ${pathname}${isAuthorized ? ' [auth]' : ''}`);
 
   if (method === 'OPTIONS') {
-    res.writeHead(200);
+    const origin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
+    if (origin && (!ALLOWED_ORIGINS || !ALLOWED_ORIGINS.has(origin))) {
+      return sendJson(req, res, 403, {
+        success: false,
+        message: 'Origin tidak diizinkan',
+      });
+    }
+    res.writeHead(204, buildBaseHeaders(req));
     res.end();
     return;
   }
 
-  let body = '';
-  req.on('data', (chunk) => { body += chunk.toString(); });
+  let bodyBytes = 0;
+  let bodyTooLarge = false;
+
+  req.on('error', () => {
+    if (!res.headersSent && !res.writableEnded) {
+      res.writeHead(400, buildBaseHeaders(req));
+      res.end();
+    }
+  });
+
+  req.on('data', (chunk) => {
+    if (bodyTooLarge) return;
+    bodyBytes += chunk.length;
+    if (bodyBytes > MAX_BODY_BYTES) {
+      bodyTooLarge = true;
+      sendJson(req, res, 413, {
+        success: false,
+        message: 'Payload too large',
+      });
+      req.destroy();
+    }
+  });
+
   req.on('end', () => {
+    if (bodyTooLarge || res.headersSent || res.writableEnded) return;
+
     try {
-      // GET /health
+      // GET/HEAD /health — respons minimal agar tidak membocorkan INGEST_URL, anomali, atau statistik internal
       if (pathname === '/health' && (method === 'GET' || method === 'HEAD')) {
-        const totalCycles = state.pushCount + state.skipCount;
-        return sendJson(res, 200, {
+        return sendJson(req, res, 200, {
           status: 'ok',
-          service: `UNILA AQI IoT Simulator — ${ROOM_NAME}`,
           deviceId: DEVICE_ID,
-          roomName: ROOM_NAME,
-          endpoint: `/data/${DEVICE_ID}`,
-          currentTimeWIB: `${wib.dayName}, ${wib.timeLabel}`,
-          currentSlotWIB: wib.slotLabel,
-          isFrozen: state.isFrozen,
-          anomaly: {
-            mode: state.anomaly.mode,
-            type: state.anomaly.type,
-            tempLock: state.anomaly.tempLock,
-            humLock: state.anomaly.humLock,
-            remainingSec: state.anomaly.remainingSec,
-          },
-          push: {
-            enabled: Boolean(INGEST_URL && INGEST_SECRET),
-            target: INGEST_URL || null,
-            intervalMs: PUSH_INTERVAL_MS,
-            mode: 'exact-change-detection',
-            stats: {
-              totalPush: state.pushCount,
-              totalSkip: state.skipCount,
-              totalFreeze: state.freezeCount,
-              pushRate: totalCycles > 0 ? `${((state.pushCount / totalCycles) * 100).toFixed(1)}%` : '0%',
-            },
-          },
         });
       }
 
-      // GET /data/<DEVICE_ID>
+      // GET /data/<DEVICE_ID> (wajib header X-API-Key)
       if (pathname === `/data/${DEVICE_ID}` && method === 'GET') {
+        if (!isAuthorized) {
+          return sendJson(req, res, 401, {
+            success: false,
+            message: 'Unauthorized',
+          });
+        }
+
         if (!state.currentData) {
           state.currentData = generateSensorReading();
           state.lastGeneratedAt = state.currentData.timestamp;
         }
 
-        const fieldsQuery = parsedUrl.query.fields;
-        const excludeQuery = parsedUrl.query.exclude;
-        const hasFields = fieldsQuery !== undefined;
-        const hasExclude = excludeQuery !== undefined;
+        const hasFields = parsedUrl.searchParams.has('fields');
+        const hasExclude = parsedUrl.searchParams.has('exclude');
+        const fieldsQuery = hasFields ? parsedUrl.searchParams.getAll('fields').join(',') : undefined;
+        const excludeQuery = hasExclude ? parsedUrl.searchParams.getAll('exclude').join(',') : undefined;
 
         const sensorData = (hasFields || hasExclude)
           ? filterSensorData(state.currentData, fieldsQuery, excludeQuery)
           : { ...state.currentData };
 
-        return sendJson(res, 200, {
+        return sendJson(req, res, 200, {
           success: true,
           message: `Sensor data ${ROOM_NAME} (generate 1s, push 5s jika berubah)`,
           device: {
@@ -519,9 +668,17 @@ const server = http.createServer((req, res) => {
         });
       }
 
-      // GET /status atau /status/<DEVICE_ID>
+      // GET /status atau /status/<DEVICE_ID> (wajib header X-API-Key)
       if ((pathname === '/status' || pathname === `/status/${DEVICE_ID}`) && method === 'GET') {
-        return sendJson(res, 200, {
+        if (!isAuthorized) {
+          return sendJson(req, res, 401, {
+            success: false,
+            message: 'Unauthorized',
+          });
+        }
+
+        const totalCycles = state.pushCount + state.skipCount;
+        return sendJson(req, res, 200, {
           success: true,
           deviceId: DEVICE_ID,
           roomName: ROOM_NAME,
@@ -532,22 +689,31 @@ const server = http.createServer((req, res) => {
           anomaly: state.anomaly,
           lastGeneratedAt: state.lastGeneratedAt,
           pushStats: {
+            pushEnabled: Boolean(INGEST_URL && INGEST_SECRET),
             pushCount: state.pushCount,
             skipCount: state.skipCount,
             freezeCount: state.freezeCount,
+            pushRate: totalCycles > 0 ? `${((state.pushCount / totalCycles) * 100).toFixed(1)}%` : '0%',
           },
           currentData: state.currentData,
         });
       }
 
-      // POST /force-update atau /force-update/<DEVICE_ID>
+      // POST /force-update atau /force-update/<DEVICE_ID> (wajib header X-API-Key)
       if ((pathname === '/force-update' || pathname === `/force-update/${DEVICE_ID}`) && method === 'POST') {
+        if (!isAuthorized) {
+          return sendJson(req, res, 401, {
+            success: false,
+            message: 'Unauthorized',
+          });
+        }
+
         state.isFrozen = false;
         state.lastPushedData = null;
         state.currentData = generateSensorReading();
         state.lastGeneratedAt = state.currentData.timestamp;
         console.log(`🔄 [${DEVICE_ID}] Force update dipicu`);
-        return sendJson(res, 200, {
+        return sendJson(req, res, 200, {
           success: true,
           message: 'Force update berhasil dijalankan',
           deviceId: DEVICE_ID,
@@ -555,21 +721,22 @@ const server = http.createServer((req, res) => {
         });
       }
 
-      return sendJson(res, 404, {
+      return sendJson(req, res, 404, {
         success: false,
-        message: `Endpoint tidak ditemukan. Simulator ini khusus untuk ruangan ${ROOM_NAME} pada endpoint /data/${DEVICE_ID}`,
-        path: pathname,
+        message: 'Endpoint tidak ditemukan',
       });
     } catch (error) {
       console.error(`❌ [${DEVICE_ID}] Server error:`, error);
-      return sendJson(res, 500, {
+      return sendJson(req, res, 500, {
         success: false,
         message: 'Internal server error',
-        error: error.message,
       });
     }
   });
 });
+
+server.headersTimeout = 10000;
+server.requestTimeout = 15000;
 
 // ============================================================
 // STARTUP
@@ -588,6 +755,11 @@ server.listen(PORT, HOST, () => {
   console.log(`🕒 Waktu WIB: ${wib.dayName}, ${wib.timeLabel} (slot ${wib.slotLabel})`);
   console.log(`⚙️  Generate : setiap 1 detik | Push: setiap 5 detik (hanya jika berubah, 5% freeze)`);
   console.log(`🚨 Anomali  : cek setiap ${ANOMALY_CHECK_SECONDS} detik (4x1% peluang), durasi ${ANOMALY_DURATION_SECONDS} detik, tanpa cooldown`);
+  if (API_KEY) {
+    console.log(`🔒 Proteksi X-API-Key AKTIF (rate limit: ${RATE_LIMIT_PUBLIC_MAX}/mnt publik, ${RATE_LIMIT_AUTH_MAX}/mnt auth)`);
+  } else {
+    console.log('⚠️  IOT_API_KEY / INGEST_SECRET belum diset — endpoint terproteksi akan membalas 401');
+  }
   if (INGEST_URL && INGEST_SECRET) {
     console.log(`📤 Push aktif → ${INGEST_URL}`);
   } else {

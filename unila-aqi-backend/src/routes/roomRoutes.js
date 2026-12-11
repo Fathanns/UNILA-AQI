@@ -1,10 +1,18 @@
 const express = require('express');
+const mongoose = require('mongoose');
 const router = express.Router();
 const Room = require('../models/Room');
 const Building = require('../models/Building');
 const SensorData = require('../models/SensorData');
 const IoTDevice = require('../models/IoTDevice');
-const { authMiddleware, adminMiddleware } = require('../middleware/authMiddleware');
+const {
+  authMiddleware,
+  adminMiddleware,
+  optionalAdminMiddleware,
+} = require('../middleware/authMiddleware');
+
+const getRoomVisibilityFilter = (isAdmin) =>
+  isAdmin ? {} : { isVisibleOnDashboard: { $ne: false } };
 const notificationService = require('../services/notificationService');
 const {
   getAQICategory,
@@ -62,14 +70,41 @@ const broadcastRoomUpdate = async (io, room, action, oldData = null) => {
       timestamp: new Date()
     };
 
-    io.to(room._id.toString()).emit('room-updated', updateData);
-    io.emit('dashboard-room-updated', updateData);
+    const isVisible = room.isVisibleOnDashboard !== false;
+    const roomIdStr = room._id.toString();
+
+    if (isVisible) {
+      io.to(roomIdStr).emit('room-updated', updateData);
+      io.emit('dashboard-room-updated', updateData);
+    } else {
+      // Data lengkap ruangan tersembunyi hanya dikirim ke socket admin terverifikasi.
+      io.to('admins').emit('room-updated', updateData);
+      io.to('admins').emit('dashboard-room-updated', updateData);
+
+      // Saat ruangan baru saja disembunyikan, kirim sinyal minimal tanpa angka sensor
+      // agar dashboard pengunjung langsung menyembunyikan kartu & melepas topik FCM.
+      if (action === 'visibility-updated') {
+        const hiddenNotice = {
+          action: 'visibility-updated',
+          room: {
+            id: room._id,
+            isVisibleOnDashboard: false,
+          },
+          timestamp: updateData.timestamp,
+        };
+        io.to(roomIdStr).except('admins').emit('room-updated', hiddenNotice);
+        io.except('admins').emit('dashboard-room-updated', hiddenNotice);
+      }
+    }
 
     if (oldData) {
+      const targetIo = isVisible ? io : io.to('admins');
+      const targetRoomIo = isVisible ? io.to(roomIdStr) : io.to('admins');
+
       if (oldData.name !== room.name) {
         console.log(`🔄 Broadcasting room name change: ${oldData.name} -> ${room.name}`);
 
-        io.emit('room-name-changed', {
+        targetIo.emit('room-name-changed', {
           roomId: room._id,
           oldName: oldData.name,
           newName: room.name,
@@ -77,7 +112,7 @@ const broadcastRoomUpdate = async (io, room, action, oldData = null) => {
           timestamp: new Date()
         });
 
-        io.to(room._id.toString()).emit('room-name-updated', {
+        targetRoomIo.emit('room-name-updated', {
           roomId: room._id,
           oldName: oldData.name,
           newName: room.name,
@@ -87,7 +122,7 @@ const broadcastRoomUpdate = async (io, room, action, oldData = null) => {
       }
 
       if (oldData.buildingId !== room.building.toString()) {
-        io.emit('room-building-changed', {
+        targetIo.emit('room-building-changed', {
           roomId: room._id,
           oldBuildingId: oldData.buildingId,
           newBuildingId: room.building,
@@ -106,10 +141,10 @@ const broadcastRoomUpdate = async (io, room, action, oldData = null) => {
 // ✅ FIXED: sertakan `iotDeviceName` agar halaman Kelola Ruangan bisa
 // menampilkan NAMA device yang dikaitkan (bukan label generik "Device IoT").
 // Hanya 2 query paralel, jadi tidak menambah latency berarti.
-router.get('/', async (req, res) => {
+router.get('/', optionalAdminMiddleware, async (req, res) => {
   try {
     const [rooms, devices] = await Promise.all([
-      Room.find()
+      Room.find(getRoomVisibilityFilter(req.isAdmin))
         .populate('building', 'name code')
         .sort({ name: 1 }),
       IoTDevice.find({}, 'name'),
@@ -201,7 +236,8 @@ router.post('/demo-cycle', authMiddleware, adminMiddleware, async (req, res) => 
       }).save();
 
       if (io) {
-        io.emit('dashboard-update', {
+        const targetIo = room.isVisibleOnDashboard === false ? io.to('admins') : io;
+        targetIo.emit('dashboard-update', {
           type: 'room-data-updated',
           roomId: room._id,
           aqi: target.aqi,
@@ -286,7 +322,8 @@ router.post('/:id/demo-aqi', authMiddleware, adminMiddleware, async (req, res) =
 
     const io = req.app.get('socketio');
     if (io) {
-      io.emit('dashboard-update', {
+      const targetIo = room.isVisibleOnDashboard === false ? io.to('admins') : io;
+      targetIo.emit('dashboard-update', {
         type: 'room-data-updated',
         roomId: room._id,
         aqi: target,
@@ -345,12 +382,19 @@ router.post('/:id/reset-demo', authMiddleware, adminMiddleware, async (req, res)
 // ============================================================
 
 // GET single room
-router.get('/:id', async (req, res) => {
+router.get('/:id', optionalAdminMiddleware, async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid room ID format'
+      });
+    }
+
     const room = await Room.findById(req.params.id)
       .populate('building', 'name code');
 
-    if (!room) {
+    if (!room || (!req.isAdmin && room.isVisibleOnDashboard === false)) {
       return res.status(404).json({
         success: false,
         message: 'Room not found'
@@ -585,7 +629,8 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
           await oldBuilding.save();
 
           if (io) {
-            io.emit('building-updated', {
+            const targetIo = room.isVisibleOnDashboard === false ? io.to('admins') : io;
+            targetIo.emit('building-updated', {
               action: 'room-removed',
               buildingId: oldBuildingId,
               roomId: room._id,
@@ -601,7 +646,8 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
         await newBuilding.save();
 
         if (io) {
-          io.emit('building-updated', {
+          const targetIo = room.isVisibleOnDashboard === false ? io.to('admins') : io;
+          targetIo.emit('building-updated', {
             action: 'room-added',
             buildingId: buildingId,
             roomId: room._id,
@@ -622,7 +668,8 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       broadcastRoomUpdate(io, room, 'updated', oldData);
 
       if (name && name !== oldData.name) {
-        io.emit('room-name-changed-immediate', {
+        const targetIo = room.isVisibleOnDashboard === false ? io.to('admins') : io;
+        targetIo.emit('room-name-changed-immediate', {
           roomId: room._id,
           oldName: oldData.name,
           newName: room.name,
@@ -724,6 +771,7 @@ router.delete('/:id', authMiddleware, adminMiddleware, async (req, res) => {
     }
 
     const buildingId = room.building;
+    const wasVisible = room.isVisibleOnDashboard !== false;
     const roomData = {
       id: room._id,
       name: room.name,
@@ -745,7 +793,8 @@ router.delete('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       await building.save();
 
       if (io) {
-        io.emit('building-updated', {
+        const targetIo = wasVisible ? io : io.to('admins');
+        targetIo.emit('building-updated', {
           action: 'room-deleted',
           buildingId: buildingId,
           room: roomData,
@@ -755,14 +804,17 @@ router.delete('/:id', authMiddleware, adminMiddleware, async (req, res) => {
     }
 
     if (io) {
-      io.emit('room-deleted', {
+      const targetIo = wasVisible ? io : io.to('admins');
+      const targetRoomIo = wasVisible ? io.to(room._id.toString()) : io.to('admins');
+
+      targetIo.emit('room-deleted', {
         roomId: room._id,
         roomName: room.name,
         buildingName: room.buildingName,
         timestamp: new Date()
       });
 
-      io.to(room._id.toString()).emit('room-updated', {
+      targetRoomIo.emit('room-updated', {
         action: 'deleted',
         room: roomData,
         timestamp: new Date()
@@ -787,12 +839,16 @@ router.delete('/:id', authMiddleware, adminMiddleware, async (req, res) => {
 const _lastRoomRefreshAt = new Map();
 const ROOM_REFRESH_COOLDOWN_MS = 2000;
 
-router.post('/:id/force-refresh', async (req, res) => {
+router.post('/:id/force-refresh', optionalAdminMiddleware, async (req, res) => {
   try {
     const roomId = req.params.id;
+    if (!mongoose.Types.ObjectId.isValid(roomId)) {
+      return res.status(400).json({ success: false, message: 'Invalid room ID format' });
+    }
+
     const room = await Room.findById(roomId).populate('building', 'name code');
 
-    if (!room) {
+    if (!room || (!req.isAdmin && room.isVisibleOnDashboard === false)) {
       return res.status(404).json({ success: false, message: 'Room not found' });
     }
 
@@ -847,7 +903,8 @@ router.post('/:id/sync-building', authMiddleware, adminMiddleware, async (req, r
       await room.save();
 
       if (io) {
-        io.emit('room-building-synced', {
+        const targetIo = room.isVisibleOnDashboard === false ? io.to('admins') : io;
+        targetIo.emit('room-building-synced', {
           roomId: room._id,
           oldBuildingName: oldBuildingName,
           newBuildingName: newBuildingName,

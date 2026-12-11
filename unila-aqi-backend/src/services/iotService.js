@@ -242,6 +242,16 @@ class IoTService {
   }
 
   /**
+   * Header autentikasi untuk request keluar (health probe & pull on-demand) ke simulator IoT.
+   * Memakai `IOT_API_KEY` bila dikonfigurasi, atau fallback ke `INGEST_SECRET`
+   * agar hardening simulator bisa diaktifkan tanpa memecahkan pull/probe yang ada.
+   */
+  _getDeviceRequestHeaders() {
+    const apiKey = (process.env.IOT_API_KEY || process.env.INGEST_SECRET || '').trim();
+    return apiKey ? { 'X-API-Key': apiKey } : {};
+  }
+
+  /**
    * Cari device berdasarkan endpoint.
    * 1) Cocok persis (setelah normalisasi).
    * 2) Bila tidak ada, cocok berdasarkan segmen terakhir URL, asalkan unik.
@@ -474,20 +484,34 @@ class IoTService {
     if (!this.io || !device) return;
 
     const deviceId = device._id ? device._id.toString() : device.id;
-    this.io.emit('iot-device-updated', {
+    const timestamp = new Date();
+    const baseDevice = {
+      id: deviceId,
+      name: device.name,
+      status: device.status || 'offline',
+      lastUpdate: device.lastUpdate || null,
+      createdAt: device.createdAt || timestamp,
+      updatedAt: device.updatedAt || timestamp,
+    };
+
+    // Kirim apiEndpoint & description hanya ke socket admin yang terverifikasi.
+    this.io.to('admins').emit('iot-device-updated', {
       action,
       deviceId,
       device: {
-        id: deviceId,
-        name: device.name,
+        ...baseDevice,
         description: device.description ?? null,
         apiEndpoint: device.apiEndpoint,
-        status: device.status || 'offline',
-        lastUpdate: device.lastUpdate || null,
-        createdAt: device.createdAt || new Date(),
-        updatedAt: device.updatedAt || new Date(),
       },
-      timestamp: new Date(),
+      timestamp,
+    });
+
+    // Klien publik tetap menerima nama & status agar RoomProvider tersinkron tanpa membocorkan URL device.
+    this.io.except('admins').emit('iot-device-updated', {
+      action,
+      deviceId,
+      device: baseDevice,
+      timestamp,
     });
   }
 
@@ -495,9 +519,10 @@ class IoTService {
     if (!this.io) return;
 
     const roomId = room._id.toString();
+    const isVisible = room.isVisibleOnDashboard !== false;
     const cd = room.currentData || {};
 
-    this.io.emit('dashboard-update', {
+    const payload = {
       type: 'room-data-updated',
       roomId,
       aqi: room.currentAQI,
@@ -510,6 +535,7 @@ class IoTService {
         name: room.name,
         buildingId: room.building ? room.building.toString() : null,
         buildingName: room.buildingName,
+        isVisibleOnDashboard: isVisible,
         currentAQI: room.currentAQI,
         currentData: {
           pm25: cd.pm25 ?? null,
@@ -525,7 +551,11 @@ class IoTService {
         createdAt: room.createdAt,
         updatedAt: room.updatedAt,
       },
-    });
+    };
+
+    // Ruangan yang disembunyikan hanya di-broadcast ke socket admin terverifikasi.
+    const target = isVisible ? this.io : this.io.to('admins');
+    target.emit('dashboard-update', payload);
   }
 
   // ============================================================
@@ -553,11 +583,13 @@ class IoTService {
   async _probeDeviceOnce(device) {
     if (!device || !device.apiEndpoint) return false;
     const healthUrl = buildHealthUrl(device.apiEndpoint);
+    const headers = this._getDeviceRequestHeaders();
 
     if (healthUrl) {
       try {
         const res = await axios.get(healthUrl, {
           timeout: PROBE_TIMEOUT_MS,
+          headers,
           validateStatus: () => true,
         });
         if (res.status >= 200 && res.status < 300) {
@@ -579,6 +611,7 @@ class IoTService {
     try {
       const res = await axios.get(device.apiEndpoint, {
         timeout: PROBE_TIMEOUT_MS,
+        headers,
         validateStatus: () => true,
       });
       if (res.status >= 200 && res.status < 300) {
@@ -704,10 +737,11 @@ class IoTService {
   // PULL ON-DEMAND — dipakai tombol refresh
   // ============================================================
   async _getWithRetry(url, timeoutMs = PULL_TIMEOUT_MS) {
+    const headers = this._getDeviceRequestHeaders();
     let lastError;
     for (let attempt = 1; attempt <= PULL_MAX_ATTEMPTS; attempt++) {
       try {
-        return await axios.get(url, { timeout: timeoutMs });
+        return await axios.get(url, { timeout: timeoutMs, headers });
       } catch (err) {
         lastError = err;
         if (attempt < PULL_MAX_ATTEMPTS) {

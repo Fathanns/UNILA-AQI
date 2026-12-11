@@ -8,7 +8,13 @@ const http = require('http');
 const socketIo = require('socket.io');
 const iotService = require('./services/iotService');
 const notificationService = require('./services/notificationService');
-const { authMiddleware, adminMiddleware } = require('./middleware/authMiddleware');
+const {
+  authMiddleware,
+  adminMiddleware,
+  optionalAdminMiddleware,
+  extractBearerToken,
+  resolveUserFromToken,
+} = require('./middleware/authMiddleware');
 const { forceRefreshLimiter } = require('./middleware/rateLimiters');
 const seedRoutes = require('./routes/seedRoutes');
 const testRoutes = require('./routes/testRoutes');
@@ -146,25 +152,75 @@ let _lastSocketGlobalRefreshAt = 0;
 const _lastSocketRefreshById = new Map();
 const SOCKET_REFRESH_GLOBAL_COOLDOWN_MS = 3000;
 const SOCKET_REFRESH_PER_SOCKET_COOLDOWN_MS = 5000;
+const ADMIN_SOCKET_ROOM = 'admins';
+
+// Autentikasi opsional saat handshake Socket.IO:
+// pengunjung umum tetap diizinkan terhubung, sedangkan admin valid dimasukkan ke room 'admins'.
+io.use(async (socket, next) => {
+  try {
+    const authToken =
+      typeof socket.handshake.auth?.token === 'string'
+        ? socket.handshake.auth.token.trim()
+        : null;
+    const headerToken = extractBearerToken(socket.handshake.headers?.authorization);
+    const token = authToken || headerToken;
+
+    if (token) {
+      const { user } = await resolveUserFromToken(token);
+      if (user && user.role === 'admin') {
+        socket.data.user = user;
+        socket.data.isAdmin = true;
+        return next();
+      }
+    }
+  } catch (err) {
+    console.warn('⚠️ Socket auth check warning:', err.message);
+  }
+
+  socket.data.user = null;
+  socket.data.isAdmin = false;
+  return next();
+});
+
+// Validasi ketat ObjectId mencegah klien publik bergabung ke room internal seperti 'admins'
+// atau mengintip ruangan dengan isVisibleOnDashboard === false.
+async function canSocketAccessRoom(socket, roomId) {
+  if (typeof roomId !== 'string') return false;
+  const trimmed = roomId.trim();
+  if (!mongoose.Types.ObjectId.isValid(trimmed)) return false;
+  if (socket.data.isAdmin) return true;
+
+  try {
+    const room = await Room.findById(trimmed).select('isVisibleOnDashboard').lean();
+    return Boolean(room && room.isVisibleOnDashboard !== false);
+  } catch (_) {
+    return false;
+  }
+}
 
 io.on('connection', (socket) => {
-  console.log(`🔌 New client connected: ${socket.id}`);
+  if (socket.data.isAdmin) {
+    socket.join(ADMIN_SOCKET_ROOM);
+  }
+  console.log(`🔌 New client connected: ${socket.id}${socket.data.isAdmin ? ' [admin]' : ''}`);
 
-  socket.on('join-room', (roomId) => {
-    if (typeof roomId !== 'string' || !roomId.trim()) return;
-    socket.join(roomId);
-    console.log(`📡 Socket ${socket.id} joined room: ${roomId}`);
+  socket.on('join-room', async (roomId) => {
+    const trimmed = typeof roomId === 'string' ? roomId.trim() : '';
+    if (!(await canSocketAccessRoom(socket, trimmed))) return;
+    socket.join(trimmed);
+    console.log(`📡 Socket ${socket.id} joined room: ${trimmed}`);
     socket.emit('room-joined', {
-      roomId: roomId,
-      message: `Connected to room ${roomId}`,
+      roomId: trimmed,
+      message: `Connected to room ${trimmed}`,
       timestamp: new Date(),
     });
   });
 
   socket.on('leave-room', (roomId) => {
-    if (typeof roomId !== 'string' || !roomId.trim()) return;
-    socket.leave(roomId);
-    console.log(`📡 Socket ${socket.id} left room: ${roomId}`);
+    const trimmed = typeof roomId === 'string' ? roomId.trim() : '';
+    if (!mongoose.Types.ObjectId.isValid(trimmed)) return;
+    socket.leave(trimmed);
+    console.log(`📡 Socket ${socket.id} left room: ${trimmed}`);
   });
 
   socket.on('subscribe-dashboard', () => {
@@ -181,13 +237,14 @@ io.on('connection', (socket) => {
     console.log(`📊 Socket ${socket.id} unsubscribed from dashboard`);
   });
 
-  socket.on('subscribe-room-updates', (roomId) => {
-    if (typeof roomId !== 'string' || !roomId.trim()) return;
-    socket.join(`room-updates-${roomId}`);
-    console.log(`📡 Socket ${socket.id} subscribed to room ${roomId} updates`);
+  socket.on('subscribe-room-updates', async (roomId) => {
+    const trimmed = typeof roomId === 'string' ? roomId.trim() : '';
+    if (!(await canSocketAccessRoom(socket, trimmed))) return;
+    socket.join(`room-updates-${trimmed}`);
+    console.log(`📡 Socket ${socket.id} subscribed to room ${trimmed} updates`);
   });
 
-  socket.on('request-refresh', (data) => {
+  socket.on('request-refresh', async (data) => {
     const now = Date.now();
     const lastBySocket = _lastSocketRefreshById.get(socket.id) || 0;
 
@@ -210,6 +267,7 @@ io.on('connection', (socket) => {
     console.log(`🔄 Socket ${socket.id} requested refresh${roomId ? ` for room ${roomId}` : ''}`);
 
     if (roomId) {
+      if (!(await canSocketAccessRoom(socket, roomId))) return;
       socket.to(roomId).emit('room-refresh-requested', {
         requestedBy: socket.id,
         timestamp: new Date(),
@@ -356,9 +414,10 @@ const seedInitialAdmin = async () => {
 let _lastForceRefreshAt = 0;
 const FORCE_REFRESH_COOLDOWN_MS = 2000;
 
-async function _fetchEnrichedRooms() {
+async function _fetchEnrichedRooms(isAdmin = false) {
+  const filter = isAdmin ? {} : { isVisibleOnDashboard: { $ne: false } };
   const [rooms, devices] = await Promise.all([
-    Room.find().populate('building', 'name code').sort({ name: 1 }),
+    Room.find(filter).populate('building', 'name code').sort({ name: 1 }),
     IoTDevice.find({}, 'name').lean(),
   ]);
   const deviceNameById = new Map(
@@ -372,11 +431,11 @@ async function _fetchEnrichedRooms() {
   });
 }
 
-app.post('/api/force-refresh', forceRefreshLimiter, async (req, res) => {
+app.post('/api/force-refresh', forceRefreshLimiter, optionalAdminMiddleware, async (req, res) => {
   try {
     const now = Date.now();
     if (now - _lastForceRefreshAt < FORCE_REFRESH_COOLDOWN_MS) {
-      const rooms = await _fetchEnrichedRooms();
+      const rooms = await _fetchEnrichedRooms(req.isAdmin);
       return res.json({
         success: true,
         throttled: true,
@@ -388,7 +447,7 @@ app.post('/api/force-refresh', forceRefreshLimiter, async (req, res) => {
     _lastForceRefreshAt = now;
 
     const result = await iotService.forcePollAll();
-    const rooms = await _fetchEnrichedRooms();
+    const rooms = await _fetchEnrichedRooms(req.isAdmin);
 
     res.json({
       success: true,

@@ -2,6 +2,44 @@ const express = require('express');
 const router = express.Router();
 const mongoose = require('mongoose');
 const SensorData = require('../models/SensorData');
+const Room = require('../models/Room');
+const { optionalAdminMiddleware } = require('../middleware/authMiddleware');
+
+/**
+ * Tolak akses riwayat sensor ruangan yang disembunyikan (`isVisibleOnDashboard: false`)
+ * bagi pemanggil non-admin. Admin yang membawa JWT valid tetap diizinkan.
+ */
+async function requireRoomAccess(req, res, next) {
+  try {
+    const { roomId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(roomId)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid room ID format',
+      });
+    }
+
+    if (req.isAdmin) {
+      return next();
+    }
+
+    const room = await Room.findById(roomId).select('isVisibleOnDashboard').lean();
+    if (!room || room.isVisibleOnDashboard === false) {
+      return res.status(404).json({
+        success: false,
+        message: 'Room not found',
+      });
+    }
+
+    return next();
+  } catch (error) {
+    console.error('Error checking room access:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Error verifying room access',
+    });
+  }
+}
 
 // Helper function untuk convert string ke ObjectId
 const toObjectId = (id) => {
@@ -35,7 +73,7 @@ function formatWIBTimeLabel(timestamp) {
 // ============================================================
 // GET sensor data for a room (24 jam terakhir)
 // ============================================================
-router.get('/:roomId', async (req, res) => {
+router.get('/:roomId', optionalAdminMiddleware, requireRoomAccess, async (req, res) => {
   try {
     const { roomId } = req.params;
 
@@ -92,7 +130,7 @@ router.get('/:roomId', async (req, res) => {
 //   6. $project    — rebuild timestamp ke slot (detik = 0),
 //                    format timeLabel "HH:MM" (WIB)
 // ============================================================
-router.get('/:roomId/history', async (req, res) => {
+router.get('/:roomId/history', optionalAdminMiddleware, requireRoomAccess, async (req, res) => {
   try {
     const { roomId } = req.params;
     const { date, interval = 30 } = req.query;
@@ -262,7 +300,7 @@ router.get('/:roomId/history', async (req, res) => {
 // ============================================================
 // GET monthly trend (WIB aware)
 // ============================================================
-router.get('/:roomId/monthly', async (req, res) => {
+router.get('/:roomId/monthly', optionalAdminMiddleware, requireRoomAccess, async (req, res) => {
   try {
     const { roomId } = req.params;
     const year  = parseInt(req.query.year, 10);
@@ -423,7 +461,7 @@ router.get('/:roomId/monthly', async (req, res) => {
 // ============================================================
 // GET daily history per tanggal kalender dalam bulan (WIB aware)
 // ============================================================
-router.get('/:roomId/daily', async (req, res) => {
+router.get('/:roomId/daily', optionalAdminMiddleware, requireRoomAccess, async (req, res) => {
   try {
     const { roomId } = req.params;
     const year  = parseInt(req.query.year, 10);
