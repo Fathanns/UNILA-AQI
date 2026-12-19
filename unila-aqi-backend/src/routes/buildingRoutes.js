@@ -3,16 +3,17 @@ const router = express.Router();
 const Building = require('../models/Building');
 const Room = require('../models/Room');
 const { authMiddleware, adminMiddleware } = require('../middleware/authMiddleware');
+const { formatLastEdited } = require('../utils/editAudit');
 
 // GET all buildings (public)
 router.get('/', async (req, res) => {
   try {
-    const buildings = await Building.find().sort({ name: 1 });
+    const buildings = await Building.find().populate('lastEditedBy', 'username').sort({ name: 1 });
 
     res.json({
       success: true,
       count: buildings.length,
-      data: buildings
+      data: buildings.map(formatLastEdited)
     });
   } catch (error) {
     console.error('Error fetching buildings:', error);
@@ -26,7 +27,7 @@ router.get('/', async (req, res) => {
 // GET single building (public)
 router.get('/:id', async (req, res) => {
   try {
-    const building = await Building.findById(req.params.id);
+    const building = await Building.findById(req.params.id).populate('lastEditedBy', 'username');
 
     if (!building) {
       return res.status(404).json({
@@ -37,7 +38,7 @@ router.get('/:id', async (req, res) => {
 
     res.json({
       success: true,
-      data: building
+      data: formatLastEdited(building)
     });
   } catch (error) {
     console.error('Error fetching building:', error);
@@ -74,11 +75,15 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
     }
 
     // ✅ FIX: jangan set field `code` sama sekali jika kosong
+    const now = new Date();
     const buildingData = {
       name: name.trim(),
       roomCount: 0,
-      createdAt: new Date(),
-      updatedAt: new Date()
+      lastEditedAt: now,
+      lastEditedBy: req.user?.id || null,
+      lastEditedByName: req.user?.username || null,
+      createdAt: now,
+      updatedAt: now
     };
 
     if (code && code.trim()) {
@@ -94,7 +99,7 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
     res.status(201).json({
       success: true,
       message: 'Gedung berhasil dibuat',
-      data: building
+      data: formatLastEdited(building)
     });
   } catch (error) {
     console.error('Error creating building:', error);
@@ -161,7 +166,11 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
         ? description.trim()
         : undefined;
     }
-    building.updatedAt = new Date();
+    const now = new Date();
+    building.updatedAt = now;
+    building.lastEditedAt = now;
+    building.lastEditedBy = req.user?.id || null;
+    building.lastEditedByName = req.user?.username || null;
 
     await building.save();
 
@@ -189,7 +198,7 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
     res.json({
       success: true,
       message: 'Gedung berhasil diperbarui',
-      data: building
+      data: formatLastEdited(building)
     });
   } catch (error) {
     console.error('Error updating building:', error);

@@ -2,6 +2,7 @@ const axios = require('axios');
 const crypto = require('crypto');
 const Room = require('../models/Room');
 const IoTDevice = require('../models/IoTDevice');
+const { formatLastEdited } = require('../utils/editAudit');
 const SensorData = require('../models/SensorData');
 const { calculateAQI } = require('../utils/aqiCalculator');
 const notificationService = require('./notificationService');
@@ -494,7 +495,9 @@ class IoTService {
       updatedAt: device.updatedAt || timestamp,
     };
 
-    // Kirim apiEndpoint & description hanya ke socket admin yang terverifikasi.
+    const formatted = formatLastEdited(device);
+
+    // Kirim apiEndpoint, description, & audit edit hanya ke socket admin yang terverifikasi.
     this.io.to('admins').emit('iot-device-updated', {
       action,
       deviceId,
@@ -502,6 +505,8 @@ class IoTService {
         ...baseDevice,
         description: device.description ?? null,
         apiEndpoint: device.apiEndpoint,
+        lastEditedAt: formatted.lastEditedAt || null,
+        lastEditedBy: formatted.lastEditedBy || null,
       },
       timestamp,
     });

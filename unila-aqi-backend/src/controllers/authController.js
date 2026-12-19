@@ -475,10 +475,13 @@ const updateProfile = async (req, res) => {
       }
     }
 
+    const trimmedUsername = username.trim();
+    const usernameChanged = trimmedUsername !== user.username;
+
     // Cek username unik
-    if (username.trim() !== user.username) {
+    if (usernameChanged) {
       const existing = await User.findOne({
-        username: username.trim(),
+        username: trimmedUsername,
         _id: { $ne: user._id }
       });
 
@@ -490,7 +493,7 @@ const updateProfile = async (req, res) => {
       }
     }
 
-    user.username = username.trim();
+    user.username = trimmedUsername;
 
     if (emailChanged) {
       user.email = requestedEmail;
@@ -504,11 +507,37 @@ const updateProfile = async (req, res) => {
       user.email = requestedEmail;
     }
 
+    const accountInfoChanged = usernameChanged || emailChanged;
+    if (accountInfoChanged) {
+      user.tokenVersion = (user.tokenVersion ?? 0) + 1;
+    }
+
     await user.save();
+
+    let newToken;
+    if (accountInfoChanged) {
+      const io = req.app.get('socketio');
+      if (io) {
+        io.emit('admin-password-changed', {
+          userId: user._id.toString(),
+          tokenVersion: user.tokenVersion,
+          reason: 'profile-updated',
+          timestamp: new Date().toISOString()
+        });
+      }
+
+      newToken = generateToken(
+        user._id,
+        user.username,
+        user.role,
+        user.tokenVersion
+      );
+    }
 
     res.json({
       success: true,
       message: 'Profile updated successfully',
+      ...(newToken ? { token: newToken } : {}),
       user: {
         id: user._id,
         username: user.username,

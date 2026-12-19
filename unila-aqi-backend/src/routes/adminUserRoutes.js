@@ -4,6 +4,7 @@ const router = express.Router();
 const {
   listAdminUsers,
   createAdminUser,
+  updateAdminUser,
   toggleAdminStatus,
   resetAdminPassword,
   forceLogoutAdmin,
@@ -16,6 +17,7 @@ router.use(authMiddleware, superAdminMiddleware);
 
 router.get('/', listAdminUsers);
 router.post('/', createAdminUser);
+router.put('/:id', updateAdminUser);
 router.put('/:id/status', toggleAdminStatus);
 router.put('/:id/reset-password', resetAdminPassword);
 router.post('/:id/force-logout', forceLogoutAdmin);

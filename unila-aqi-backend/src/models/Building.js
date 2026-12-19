@@ -21,6 +21,19 @@ const buildingSchema = new mongoose.Schema({
     type: Number,
     default: 0
   },
+  lastEditedAt: {
+    type: Date,
+    default: null
+  },
+  lastEditedBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    default: null
+  },
+  lastEditedByName: {
+    type: String,
+    default: null
+  },
   createdAt: {
     type: Date,
     default: Date.now,

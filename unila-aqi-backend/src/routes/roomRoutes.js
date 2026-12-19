@@ -5,6 +5,7 @@ const Room = require('../models/Room');
 const Building = require('../models/Building');
 const SensorData = require('../models/SensorData');
 const IoTDevice = require('../models/IoTDevice');
+const { formatLastEdited } = require('../utils/editAudit');
 const {
   authMiddleware,
   adminMiddleware,
@@ -146,6 +147,7 @@ router.get('/', optionalAdminMiddleware, async (req, res) => {
     const [rooms, devices] = await Promise.all([
       Room.find(getRoomVisibilityFilter(req.isAdmin))
         .populate('building', 'name code')
+        .populate('lastEditedBy', 'username')
         .sort({ name: 1 }),
       IoTDevice.find({}, 'name'),
     ]);
@@ -155,7 +157,7 @@ router.get('/', optionalAdminMiddleware, async (req, res) => {
     );
 
     const data = rooms.map((room) =>
-      withDeviceName(room.toObject(), deviceNameById)
+      withDeviceName(formatLastEdited(room), deviceNameById)
     );
 
     res.json({
@@ -392,7 +394,8 @@ router.get('/:id', optionalAdminMiddleware, async (req, res) => {
     }
 
     const room = await Room.findById(req.params.id)
-      .populate('building', 'name code');
+      .populate('building', 'name code')
+      .populate('lastEditedBy', 'username');
 
     if (!room || (!req.isAdmin && room.isVisibleOnDashboard === false)) {
       return res.status(404).json({
@@ -402,7 +405,7 @@ router.get('/:id', optionalAdminMiddleware, async (req, res) => {
     }
 
     // ✅ Konsisten dengan GET / — sertakan nama device.
-    const roomObj = room.toObject();
+    const roomObj = formatLastEdited(room);
     roomObj.iotDeviceName = await resolveDeviceName(room.iotDeviceId);
 
     res.json({
@@ -463,6 +466,9 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
         temperature: null, humidity: null,
         updatedAt: new Date()
       },
+      lastEditedAt: new Date(),
+      lastEditedBy: req.user?.id || null,
+      lastEditedByName: req.user?.username || null,
       createdAt: new Date(),
       updatedAt: new Date()
     });
@@ -477,7 +483,7 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
     res.status(201).json({
       success: true,
       message: 'Room created successfully',
-      data: room
+      data: formatLastEdited(room)
     });
   } catch (error) {
     res.status(500).json({
@@ -588,6 +594,12 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
         room.buildingName = currentBuilding.name;
       }
     }
+
+    const editNow = new Date();
+    room.lastEditedAt = editNow;
+    room.lastEditedBy = req.user?.id || null;
+    room.lastEditedByName = req.user?.username || null;
+    room.updatedAt = editNow;
 
     await room.save();
 
@@ -700,7 +712,7 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
     res.json({
       success: true,
       message: responseMessage,
-      data: room,
+      data: formatLastEdited(room),
       changes: changes
     });
   } catch (error) {

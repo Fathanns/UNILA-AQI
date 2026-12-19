@@ -3,6 +3,7 @@ const net = require('net');
 const router = express.Router();
 const IoTDevice = require('../models/IoTDevice');
 const { authMiddleware, adminMiddleware } = require('../middleware/authMiddleware');
+const { formatLastEdited } = require('../utils/editAudit');
 
 function isPrivateHost(hostname) {
   const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
@@ -83,7 +84,7 @@ router.get('/', authMiddleware, async (req, res) => {
   try {
     const live = req.query.live === 'true';
 
-    let devices = await IoTDevice.find().sort({ name: 1 });
+    let devices = await IoTDevice.find().populate('lastEditedBy', 'username').sort({ name: 1 });
 
     // ✅ Bila ?live=true → lakukan probe HTTP cepat ke setiap device
     // sebelum mengembalikan data, sehingga status di frontend langsung akurat.
@@ -93,7 +94,7 @@ router.get('/', authMiddleware, async (req, res) => {
         await iotService.checkDeviceStatus(devices);
 
         // Re-fetch untuk dapat status yang sudah di-update
-        devices = await IoTDevice.find().sort({ name: 1 });
+        devices = await IoTDevice.find().populate('lastEditedBy', 'username').sort({ name: 1 });
       } catch (checkErr) {
         console.warn('⚠️ Live status check failed:', checkErr.message);
         // Tetap lanjut dengan data cached bila check gagal
@@ -103,7 +104,7 @@ router.get('/', authMiddleware, async (req, res) => {
     res.json({
       success: true,
       count: devices.length,
-      data: devices
+      data: devices.map(formatLastEdited)
     });
   } catch (error) {
     res.status(500).json({
@@ -116,7 +117,7 @@ router.get('/', authMiddleware, async (req, res) => {
 // GET single IoT device
 router.get('/:id', authMiddleware, async (req, res) => {
   try {
-    const device = await IoTDevice.findById(req.params.id);
+    const device = await IoTDevice.findById(req.params.id).populate('lastEditedBy', 'username');
 
     if (!device) {
       return res.status(404).json({
@@ -127,7 +128,7 @@ router.get('/:id', authMiddleware, async (req, res) => {
 
     res.json({
       success: true,
-      data: device
+      data: formatLastEdited(device)
     });
   } catch (error) {
     res.status(500).json({
@@ -172,13 +173,17 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
       });
     }
 
+    const now = new Date();
     const device = new IoTDevice({
       name: name.trim(),
       description: description?.trim(),
       apiEndpoint: endpointCheck.url,
       status: 'offline',
-      createdAt: new Date(),
-      updatedAt: new Date()
+      lastEditedAt: now,
+      lastEditedBy: req.user?.id || null,
+      lastEditedByName: req.user?.username || null,
+      createdAt: now,
+      updatedAt: now
     });
 
     await device.save();
@@ -195,7 +200,7 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
     res.status(201).json({
       success: true,
       message: 'Device iot berhasil dibuat',
-      data: device
+      data: formatLastEdited(device)
     });
   } catch (error) {
     res.status(500).json({
@@ -259,7 +264,11 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
     if (name) device.name = name.trim();
     if (description !== undefined) device.description = description?.trim();
     if (validatedEndpoint) device.apiEndpoint = validatedEndpoint;
-    device.updatedAt = new Date();
+    const now = new Date();
+    device.updatedAt = now;
+    device.lastEditedAt = now;
+    device.lastEditedBy = req.user?.id || null;
+    device.lastEditedByName = req.user?.username || null;
 
     await device.save();
 
@@ -281,7 +290,7 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
     res.json({
       success: true,
       message: 'Device iot berhasil diupdate',
-      data: device
+      data: formatLastEdited(device)
     });
   } catch (error) {
     res.status(500).json({

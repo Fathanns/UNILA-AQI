@@ -1,5 +1,8 @@
 const mongoose = require('mongoose');
 const User = require('../models/User');
+const Building = require('../models/Building');
+const Room = require('../models/Room');
+const IoTDevice = require('../models/IoTDevice');
 const { hashPassword, isNonEmptyString } = require('../utils/auth');
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -139,6 +142,134 @@ const createAdminUser = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Gagal membuat akun admin',
+    });
+  }
+};
+
+// PUT /api/admin-users/:id — Super Admin mengedit username, email, dan (opsional) password admin
+const updateAdminUser = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { username, email, password } = req.body || {};
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: 'ID akun tidak valid' });
+    }
+
+    if (id === req.user.id) {
+      return res.status(403).json({
+        success: false,
+        message: 'Gunakan menu Edit Profile Admin untuk mengubah akun Anda sendiri',
+      });
+    }
+
+    const target = await User.findById(id);
+    if (!target || !ADMIN_ROLES.includes(target.role)) {
+      return res.status(404).json({ success: false, message: 'Akun admin tidak ditemukan' });
+    }
+
+    if (target.role === 'super_admin') {
+      return res.status(403).json({
+        success: false,
+        message: 'Akun Super Admin tidak dapat diubah dari menu ini',
+      });
+    }
+
+    if (!isNonEmptyString(username) || !isNonEmptyString(email)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Username dan email wajib diisi',
+      });
+    }
+
+    const trimmedUsername = username.trim();
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (trimmedUsername.length < 3) {
+      return res.status(400).json({
+        success: false,
+        message: 'Username minimal 3 karakter',
+      });
+    }
+
+    if (!EMAIL_REGEX.test(normalizedEmail)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Format email tidak valid',
+      });
+    }
+
+    const hasNewPassword = typeof password === 'string' && password.length > 0;
+    if (hasNewPassword) {
+      if (password.length < 8 || !PASSWORD_COMPLEXITY_REGEX.test(password)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Password minimal 8 karakter dan mengandung kombinasi huruf serta angka',
+        });
+      }
+    }
+
+    if (trimmedUsername !== target.username) {
+      const existingUsername = await User.findOne({
+        username: trimmedUsername,
+        _id: { $ne: target._id },
+      });
+      if (existingUsername) {
+        return res.status(409).json({
+          success: false,
+          message: 'Username sudah digunakan',
+        });
+      }
+    }
+
+    if (normalizedEmail !== (target.email || '').trim().toLowerCase()) {
+      const existingEmail = await User.findOne({
+        email: normalizedEmail,
+        _id: { $ne: target._id },
+      });
+      if (existingEmail) {
+        return res.status(409).json({
+          success: false,
+          message: 'Email sudah digunakan oleh akun lain',
+        });
+      }
+    }
+
+    target.username = trimmedUsername;
+    target.email = normalizedEmail;
+    if (hasNewPassword) {
+      target.password = await hashPassword(password);
+    }
+    target.tokenVersion = (target.tokenVersion ?? 0) + 1;
+    await target.save();
+
+    emitSessionRevoked(req, target._id, target.tokenVersion, 'admin-updated');
+
+    res.json({
+      success: true,
+      message: `Akun admin "${target.username}" berhasil diperbarui`,
+      user: {
+        _id: target._id,
+        id: target._id,
+        username: target.username,
+        email: target.email,
+        role: target.role,
+        isActive: target.isActive,
+        createdAt: target.createdAt,
+        lastLogin: target.lastLogin || null,
+      },
+    });
+  } catch (error) {
+    console.error('Update admin user error:', error);
+    if (error.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: 'Username atau email sudah terdaftar',
+      });
+    }
+    res.status(500).json({
+      success: false,
+      message: 'Gagal memperbarui akun admin',
     });
   }
 };
@@ -332,6 +463,23 @@ const deleteAdminUser = async (req, res) => {
     const deletedUsername = target.username;
     const deletedId = target._id;
 
+    // Sinkronkan snapshot username terakhir sebelum akun dihapus agar
+    // riwayat "Diedit oleh" tetap menampilkan username terakhir akun tersebut.
+    await Promise.all([
+      Building.updateMany(
+        { lastEditedBy: deletedId },
+        { $set: { lastEditedByName: deletedUsername } }
+      ),
+      Room.updateMany(
+        { lastEditedBy: deletedId },
+        { $set: { lastEditedByName: deletedUsername } }
+      ),
+      IoTDevice.updateMany(
+        { lastEditedBy: deletedId },
+        { $set: { lastEditedByName: deletedUsername } }
+      ),
+    ]);
+
     await User.findByIdAndDelete(id);
     emitSessionRevoked(req, deletedId, nextTokenVersion, 'account-deleted');
 
@@ -351,6 +499,7 @@ const deleteAdminUser = async (req, res) => {
 module.exports = {
   listAdminUsers,
   createAdminUser,
+  updateAdminUser,
   toggleAdminStatus,
   resetAdminPassword,
   forceLogoutAdmin,
