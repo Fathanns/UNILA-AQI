@@ -13,6 +13,8 @@ class Room {
   final RoomData currentData;
   final DateTime createdAt;
   final DateTime updatedAt;
+  final DateTime? lastEditedAt;
+  final String? lastEditedBy;
 
   Room({
     required this.id,
@@ -26,6 +28,8 @@ class Room {
     required this.currentData,
     required this.createdAt,
     required this.updatedAt,
+    this.lastEditedAt,
+    this.lastEditedBy,
   });
 
   factory Room.fromJson(Map<String, dynamic> json) {
@@ -48,6 +52,12 @@ class Room {
       currentData: RoomData.fromJson(json['currentData'] ?? {}),
       createdAt: DateTime.parse(json['createdAt']),
       updatedAt: DateTime.parse(json['updatedAt']),
+      lastEditedAt: json['lastEditedAt'] != null
+          ? DateTime.tryParse(json['lastEditedAt'].toString())
+          : null,
+      lastEditedBy: json['lastEditedBy'] is Map
+          ? json['lastEditedBy']['username']?.toString()
+          : json['lastEditedBy']?.toString(),
     );
   }
 
@@ -64,6 +74,8 @@ class Room {
       'currentData': currentData.toJson(),
       'createdAt': createdAt.toIso8601String(),
       'updatedAt': updatedAt.toIso8601String(),
+      'lastEditedAt': lastEditedAt?.toIso8601String(),
+      'lastEditedBy': lastEditedBy,
     };
   }
 

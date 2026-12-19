@@ -313,7 +313,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
           Navigator.pushNamed(context, '/admin/iot-devices');
         },
         onAdminUsersTap: () {
-          Navigator.pop(context);
           Navigator.pushNamed(context, '/admin/users');
         },
         onProfileTap: () {
@@ -629,4 +628,3 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 }
-

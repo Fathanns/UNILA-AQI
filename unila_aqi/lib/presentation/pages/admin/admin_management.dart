@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import '../../../core/constants/colors.dart';
 import '../../../core/services/api_service.dart';
+import '../../../core/services/server_status_service.dart';
+import '../../../core/services/storage_service.dart';
+import '../../../core/utils/helpers.dart';
+import '../../../core/utils/validators.dart';
 import '../../../data/models/user.dart';
+import '../../widgets/common/server_status_indicator.dart';
 
 class AdminManagementScreen extends StatefulWidget {
   const AdminManagementScreen({super.key});
@@ -13,27 +17,86 @@ class AdminManagementScreen extends StatefulWidget {
 
 class _AdminManagementScreenState extends State<AdminManagementScreen> {
   final ApiService _apiService = ApiService();
+  final StorageService _storage = StorageService();
+  final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocusNode = FocusNode();
+  final ServerStatusService _serverStatusService = ServerStatusService();
 
+  static const String _cacheKey = 'cache_admin_users';
+
+  bool _wasOffline = false;
   List<User> _users = [];
-  bool _isLoading = true;
+  List<User> _filteredUsers = [];
+  bool _isLoading = false;
+  bool _isRefreshing = false;
   bool _isSubmitting = false;
-  String? _errorMessage;
-
-  static final RegExp _emailRegex = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
-  static final RegExp _passwordComplexityRegex =
-      RegExp(r'^(?=.*[a-zA-Z])(?=.*\d)');
+  bool _hasError = false;
+  String _errorMessage = '';
 
   @override
   void initState() {
     super.initState();
-    _loadAdminUsers();
+    _wasOffline = _serverStatusService.status.value == false;
+    _serverStatusService.status.addListener(_onServerStatusChanged);
+    _loadCacheThenFetch();
+  }
+
+  @override
+  void dispose() {
+    _serverStatusService.status.removeListener(_onServerStatusChanged);
+    _searchController.dispose();
+    _searchFocusNode.dispose();
+    super.dispose();
+  }
+
+  void _onServerStatusChanged() {
+    if (!mounted) return;
+    final online = _serverStatusService.status.value;
+    if (online == null) return;
+
+    if (!online) {
+      _wasOffline = true;
+      return;
+    }
+
+    if (_wasOffline || (_hasError && _users.isEmpty)) {
+      _wasOffline = false;
+      _handleManualRefresh();
+    }
+  }
+
+  Future<void> _loadCacheThenFetch() async {
+    Map<String, dynamic>? cached;
+    try {
+      cached = _storage.getJson(_cacheKey);
+    } catch (_) {
+      cached = null;
+    }
+
+    if (cached != null && cached['data'] is List) {
+      try {
+        final list = (cached['data'] as List)
+            .whereType<Map>()
+            .map((e) => User.fromJson(Map<String, dynamic>.from(e)))
+            .toList();
+        if (mounted) {
+          setState(() {
+            _users = list;
+          });
+          _filterUsers(_searchController.text);
+        }
+      } catch (_) {
+        // Cache rusak — abaikan
+      }
+    }
+
+    await _loadAdminUsers();
   }
 
   Future<void> _loadAdminUsers({bool silent = false}) async {
     if (!silent && mounted) {
       setState(() {
-        _isLoading = true;
-        _errorMessage = null;
+        _isLoading = _users.isEmpty && !_hasError;
       });
     }
 
@@ -48,201 +111,101 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> {
       if (!mounted) return;
       setState(() {
         _users = parsed;
-        _isLoading = false;
-        _errorMessage = null;
+        _hasError = false;
+        _errorMessage = '';
       });
+      _filterUsers(_searchController.text);
+
+      try {
+        await _storage.setJson(_cacheKey, {
+          'data': parsed.map((u) => u.toJson()).toList(),
+        });
+      } catch (_) {}
     } catch (e) {
       if (!mounted) return;
-      setState(() {
-        _isLoading = false;
-        _errorMessage = _cleanErrorMessage(e);
-      });
+
+      if (Helpers.isNetworkError(e)) {
+        if (_users.isNotEmpty) {
+          Helpers.showOfflineCacheNotice(context);
+        } else {
+          Helpers.showServerError(context);
+        }
+      } else {
+        final msg = Helpers.extractBackendMessage(
+          e,
+          fallback: 'Gagal memuat daftar akun admin',
+        );
+        Helpers.showSnackBar(context, msg, isError: true);
+      }
+
+      if (_users.isEmpty) {
+        setState(() {
+          _hasError = true;
+          _errorMessage = Helpers.friendlyErrorMessage(e);
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  String _cleanErrorMessage(Object error) {
-    final msg = error.toString().replaceFirst('Exception: ', '').trim();
-    return msg.isEmpty ? 'Terjadi kesalahan saat menghubungi server' : msg;
+  Future<void> _handleManualRefresh() async {
+    if (_isRefreshing) return;
+    setState(() => _isRefreshing = true);
+    try {
+      await _loadAdminUsers(silent: true);
+    } finally {
+      if (mounted) setState(() => _isRefreshing = false);
+    }
   }
 
-  void _showSnackBar(String message, {bool isError = false}) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: isError ? AppColors.error : const Color(0xFF28A745),
-        behavior: SnackBarBehavior.floating,
+  void _filterUsers(String query) {
+    List<User> filtered = _users;
+
+    if (query.trim().isNotEmpty) {
+      final search = query.trim().toLowerCase();
+      filtered = filtered.where((user) {
+        final username = user.username.toLowerCase();
+        final email = user.email.toLowerCase();
+        return username.contains(search) || email.contains(search);
+      }).toList();
+    }
+
+    filtered = List<User>.from(filtered)
+      ..sort((a, b) {
+        if (a.isSuperAdmin && !b.isSuperAdmin) return -1;
+        if (b.isSuperAdmin && !a.isSuperAdmin) return 1;
+        return b.createdAt.compareTo(a.createdAt);
+      });
+
+    if (mounted) {
+      setState(() => _filteredUsers = filtered);
+    } else {
+      _filteredUsers = filtered;
+    }
+  }
+
+  void _navigateToAddAdmin() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => AddEditAdminScreen(
+          onAdminSaved: () => _loadAdminUsers(silent: true),
+        ),
       ),
     );
   }
 
-  String _formatDateTime(DateTime? dt) {
-    if (dt == null) return 'Belum pernah login';
-    final local = dt.toLocal();
-    return DateFormat('dd MMM yyyy, HH:mm', 'id_ID').format(local);
-  }
-
-  Future<void> _openCreateAdminDialog() async {
-    final formKey = GlobalKey<FormState>();
-    final usernameController = TextEditingController();
-    final emailController = TextEditingController();
-    final passwordController = TextEditingController();
-    bool obscurePassword = true;
-    bool submitting = false;
-
-    final created = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (ctx, setDialogState) {
-            return AlertDialog(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-              title: const Text(
-                'Tambah Akun Admin',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-              ),
-              content: SingleChildScrollView(
-                child: Form(
-                  key: formKey,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      TextFormField(
-                        controller: usernameController,
-                        enabled: !submitting,
-                        textInputAction: TextInputAction.next,
-                        decoration: const InputDecoration(
-                          labelText: 'Username',
-                          prefixIcon: Icon(Icons.person_outline),
-                          border: OutlineInputBorder(),
-                        ),
-                        validator: (value) {
-                          final v = (value ?? '').trim();
-                          if (v.isEmpty) return 'Username wajib diisi';
-                          if (v.length < 3) return 'Minimal 3 karakter';
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: emailController,
-                        enabled: !submitting,
-                        keyboardType: TextInputType.emailAddress,
-                        textInputAction: TextInputAction.next,
-                        decoration: const InputDecoration(
-                          labelText: 'Email',
-                          prefixIcon: Icon(Icons.email_outlined),
-                          border: OutlineInputBorder(),
-                        ),
-                        validator: (value) {
-                          final v = (value ?? '').trim().toLowerCase();
-                          if (v.isEmpty) return 'Email wajib diisi';
-                          if (!_emailRegex.hasMatch(v)) {
-                            return 'Format email tidak valid';
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: passwordController,
-                        enabled: !submitting,
-                        obscureText: obscurePassword,
-                        textInputAction: TextInputAction.done,
-                        decoration: InputDecoration(
-                          labelText: 'Password Awal',
-                          prefixIcon: const Icon(Icons.lock_outline),
-                          border: const OutlineInputBorder(),
-                          helperText: 'Min. 8 karakter, kombinasi huruf & angka',
-                          suffixIcon: IconButton(
-                            onPressed: () {
-                              setDialogState(() {
-                                obscurePassword = !obscurePassword;
-                              });
-                            },
-                            icon: Icon(
-                              obscurePassword
-                                  ? Icons.visibility_outlined
-                                  : Icons.visibility_off_outlined,
-                            ),
-                          ),
-                        ),
-                        validator: (value) {
-                          final v = value ?? '';
-                          if (v.isEmpty) return 'Password wajib diisi';
-                          if (v.length < 8) return 'Minimal 8 karakter';
-                          if (!_passwordComplexityRegex.hasMatch(v)) {
-                            return 'Harus mengandung huruf dan angka';
-                          }
-                          return null;
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: submitting
-                      ? null
-                      : () => Navigator.of(dialogContext).pop(false),
-                  child: const Text('Batal'),
-                ),
-                ElevatedButton(
-                  onPressed: submitting
-                      ? null
-                      : () async {
-                          if (!(formKey.currentState?.validate() ?? false)) {
-                            return;
-                          }
-                          setDialogState(() => submitting = true);
-                          try {
-                            await _apiService.createAdminUser({
-                              'username': usernameController.text.trim(),
-                              'email': emailController.text.trim().toLowerCase(),
-                              'password': passwordController.text,
-                            });
-                            if (dialogContext.mounted) {
-                              Navigator.of(dialogContext).pop(true);
-                            }
-                          } catch (e) {
-                            setDialogState(() => submitting = false);
-                            _showSnackBar(_cleanErrorMessage(e), isError: true);
-                          }
-                        },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                  ),
-                  child: submitting
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Text('Simpan'),
-                ),
-              ],
-            );
-          },
-        );
-      },
+  void _navigateToEditAdmin(User user) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => AddEditAdminScreen(
+          user: user,
+          onAdminSaved: () => _loadAdminUsers(silent: true),
+        ),
+      ),
     );
-
-    usernameController.dispose();
-    emailController.dispose();
-    passwordController.dispose();
-
-    if (created == true) {
-      _showSnackBar('Akun admin baru berhasil dibuat');
-      await _loadAdminUsers(silent: true);
-    }
   }
 
   Future<void> _confirmToggleStatus(User user) async {
@@ -250,29 +213,32 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text(
           nextActive ? 'Aktifkan Akun' : 'Nonaktifkan Akun',
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+          style: const TextStyle(fontFamily: 'Inter'),
         ),
         content: Text(
           nextActive
               ? 'Aktifkan kembali akun admin "${user.username}"?'
               : 'Nonaktifkan akun admin "${user.username}"? Semua sesi aktif akun ini akan langsung dihentikan.',
+          style: const TextStyle(fontFamily: 'Inter'),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: const Text('Batal'),
           ),
-          ElevatedButton(
+          TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor:
-                  nextActive ? const Color(0xFF28A745) : Colors.orange[700],
-              foregroundColor: Colors.white,
+            child: Text(
+              nextActive ? 'Aktifkan' : 'Nonaktifkan',
+              style: TextStyle(
+                color: nextActive
+                    ? AppColors.success
+                    : const Color(0xFFD97706),
+                fontWeight: FontWeight.w600,
+              ),
             ),
-            child: Text(nextActive ? 'Aktifkan' : 'Nonaktifkan'),
           ),
         ],
       ),
@@ -282,168 +248,26 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> {
     setState(() => _isSubmitting = true);
     try {
       await _apiService.updateAdminUserStatus(user.id, nextActive);
-      _showSnackBar(
-        nextActive
-            ? 'Akun "${user.username}" berhasil diaktifkan'
-            : 'Akun "${user.username}" berhasil dinonaktifkan',
-      );
+      if (mounted) {
+        Helpers.showSnackBar(
+          context,
+          nextActive
+              ? 'Akun "${user.username}" berhasil diaktifkan'
+              : 'Akun "${user.username}" berhasil dinonaktifkan',
+        );
+      }
       await _loadAdminUsers(silent: true);
     } catch (e) {
-      _showSnackBar(_cleanErrorMessage(e), isError: true);
-    } finally {
-      if (mounted) setState(() => _isSubmitting = false);
-    }
-  }
-
-  Future<void> _openResetPasswordDialog(User user) async {
-    final formKey = GlobalKey<FormState>();
-    final passwordController = TextEditingController();
-    bool obscurePassword = true;
-    bool submitting = false;
-
-    final updated = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (ctx, setDialogState) {
-            return AlertDialog(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-              title: Text(
-                'Reset Password "${user.username}"',
-                style:
-                    const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-              ),
-              content: Form(
-                key: formKey,
-                child: TextFormField(
-                  controller: passwordController,
-                  enabled: !submitting,
-                  obscureText: obscurePassword,
-                  decoration: InputDecoration(
-                    labelText: 'Password Baru',
-                    prefixIcon: const Icon(Icons.lock_reset),
-                    border: const OutlineInputBorder(),
-                    helperText: 'Min. 8 karakter, kombinasi huruf & angka',
-                    suffixIcon: IconButton(
-                      onPressed: () {
-                        setDialogState(
-                          () => obscurePassword = !obscurePassword,
-                        );
-                      },
-                      icon: Icon(
-                        obscurePassword
-                            ? Icons.visibility_outlined
-                            : Icons.visibility_off_outlined,
-                      ),
-                    ),
-                  ),
-                  validator: (value) {
-                    final v = value ?? '';
-                    if (v.isEmpty) return 'Password baru wajib diisi';
-                    if (v.length < 8) return 'Minimal 8 karakter';
-                    if (!_passwordComplexityRegex.hasMatch(v)) {
-                      return 'Harus mengandung huruf dan angka';
-                    }
-                    return null;
-                  },
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: submitting
-                      ? null
-                      : () => Navigator.of(dialogContext).pop(false),
-                  child: const Text('Batal'),
-                ),
-                ElevatedButton(
-                  onPressed: submitting
-                      ? null
-                      : () async {
-                          if (!(formKey.currentState?.validate() ?? false)) {
-                            return;
-                          }
-                          setDialogState(() => submitting = true);
-                          try {
-                            await _apiService.resetAdminUserPassword(
-                              user.id,
-                              passwordController.text,
-                            );
-                            if (dialogContext.mounted) {
-                              Navigator.of(dialogContext).pop(true);
-                            }
-                          } catch (e) {
-                            setDialogState(() => submitting = false);
-                            _showSnackBar(_cleanErrorMessage(e), isError: true);
-                          }
-                        },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                  ),
-                  child: submitting
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Text('Reset'),
-                ),
-              ],
-            );
-          },
+      if (!mounted) return;
+      if (Helpers.isNetworkError(e)) {
+        Helpers.showServerError(context);
+      } else {
+        final msg = Helpers.extractBackendMessage(
+          e,
+          fallback: 'Gagal memperbarui status akun',
         );
-      },
-    );
-
-    passwordController.dispose();
-
-    if (updated == true) {
-      _showSnackBar('Password akun "${user.username}" berhasil direset');
-    }
-  }
-
-  Future<void> _confirmForceLogout(User user) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text(
-          'Paksa Logout',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-        ),
-        content: Text(
-          'Akhiri semua sesi aktif untuk akun "${user.username}" di seluruh perangkat?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Batal'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.orange[700],
-              foregroundColor: Colors.white,
-            ),
-            child: const Text('Paksa Logout'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed != true || _isSubmitting) return;
-    setState(() => _isSubmitting = true);
-    try {
-      await _apiService.forceLogoutAdminUser(user.id);
-      _showSnackBar('Sesi aktif akun "${user.username}" telah diakhiri');
-    } catch (e) {
-      _showSnackBar(_cleanErrorMessage(e), isError: true);
+        Helpers.showSnackBar(context, msg, isError: true);
+      }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -453,26 +277,28 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text(
           'Hapus Akun Admin',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+          style: TextStyle(fontFamily: 'Inter'),
         ),
         content: Text(
           'Akun "${user.username}" akan dihapus secara permanen dan langsung ter-logout dari semua perangkat. Lanjutkan?',
+          style: const TextStyle(fontFamily: 'Inter'),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: const Text('Batal'),
           ),
-          ElevatedButton(
+          TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.error,
-              foregroundColor: Colors.white,
+            child: const Text(
+              'Hapus',
+              style: TextStyle(
+                color: AppColors.error,
+                fontWeight: FontWeight.w600,
+              ),
             ),
-            child: const Text('Hapus'),
           ),
         ],
       ),
@@ -482,153 +308,287 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> {
     setState(() => _isSubmitting = true);
     try {
       await _apiService.deleteAdminUser(user.id);
-      _showSnackBar('Akun admin "${user.username}" berhasil dihapus');
+      if (mounted) {
+        Helpers.showSnackBar(
+          context,
+          'Akun admin "${user.username}" berhasil dihapus',
+        );
+      }
       await _loadAdminUsers(silent: true);
     } catch (e) {
-      _showSnackBar(_cleanErrorMessage(e), isError: true);
+      if (!mounted) return;
+      if (Helpers.isNetworkError(e)) {
+        Helpers.showServerError(context);
+      } else {
+        final msg = Helpers.extractBackendMessage(
+          e,
+          fallback: 'Gagal menghapus akun admin',
+        );
+        Helpers.showSnackBar(context, msg, isError: true);
+      }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final activeCount = _users.where((u) => u.isActive).length;
+  // ============================================================
+  // WIDGETS — selaras dengan Kelola Gedung, Ruangan & Device IoT
+  // ============================================================
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Kelola Admin'),
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _isSubmitting ? null : _openCreateAdminDialog,
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.person_add_alt_1),
-        label: const Text('Tambah Admin'),
-      ),
-      body: SafeArea(
-        child: _buildBody(activeCount),
-      ),
-    );
-  }
-
-  Widget _buildBody(int activeCount) {
-    if (_isLoading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-
-    if (_errorMessage != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.error_outline, size: 48, color: AppColors.error),
-              const SizedBox(height: 12),
-              Text(
-                _errorMessage!,
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 14),
-              ),
-              const SizedBox(height: 16),
-              ElevatedButton.icon(
-                onPressed: _loadAdminUsers,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Coba Lagi'),
-              ),
-            ],
+  Widget _buildHeaderCard() {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        gradient: AppColors.primaryGradient,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.primary.withOpacity(0.25),
+            blurRadius: 12,
+            offset: const Offset(0, 6),
           ),
-        ),
-      );
-    }
-
-    if (_users.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.manage_accounts, size: 56, color: Colors.grey[400]),
-              const SizedBox(height: 12),
-              const Text(
-                'Belum ada akun admin terdaftar.',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    return RefreshIndicator(
-      onRefresh: () => _loadAdminUsers(silent: true),
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+        ],
+      ),
+      child: Column(
         children: [
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            width: 88,
+            height: 88,
             decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.border),
+              color: Colors.white.withOpacity(0.25),
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: Colors.white.withOpacity(0.5),
+                width: 3,
+              ),
             ),
-            child: Row(
-              children: [
-                const Icon(Icons.shield_outlined, color: AppColors.primary),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    'Total ${_users.length} akun ($activeCount aktif)',
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
+            child: const Icon(
+              Icons.manage_accounts,
+              size: 44,
+              color: Colors.white,
             ),
           ),
-          const SizedBox(height: 12),
-          ..._users.map(_buildUserCard),
+          const SizedBox(height: 16),
+          const Text(
+            'Kelola Admin',
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+              fontFamily: 'Inter',
+            ),
+          ),
+          const SizedBox(height: 6),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.25),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(
+              '${_users.length} AKUN TERDAFTAR',
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: Colors.white,
+                letterSpacing: 1,
+                fontFamily: 'Inter',
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _isSubmitting ? null : _navigateToAddAdmin,
+              icon: const Icon(Icons.add, size: 18, color: Colors.white),
+              label: const Text(
+                'TAMBAH AKUN',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                  fontFamily: 'Inter',
+                ),
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.white,
+                side: const BorderSide(color: Colors.white, width: 1.5),
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildUserCard(User user) {
+  Widget _buildSummarySection() {
+    final activeCount = _users.where((u) => u.isActive).length;
+    final inactiveCount = _users.length - activeCount;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: _buildStatCard(
+              icon: Icons.check_circle_outline,
+              label: 'Aktif',
+              value: '$activeCount',
+              color: AppColors.success,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: _buildStatCard(
+              icon: Icons.block_outlined,
+              label: 'Nonaktif',
+              value: '$inactiveCount',
+              color: AppColors.error,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStatCard({
+    required IconData icon,
+    required String label,
+    required String value,
+    required Color color,
+  }) {
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: color.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon, color: color, size: 22),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+                color: color,
+                fontFamily: 'Inter',
+              ),
+            ),
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 11,
+                color: AppColors.textSecondary,
+                fontWeight: FontWeight.w500,
+                fontFamily: 'Inter',
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSearchCard() {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.03),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: TextField(
+        controller: _searchController,
+        focusNode: _searchFocusNode,
+        onTapOutside: (_) => _searchFocusNode.unfocus(),
+        decoration: InputDecoration(
+          hintText: 'Cari admin...',
+          prefixIcon: const Icon(
+            Icons.search,
+            size: 20,
+            color: AppColors.textHint,
+          ),
+          filled: true,
+          fillColor: AppColors.surface,
+          hoverColor: Colors.transparent,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 12,
+          ),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide.none,
+          ),
+          suffixIcon: _searchController.text.isNotEmpty
+              ? IconButton(
+                  icon: const Icon(Icons.clear, size: 18),
+                  onPressed: () {
+                    _searchController.clear();
+                    _filterUsers('');
+                  },
+                )
+              : null,
+        ),
+        onChanged: _filterUsers,
+      ),
+    );
+  }
+
+  Widget _buildAdminCard(User user) {
     final isSuper = user.isSuperAdmin;
+    final statusColor = user.isActive ? AppColors.success : AppColors.error;
+    final iconBgColor = isSuper
+        ? AppColors.primary.withOpacity(0.1)
+        : (user.isActive
+            ? AppColors.primary.withOpacity(0.1)
+            : AppColors.error.withOpacity(0.1));
+    final iconColor = isSuper
+        ? AppColors.primary
+        : (user.isActive ? AppColors.primary : AppColors.error);
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(
-          color: isSuper
-              ? AppColors.primary.withOpacity(0.4)
-              : AppColors.border,
-        ),
-      ),
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                CircleAvatar(
-                  radius: 22,
-                  backgroundColor: isSuper
-                      ? AppColors.primary
-                      : (user.isActive ? Colors.blueGrey[700] : Colors.grey),
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: iconBgColor,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                   child: Icon(
                     isSuper ? Icons.verified_user : Icons.admin_panel_settings,
-                    color: Colors.white,
-                    size: 20,
+                    size: 24,
+                    color: iconColor,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -646,145 +606,236 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> {
                               style: const TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w700,
+                                color: AppColors.textPrimary,
+                                fontFamily: 'Inter',
                               ),
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          _buildBadge(
-                            label: isSuper ? 'Super Admin' : 'Admin',
-                            bgColor: isSuper
-                                ? AppColors.primary.withOpacity(0.12)
-                                : Colors.blueGrey.withOpacity(0.12),
-                            textColor: isSuper
-                                ? AppColors.primary
-                                : Colors.blueGrey[800]!,
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isSuper
+                                  ? AppColors.primary.withOpacity(0.1)
+                                  : AppColors.surface,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              isSuper ? 'Super Admin' : 'Administrator',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: isSuper
+                                    ? AppColors.primary
+                                    : AppColors.textSecondary,
+                                fontFamily: 'Inter',
+                              ),
+                            ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 2),
                       Text(
                         user.email.isNotEmpty ? user.email : '-',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 13, color: Colors.grey[700]),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textHint,
+                          fontFamily: 'Inter',
+                        ),
                       ),
                     ],
                   ),
                 ),
-                if (isSuper)
-                  const Tooltip(
-                    message: 'Akun Super Admin dilindungi',
-                    child: Padding(
-                      padding: EdgeInsets.all(8),
-                      child: Icon(Icons.lock_outline,
-                          size: 20, color: AppColors.primary),
-                    ),
-                  )
-                else
-                  PopupMenuButton<String>(
-                    enabled: !_isSubmitting,
-                    onSelected: (action) {
-                      switch (action) {
-                        case 'toggle':
-                          _confirmToggleStatus(user);
-                          break;
-                        case 'reset':
-                          _openResetPasswordDialog(user);
-                          break;
-                        case 'force_logout':
-                          _confirmForceLogout(user);
-                          break;
-                        case 'delete':
-                          _confirmDeleteAdmin(user);
-                          break;
-                      }
-                    },
-                    itemBuilder: (context) => [
-                      PopupMenuItem(
-                        value: 'toggle',
-                        child: Row(
-                          children: [
-                            Icon(
-                              user.isActive
-                                  ? Icons.block
-                                  : Icons.check_circle_outline,
-                              size: 20,
-                              color: user.isActive
-                                  ? Colors.orange[800]
-                                  : const Color(0xFF28A745),
-                            ),
-                            const SizedBox(width: 10),
-                            Text(user.isActive
-                                ? 'Nonaktifkan Akun'
-                                : 'Aktifkan Akun'),
-                          ],
-                        ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: statusColor.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        user.isActive ? Icons.check_circle : Icons.cancel,
+                        size: 12,
+                        color: statusColor,
                       ),
-                      const PopupMenuItem(
-                        value: 'reset',
-                        child: Row(
-                          children: [
-                            Icon(Icons.lock_reset, size: 20),
-                            SizedBox(width: 10),
-                            Text('Reset Password'),
-                          ],
-                        ),
-                      ),
-                      const PopupMenuItem(
-                        value: 'force_logout',
-                        child: Row(
-                          children: [
-                            Icon(Icons.logout, size: 20),
-                            SizedBox(width: 10),
-                            Text('Paksa Logout'),
-                          ],
-                        ),
-                      ),
-                      const PopupMenuDivider(),
-                      const PopupMenuItem(
-                        value: 'delete',
-                        child: Row(
-                          children: [
-                            Icon(Icons.delete_outline,
-                                size: 20, color: AppColors.error),
-                            SizedBox(width: 10),
-                            Text(
-                              'Hapus Akun',
-                              style: TextStyle(color: AppColors.error),
-                            ),
-                          ],
+                      const SizedBox(width: 4),
+                      Text(
+                        user.isActive ? 'Aktif' : 'Nonaktif',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: statusColor,
+                          fontFamily: 'Inter',
                         ),
                       ),
                     ],
                   ),
+                ),
               ],
             ),
-            const SizedBox(height: 10),
-            const Divider(height: 1),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 12,
-              runSpacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
+            const SizedBox(height: 12),
+            Row(
               children: [
-                _buildBadge(
-                  label: user.isActive ? 'Aktif' : 'Nonaktif',
-                  bgColor: user.isActive
-                      ? const Color(0xFF28A745).withOpacity(0.12)
-                      : AppColors.error.withOpacity(0.12),
-                  textColor: user.isActive
-                      ? const Color(0xFF1E7E34)
-                      : AppColors.error,
+                const Icon(
+                  Icons.calendar_today,
+                  size: 12,
+                  color: AppColors.textHint,
                 ),
-                Text(
-                  'Dibuat: ${_formatDateTime(user.createdAt)}',
-                  style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-                ),
-                Text(
-                  'Login terakhir: ${_formatDateTime(user.lastLogin)}',
-                  style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Dibuat: ${Helpers.formatDateTime(user.createdAt.toLocal())}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textHint,
+                      fontFamily: 'Inter',
+                    ),
+                  ),
                 ),
               ],
+            ),
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                const Icon(
+                  Icons.login,
+                  size: 12,
+                  color: AppColors.textHint,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Login terakhir: ${user.lastLogin != null ? Helpers.formatDateTime(user.lastLogin!.toLocal()) : 'Belum pernah login'}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textHint,
+                      fontFamily: 'Inter',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (!isSuper) ...[
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Aktifkan Akun',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
+                        fontFamily: 'Inter',
+                      ),
+                    ),
+                  ),
+                  Switch(
+                    value: user.isActive,
+                    activeColor: Colors.white,
+                    activeTrackColor: AppColors.primary,
+                    inactiveThumbColor: Colors.white,
+                    inactiveTrackColor: Colors.grey.shade400,
+                    trackOutlineColor: WidgetStateProperty.resolveWith((states) {
+                      if (states.contains(WidgetState.selected)) {
+                        return AppColors.primary;
+                      }
+                      return Colors.grey.shade600;
+                    }),
+                    trackOutlineWidth: const WidgetStatePropertyAll(1.5),
+                    onChanged: _isSubmitting
+                        ? null
+                        : (_) => _confirmToggleStatus(user),
+                  ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 12),
+            const Divider(height: 1),
+            if (isSuper)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: const [
+                    Icon(
+                      Icons.lock_outline,
+                      size: 15,
+                      color: AppColors.primary,
+                    ),
+                    SizedBox(width: 6),
+                    
+                  ],
+                ),
+              )
+            else
+              Row(
+                children: [
+                  Expanded(
+                    child: _buildCardAction(
+                      icon: Icons.edit_outlined,
+                      label: 'Edit',
+                      color: AppColors.primary,
+                      onTap: _isSubmitting
+                          ? null
+                          : () => _navigateToEditAdmin(user),
+                    ),
+                  ),
+                  Container(width: 1, height: 24, color: AppColors.border),
+                  Expanded(
+                    child: _buildCardAction(
+                      icon: Icons.delete_outline,
+                      label: 'Hapus',
+                      color: AppColors.error,
+                      onTap: _isSubmitting
+                          ? null
+                          : () => _confirmDeleteAdmin(user),
+                    ),
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCardAction({
+    required IconData icon,
+    required String label,
+    required Color color,
+    required VoidCallback? onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 16, color: color),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: color,
+                fontFamily: 'Inter',
+              ),
             ),
           ],
         ),
@@ -792,23 +843,446 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> {
     );
   }
 
-  Widget _buildBadge({
-    required String label,
-    required Color bgColor,
-    required Color textColor,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(20),
+  Widget _buildErrorState() {
+    final isNetwork = Helpers.isNetworkError(_errorMessage);
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(
+              Icons.cloud_off_rounded,
+              size: 72,
+              color: AppColors.textHint,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Tidak dapat memuat data',
+              style: Theme.of(context).textTheme.titleLarge,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              isNetwork
+                  ? 'Periksa koneksi internet Anda atau pastikan server aktif.'
+                  : _errorMessage,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 13,
+                color: AppColors.textSecondary,
+                height: 1.5,
+                fontFamily: 'Inter',
+              ),
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton.icon(
+              onPressed: _handleManualRefresh,
+              icon: const Icon(Icons.refresh, size: 18),
+              label: const Text('Coba Lagi'),
+            ),
+          ],
+        ),
       ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
-          color: textColor,
+    );
+  }
+
+  Widget _buildEmptyState() {
+    final hasSearch = _searchController.text.trim().isNotEmpty;
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(
+              Icons.manage_accounts_outlined,
+              size: 72,
+              color: AppColors.textHint,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              hasSearch ? 'Admin tidak ditemukan' : 'Belum ada akun admin',
+              style: Theme.of(context).textTheme.titleLarge,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              hasSearch
+                  ? 'Tidak ada akun admin yang cocok dengan kata kunci "${_searchController.text.trim()}".'
+                  : 'Tambahkan akun admin baru melalui tombol di atas.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 13,
+                color: AppColors.textSecondary,
+                height: 1.5,
+                fontFamily: 'Inter',
+              ),
+            ),
+            if (hasSearch) ...[
+              const SizedBox(height: 12),
+              TextButton.icon(
+                onPressed: () {
+                  _searchController.clear();
+                  _filterUsers('');
+                },
+                icon: const Icon(Icons.refresh, size: 18),
+                label: const Text('Reset Pencarian'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Kelola Admin'),
+        actions: [
+          const ServerStatusIndicator(),
+          IconButton(
+            icon: _isRefreshing
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: AppColors.primary,
+                    ),
+                  )
+                : const Icon(
+                    Icons.refresh_rounded,
+                    size: 22,
+                    color: AppColors.textSecondary,
+                  ),
+            onPressed: _isRefreshing
+                ? null
+                : () {
+                    ServerStatusIndicator.checkNow();
+                    _handleManualRefresh();
+                  },
+            splashRadius: 20,
+            tooltip: 'Refresh',
+          ),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: _handleManualRefresh,
+        child: ListView(
+          children: [
+            _buildHeaderCard(),
+            _buildSummarySection(),
+            _buildSearchCard(),
+            if (_isLoading && _filteredUsers.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(48),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (_hasError && _filteredUsers.isEmpty)
+              SizedBox(
+                height: MediaQuery.of(context).size.height * 0.5,
+                child: AnimatedOpacity(
+                  opacity: _isRefreshing ? 0.55 : 1.0,
+                  duration: const Duration(milliseconds: 150),
+                  child: _buildErrorState(),
+                ),
+              )
+            else if (_filteredUsers.isEmpty)
+              SizedBox(
+                height: MediaQuery.of(context).size.height * 0.5,
+                child: _buildEmptyState(),
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                child: Column(
+                  children: _filteredUsers.map(_buildAdminCard).toList(),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ============================================================
+// ADD / EDIT ADMIN SCREEN — selaras dengan Tambah / Edit Gedung
+// ============================================================
+class AddEditAdminScreen extends StatefulWidget {
+  final User? user;
+  final VoidCallback onAdminSaved;
+
+  const AddEditAdminScreen({
+    super.key,
+    this.user,
+    required this.onAdminSaved,
+  });
+
+  bool get isEditing => user != null;
+
+  @override
+  State<AddEditAdminScreen> createState() => _AddEditAdminScreenState();
+}
+
+class _AddEditAdminScreenState extends State<AddEditAdminScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _usernameController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+  final ApiService _apiService = ApiService();
+
+  bool _obscurePassword = true;
+  bool _isLoading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.isEditing) {
+      final user = widget.user!;
+      _usernameController.text = user.username;
+      _emailController.text = user.email;
+    }
+  }
+
+  @override
+  void dispose() {
+    _usernameController.dispose();
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _saveAdmin() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    setState(() => _isLoading = true);
+
+    try {
+      if (widget.isEditing) {
+        final payload = <String, dynamic>{
+          'username': _usernameController.text.trim(),
+          'email': _emailController.text.trim().toLowerCase(),
+        };
+        if (_passwordController.text.isNotEmpty) {
+          payload['password'] = _passwordController.text;
+        }
+        await _apiService.updateAdminUser(widget.user!.id, payload);
+        if (mounted) {
+          Helpers.showSnackBar(
+            context,
+            'Akun admin berhasil diperbarui dan sesi akun terkait telah di-logout',
+          );
+        }
+      } else {
+        await _apiService.createAdminUser({
+          'username': _usernameController.text.trim(),
+          'email': _emailController.text.trim().toLowerCase(),
+          'password': _passwordController.text,
+        });
+        if (mounted) {
+          Helpers.showSnackBar(context, 'Akun admin baru berhasil ditambahkan');
+        }
+      }
+
+      widget.onAdminSaved();
+
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+      if (Helpers.isNetworkError(e)) {
+        Helpers.showServerError(context);
+      } else {
+        final msg = Helpers.extractBackendMessage(
+          e,
+          fallback: widget.isEditing
+              ? 'Gagal memperbarui akun admin. Silakan coba lagi.'
+              : 'Gagal membuat akun admin. Silakan coba lagi.',
+        );
+        Helpers.showSnackBar(context, msg, isError: true);
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isEditing = widget.isEditing;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(isEditing ? 'Edit Akun Admin' : 'Tambah Akun Admin'),
+        actions: [
+          if (_isLoading)
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            ),
+        ],
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Username*',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                  fontFamily: 'Inter',
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextFormField(
+                controller: _usernameController,
+                enabled: !_isLoading,
+                textInputAction: TextInputAction.next,
+                decoration: const InputDecoration(
+                  hintText: 'Contoh: admin_lab (minimal 3 karakter)',
+                  border: OutlineInputBorder(),
+                ),
+                validator: (value) {
+                  final v = (value ?? '').trim();
+                  if (v.isEmpty) {
+                    return 'Username wajib diisi';
+                  }
+                  if (v.length < 3) {
+                    return 'Username minimal 3 karakter';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Email*',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                  fontFamily: 'Inter',
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextFormField(
+                controller: _emailController,
+                enabled: !_isLoading,
+                keyboardType: TextInputType.emailAddress,
+                textInputAction: TextInputAction.next,
+                decoration: const InputDecoration(
+                  hintText: 'Contoh: admin@unila.ac.id',
+                  border: OutlineInputBorder(),
+                ),
+                validator: (value) => Validators.validateEmail(value?.trim()),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                isEditing ? 'Password Baru' : 'Password Awal*',
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                  fontFamily: 'Inter',
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextFormField(
+                controller: _passwordController,
+                enabled: !_isLoading,
+                obscureText: _obscurePassword,
+                textInputAction: TextInputAction.done,
+                decoration: InputDecoration(
+                  hintText: isEditing
+                      ? 'Boleh dikosongkan'
+                      : 'Minimal 8 karakter, huruf dan angka',
+                  border: const OutlineInputBorder(),
+                  suffixIcon: IconButton(
+                    onPressed: () {
+                      setState(() => _obscurePassword = !_obscurePassword);
+                    },
+                    icon: Icon(
+                      _obscurePassword
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                    ),
+                  ),
+                ),
+                validator: (value) {
+                  if (isEditing && (value == null || value.isEmpty)) {
+                    return null;
+                  }
+                  return Validators.validatePassword(value);
+                },
+              ),
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      isEditing ? 'Ketentuan Edit Akun:' : 'Ketentuan Akun Admin:',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
+                        fontFamily: 'Inter',
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      isEditing
+                          ? '• Username minimal 3 karakter dan belum digunakan\n'
+                              '• Email valid dan belum terdaftar di akun lain\n'
+                              '• Password opsional; jika diisi minimal 8 karakter, kombinasi huruf dan angka\n'
+                              '• Menyimpan perubahan akan otomatis me-logout akun terkait dari semua perangkat'
+                          : '• Username minimal 3 karakter dan belum digunakan\n'
+                              '• Email valid dan belum terdaftar di akun lain\n'
+                              '• Password minimal 8 karakter, kombinasi huruf dan angka',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                        height: 1.5,
+                        fontFamily: 'Inter',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 32),
+              SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: ElevatedButton(
+                  onPressed: _isLoading ? null : _saveAdmin,
+                  child: Text(
+                    isEditing ? 'SIMPAN PERUBAHAN' : 'SIMPAN AKUN',
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      fontFamily: 'Inter',
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

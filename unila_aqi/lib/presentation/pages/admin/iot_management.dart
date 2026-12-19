@@ -137,7 +137,11 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
         if (idx == -1) {
           _devices.add(parsed);
         } else {
-          _devices[idx] = parsed;
+          final existing = _devices[idx];
+          _devices[idx] = parsed.copyWith(
+            lastEditedAt: parsed.lastEditedAt ?? existing.lastEditedAt,
+            lastEditedBy: parsed.lastEditedBy ?? existing.lastEditedBy,
+          );
         }
         _devices.sort(
           (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
@@ -704,17 +708,73 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
                   const Icon(Icons.update,
                       size: 12, color: AppColors.textHint),
                   const SizedBox(width: 6),
-                  Text(
-                    'Update terakhir: ${Helpers.formatLastUpdateWithDate(device.lastUpdate!)}',
+                  Expanded(
+                    child: Text(
+                      'Update terakhir: ${Helpers.formatLastUpdateWithDate(device.lastUpdate!)}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textHint,
+                        fontFamily: 'Inter',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            SizedBox(height: device.lastUpdate != null ? 4 : 10),
+            Row(
+              children: [
+                const Icon(Icons.calendar_today,
+                    size: 12, color: AppColors.textHint),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Dibuat: ${Helpers.formatDateTime(device.createdAt.toLocal())}',
                     style: const TextStyle(
                       fontSize: 12,
                       color: AppColors.textHint,
                       fontFamily: 'Inter',
                     ),
                   ),
-                ],
-              ),
-            ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                const Icon(Icons.edit_calendar_outlined,
+                    size: 12, color: AppColors.textHint),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Diedit Terakhir: ${device.lastEditedAt != null ? Helpers.formatDateTime(device.lastEditedAt!.toLocal()) : '-'}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textHint,
+                      fontFamily: 'Inter',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                const Icon(Icons.person_outline,
+                    size: 12, color: AppColors.textHint),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Diedit oleh: ${(device.lastEditedBy != null && device.lastEditedBy!.trim().isNotEmpty) ? device.lastEditedBy : '-'}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textHint,
+                      fontFamily: 'Inter',
+                    ),
+                  ),
+                ),
+              ],
+            ),
             const SizedBox(height: 12),
             const Divider(height: 1),
             Row(

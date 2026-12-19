@@ -94,21 +94,38 @@ class ProfileRepository {
     String? email,
     String? emailChangeCode,
   }) async {
-    final headers = await _getHeaders();
+    SessionGuardService.isChangingPassword = true;
+    try {
+      final headers = await _getHeaders();
 
-    final response = await http
-        .put(
-          Uri.parse('${AppConstants.apiBaseUrl}/auth/profile'),
-          headers: headers,
-          body: jsonEncode({
-            'username': username,
-            'email': email,
-            if (emailChangeCode != null) 'emailChangeCode': emailChangeCode,
-          }),
-        )
-        .timeout(_timeout);
+      final response = await http
+          .put(
+            Uri.parse('${AppConstants.apiBaseUrl}/auth/profile'),
+            headers: headers,
+            body: jsonEncode({
+              'username': username,
+              'email': email,
+              if (emailChangeCode != null) 'emailChangeCode': emailChangeCode,
+            }),
+          )
+          .timeout(_timeout);
 
-    return _handleResponse(response, 'Gagal memperbarui profil');
+      final result = _handleResponse(response, 'Gagal memperbarui profil');
+
+      // Simpan token baru agar sesi di perangkat ini tetap aktif
+      // sementara perangkat lain langsung menerima pop-up & dicabut sesinya.
+      final newToken = result['token'];
+      if (newToken is String && newToken.isNotEmpty) {
+        await _storage.saveAuthToken(newToken);
+        unawaited(SocketService().reconnectWithCurrentAuth());
+      }
+
+      return result;
+    } finally {
+      Future.delayed(const Duration(seconds: 1), () {
+        SessionGuardService.isChangingPassword = false;
+      });
+    }
   }
 
   Future<Map<String, dynamic>> changePassword({

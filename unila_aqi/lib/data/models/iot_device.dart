@@ -9,6 +9,8 @@ class IoTDevice {
   final String status;
   final DateTime createdAt;
   final DateTime updatedAt;
+  final DateTime? lastEditedAt;
+  final String? lastEditedBy;
 
   IoTDevice({
     required this.id,
@@ -19,6 +21,8 @@ class IoTDevice {
     required this.status,
     required this.createdAt,
     required this.updatedAt,
+    this.lastEditedAt,
+    this.lastEditedBy,
   });
 
   factory IoTDevice.fromJson(Map<String, dynamic> json) {
@@ -36,6 +40,10 @@ class IoTDevice {
       status: json['status']?.toString() ?? 'offline',
       createdAt: parseDate(json['createdAt']) ?? DateTime.now(),
       updatedAt: parseDate(json['updatedAt']) ?? DateTime.now(),
+      lastEditedAt: parseDate(json['lastEditedAt']),
+      lastEditedBy: json['lastEditedBy'] is Map
+          ? json['lastEditedBy']['username']?.toString()
+          : json['lastEditedBy']?.toString(),
     );
   }
 
@@ -46,6 +54,8 @@ class IoTDevice {
     DateTime? lastUpdate,
     String? status,
     DateTime? updatedAt,
+    DateTime? lastEditedAt,
+    String? lastEditedBy,
   }) {
     return IoTDevice(
       id: id,
@@ -56,6 +66,8 @@ class IoTDevice {
       status: status ?? this.status,
       createdAt: createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      lastEditedAt: lastEditedAt ?? this.lastEditedAt,
+      lastEditedBy: lastEditedBy ?? this.lastEditedBy,
     );
   }
 
@@ -69,6 +81,8 @@ class IoTDevice {
       'status': status,
       'createdAt': createdAt.toIso8601String(),
       'updatedAt': updatedAt.toIso8601String(),
+      'lastEditedAt': lastEditedAt?.toIso8601String(),
+      'lastEditedBy': lastEditedBy,
     };
   }
 
