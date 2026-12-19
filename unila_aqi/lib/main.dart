@@ -20,6 +20,7 @@ import 'core/services/notification_service.dart';
 import 'core/services/session_guard_service.dart';
 import 'presentation/pages/admin/profile_management.dart';
 import 'presentation/pages/admin/admin_management.dart';
+import 'presentation/widgets/common/app_snackbar_overlay.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -152,10 +153,11 @@ class MyApp extends StatelessWidget {
           data: MediaQuery.of(context).copyWith(
             textScaler: const TextScaler.linear(1.0),
           ),
-          child: child ?? const SizedBox(),
+          child: AppSnackBarOverlay(
+            child: child ?? const SizedBox(),
+          ),
         );
       },
     );
   }
 }
-

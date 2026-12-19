@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:unila_aqi/data/models/room.dart';
 import '../constants/colors.dart';
 import '../constants/app_constants.dart';
+import '../../presentation/widgets/common/app_snackbar_overlay.dart';
 
 class Helpers {
 
@@ -77,7 +78,8 @@ class Helpers {
       return;
     }
     _lastServerErrorNotice = now;
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    AppSnackBarOverlay.hide(immediate: true);
+    ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
     showSnackBar(
       context,
       'Tidak dapat terhubung ke server. Periksa koneksi internet Anda atau coba beberapa saat lagi.',
@@ -92,7 +94,8 @@ class Helpers {
       return;
     }
     _lastOfflineCacheNotice = now;
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    AppSnackBarOverlay.hide(immediate: true);
+    ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
     showSnackBar(
       context,
       'Server tidak dapat dihubungi. Menampilkan data terakhir.',
@@ -784,9 +787,6 @@ class Helpers {
   /// - Jika pesan berbeda (mis. habis hapus cepat lalu langsung edit), langsung
   ///   bersihkan SnackBar lama dan tampilkan pesan baru seketika.
   static void showSnackBar(BuildContext context, String message, {bool isError = false}) {
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    if (messenger == null) return;
-
     final now = DateTime.now();
     final isSameRecentMessage = _lastSnackMessage == message &&
         _lastSnackIsError == isError &&
@@ -801,11 +801,26 @@ class Helpers {
     _lastSnackIsError = isError;
     _lastSnackTime = now;
 
+    final bgColor = isError ? AppColors.error : AppColors.success;
+
+    // Utamakan global overlay di atas Navigator agar SnackBar tidak tertutup Drawer.
+    final shownInOverlay = AppSnackBarOverlay.show(
+      message: message,
+      backgroundColor: bgColor,
+      duration: _snackDuration,
+    );
+    if (shownInOverlay) {
+      return;
+    }
+
+    // Fallback jika AppSnackBarOverlay belum terpasang (mis. saat widget test terisolasi).
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
     messenger.clearSnackBars();
     messenger.showSnackBar(
       SnackBar(
         content: Text(message),
-        backgroundColor: isError ? AppColors.error : AppColors.success,
+        backgroundColor: bgColor,
         behavior: SnackBarBehavior.floating,
         duration: _snackDuration,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
