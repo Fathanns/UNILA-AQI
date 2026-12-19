@@ -14,40 +14,43 @@ class ForgotPasswordScreen extends StatefulWidget {
 
 class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _emailController = TextEditingController();
+  final _usernameController = TextEditingController();
 
   bool _isLoading = false;
 
   @override
   void dispose() {
-    _emailController.dispose();
+    _usernameController.dispose();
     super.dispose();
   }
 
-  Future<void> _handleSendResetLink() async {
+  Future<void> _handleSendResetCode() async {
     if (!_formKey.currentState!.validate()) return;
 
+    final username = _usernameController.text.trim();
     setState(() => _isLoading = true);
 
     try {
-      final response =
-          await ApiService().forgotPassword(_emailController.text.trim());
+      final response = await ApiService().forgotPassword(username);
 
-      if (response['success'] == true && mounted) {
-        setState(() => _isLoading = false);
+      if (!mounted) return;
+      setState(() => _isLoading = false);
 
-        Helpers.showSnackBar(
-          context,
-          'Kode verifikasi telah dikirim ke email Anda',
-        );
-
+      if (response['success'] == true) {
         Navigator.push(
           context,
           MaterialPageRoute(
             builder: (context) => ResetPasswordScreen(
-              email: _emailController.text.trim(),
+              username: username,
             ),
           ),
+        );
+      } else {
+        Helpers.showSnackBar(
+          context,
+          response['message']?.toString() ??
+              'Gagal mengirim kode verifikasi. Silakan coba lagi.',
+          isError: true,
         );
       }
     } catch (e) {
@@ -60,13 +63,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         return;
       }
 
-      final cleanedMsg = Helpers.extractBackendMessage(
+      final message = Helpers.extractBackendMessage(
         e,
         fallback: 'Gagal mengirim kode verifikasi. Silakan coba lagi.',
       );
-      final message = cleanedMsg.toLowerCase().contains('tidak terdaftar')
-          ? 'Email tidak sesuai / tidak terdaftar sebagai admin'
-          : cleanedMsg;
 
       Helpers.showSnackBar(context, message, isError: true);
     }
@@ -108,7 +108,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               ),
               const SizedBox(height: 16),
               const Text(
-                'Masukkan email admin yang terdaftar',
+                'Masukkan username admin yang terdaftar',
                 style: TextStyle(
                     fontSize: 16, color: AppColors.textSecondary),
                 textAlign: TextAlign.center,
@@ -119,15 +119,21 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                 child: Column(
                   children: [
                     TextFormField(
-                      controller: _emailController,
+                      controller: _usernameController,
                       decoration: const InputDecoration(
-                        labelText: 'Email',
-                        prefixIcon: Icon(Icons.email),
+                        labelText: 'Username',
+                        prefixIcon: Icon(Icons.person),
                         border: OutlineInputBorder(),
                       ),
-                      validator: Validators.validateEmail,
-                      keyboardType: TextInputType.emailAddress,
+                      validator: (value) => Validators.validateRequired(
+                        value?.trim(),
+                        'Username',
+                      ),
+                      keyboardType: TextInputType.text,
                       textInputAction: TextInputAction.done,
+                      onFieldSubmitted: (_) {
+                        if (!_isLoading) _handleSendResetCode();
+                      },
                     ),
                     const SizedBox(height: 32),
                     SizedBox(
@@ -135,9 +141,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                       height: 50,
                       child: ElevatedButton(
                         onPressed:
-                            _isLoading ? null : _handleSendResetLink,
+                            _isLoading ? null : _handleSendResetCode,
                         child: const Text(
-                          'KIRIM LINK RESET',
+                          'KIRIM KODE VERIFIKASI',
                           style: TextStyle(
                               fontSize: 16, fontWeight: FontWeight.w600),
                         ),

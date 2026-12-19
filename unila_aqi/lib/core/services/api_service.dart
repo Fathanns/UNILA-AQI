@@ -470,24 +470,24 @@ class ApiService {
     }
   }
 
-  Future<dynamic> forgotPassword(String email) async {
-    return await post('auth/forgot-password', {'email': email});
+  Future<dynamic> forgotPassword(String username) async {
+    return await post('auth/forgot-password', {'username': username});
   }
 
   Future<dynamic> resetPasswordWithCode({
-    required String email,
+    required String username,
     required String code,
     required String newPassword,
   }) async {
     return await post('auth/reset-password', {
-      'email': email,
+      'username': username,
       'code': code,
       'newPassword': newPassword,
     });
   }
 
-  Future<dynamic> resendResetCode(String email) async {
-    return await post('auth/resend-reset-code', {'email': email});
+  Future<dynamic> resendResetCode(String username) async {
+    return await post('auth/resend-reset-code', {'username': username});
   }
 
   void dispose() {

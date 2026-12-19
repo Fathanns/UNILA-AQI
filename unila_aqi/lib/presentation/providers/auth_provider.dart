@@ -17,6 +17,44 @@ class AuthProvider with ChangeNotifier {
   String get roleLabel =>
       isSuperAdmin ? 'Super Admin' : (isAdmin ? 'Admin' : 'Pengunjung');
 
+  /// True jika akun `admin` biasa masih memiliki minimal satu peringatan
+  /// keamanan (username, password, atau email belum diperbarui/dikonfirmasi).
+  bool get hasProfileSecurityWarning {
+    if (!_isLoggedIn || _currentUser == null) return false;
+    if (_currentUser!['role'] != 'admin') return false;
+    final changedUsername = _currentUser!['hasChangedUsername'] != false;
+    final changedPassword = _currentUser!['hasChangedPassword'] != false;
+    final changedEmail = _currentUser!['hasChangedEmail'] != false;
+    return !changedUsername || !changedPassword || !changedEmail;
+  }
+
+  /// Sinkronkan status flag peringatan keamanan ke SharedPreferences dan state provider.
+  Future<void> updateSecurityFlags({
+    bool? hasChangedUsername,
+    bool? hasChangedPassword,
+    bool? hasChangedEmail,
+  }) async {
+    await _authService.saveSecurityFlags(
+      hasChangedUsername: hasChangedUsername,
+      hasChangedPassword: hasChangedPassword,
+      hasChangedEmail: hasChangedEmail,
+    );
+    if (_currentUser != null) {
+      final updated = Map<String, dynamic>.from(_currentUser!);
+      if (hasChangedUsername != null) {
+        updated['hasChangedUsername'] = hasChangedUsername;
+      }
+      if (hasChangedPassword != null) {
+        updated['hasChangedPassword'] = hasChangedPassword;
+      }
+      if (hasChangedEmail != null) {
+        updated['hasChangedEmail'] = hasChangedEmail;
+      }
+      _currentUser = updated;
+      notifyListeners();
+    }
+  }
+
   // Initialize auth state
   Future<void> initialize() async {
     _isLoading = true;
@@ -94,6 +132,7 @@ class AuthProvider with ChangeNotifier {
 
     try {
       await _authService.changePassword(oldPassword, newPassword);
+      await updateSecurityFlags(hasChangedPassword: true);
     } catch (e) {
       rethrow;
     } finally {
@@ -102,4 +141,3 @@ class AuthProvider with ChangeNotifier {
     }
   }
 }
-

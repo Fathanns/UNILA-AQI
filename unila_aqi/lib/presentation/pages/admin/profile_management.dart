@@ -40,7 +40,13 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
   String _name = '';
   String _username = '';
   String _email = '';
+  String _role = '';
   DateTime? _lastLogin;
+
+  bool _hasChangedUsername = true;
+  bool _hasChangedPassword = true;
+  bool _hasChangedEmail = true;
+  bool _isConfirmingEmail = false;
 
   int _buildingCount = 0;
   int _roomCount = 0;
@@ -105,6 +111,10 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
               _name = cached['name']?.toString().trim() ?? '';
               _username = cached['username']?.toString() ?? '';
               _email = cached['email']?.toString() ?? '';
+              _role = cached['role']?.toString() ?? '';
+              _hasChangedUsername = cached['hasChangedUsername'] != false;
+              _hasChangedPassword = cached['hasChangedPassword'] != false;
+              _hasChangedEmail = cached['hasChangedEmail'] != false;
               _lastLogin = cached['lastLogin'] != null
                   ? DateTime.tryParse(cached['lastLogin'].toString())
                   : null;
@@ -149,6 +159,10 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
         _name = user['name']?.toString().trim() ?? '';
         _username = user['username']?.toString() ?? '';
         _email = user['email']?.toString() ?? '';
+        _role = user['role']?.toString() ?? '';
+        _hasChangedUsername = user['hasChangedUsername'] != false;
+        _hasChangedPassword = user['hasChangedPassword'] != false;
+        _hasChangedEmail = user['hasChangedEmail'] != false;
         _lastLogin = user['lastLogin'] != null
             ? DateTime.parse(user['lastLogin'].toString()).toLocal()
             : null;
@@ -158,6 +172,16 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
         _isLoading = false;
         _hasError = false;
       });
+
+      // Sinkronkan status peringatan keamanan ke AuthProvider agar badge drawer langsung terbarui
+      if (mounted) {
+        await Provider.of<AuthProvider>(context, listen: false)
+            .updateSecurityFlags(
+          hasChangedUsername: _hasChangedUsername,
+          hasChangedPassword: _hasChangedPassword,
+          hasChangedEmail: _hasChangedEmail,
+        );
+      }
 
       // Simpan cache terikat dengan userId akun aktif
       try {
@@ -169,6 +193,10 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
           'name': _name,
           'username': _username,
           'email': _email,
+          'role': _role,
+          'hasChangedUsername': _hasChangedUsername,
+          'hasChangedPassword': _hasChangedPassword,
+          'hasChangedEmail': _hasChangedEmail,
           'lastLogin': _lastLogin?.toIso8601String(),
           'buildingCount': _buildingCount,
           'roomCount': _roomCount,
@@ -241,12 +269,52 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
     );
   }
 
-  void _navigateToChangePassword() {
-    Navigator.push(
+  Future<void> _navigateToChangePassword() async {
+    final changed = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
           builder: (context) => const ChangePasswordScreen()),
     );
+    if (changed == true && mounted) {
+      await _loadData();
+    }
+  }
+
+  Future<void> _confirmEmail() async {
+    if (_isConfirmingEmail) return;
+    setState(() => _isConfirmingEmail = true);
+    try {
+      await _profileRepository.confirmEmail();
+      if (!mounted) return;
+      setState(() {
+        _hasChangedEmail = true;
+      });
+      await Provider.of<AuthProvider>(context, listen: false)
+          .updateSecurityFlags(hasChangedEmail: true);
+      try {
+        final cached = _storage.getJson(_cacheKey);
+        if (cached != null) {
+          cached['hasChangedEmail'] = true;
+          await _storage.setJson(_cacheKey, cached);
+        }
+      } catch (_) {}
+      Helpers.showSnackBar(context, 'Alamat email berhasil dikonfirmasi');
+    } catch (e) {
+      if (!mounted) return;
+      if (Helpers.isNetworkError(e)) {
+        Helpers.showServerError(context);
+      } else {
+        final msg = Helpers.extractBackendMessage(
+          e,
+          fallback: 'Gagal mengonfirmasi alamat email. Coba lagi.',
+        );
+        Helpers.showSnackBar(context, msg, isError: true);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isConfirmingEmail = false);
+      }
+    }
   }
 
   @override
@@ -333,12 +401,24 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
     );
   }
 
+  bool _shouldShowSecurityWarning(BuildContext context) {
+    final isSuperAdmin = Provider.of<AuthProvider>(context).isSuperAdmin;
+    if (isSuperAdmin || _role == 'super_admin') return false;
+    if (_role.isNotEmpty && _role != 'admin') return false;
+    return !_hasChangedUsername || !_hasChangedPassword || !_hasChangedEmail;
+  }
+
   Widget _buildContent() {
+    final showWarning = _shouldShowSecurityWarning(context);
     return SingleChildScrollView(
       child: Column(
         children: [
           _buildProfileHeader(),
           const SizedBox(height: 16),
+          if (showWarning) ...[
+            _buildSecurityWarningCard(),
+            const SizedBox(height: 16),
+          ],
           _buildInfoSection(),
           const SizedBox(height: 16),
           _buildSummarySection(),
@@ -347,6 +427,140 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
           const SizedBox(height: 32),
           _buildFooter(),
           const SizedBox(height: 48),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSecurityWarningCard() {
+    final needUsername = !_hasChangedUsername;
+    final needPassword = !_hasChangedPassword;
+    final needEmail = !_hasChangedEmail;
+
+    String? credentialMessage;
+    if (needUsername && needPassword) {
+      credentialMessage =
+          'Demi keamanan akun, silakan perbarui username dan ganti password Anda terlebih dahulu.';
+    } else if (needUsername) {
+      credentialMessage =
+          'Demi keamanan akun, silakan perbarui username Anda terlebih dahulu.';
+    } else if (needPassword) {
+      credentialMessage =
+          'Demi keamanan akun, silakan ganti password Anda terlebih dahulu.';
+    }
+
+    const emailMessage =
+        'Jika alamat email pada informasi akun di bawah bukan milik Anda, silakan ubah menggunakan alamat email pribadi Anda. Alamat email diperlukan pada proses reset password jika suatu saat Anda melupakan password.';
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF8E1),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFFFD54F), width: 1.2),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(
+                Icons.warning_amber_rounded,
+                size: 20,
+                color: Color(0xFFB45309),
+              ),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Peringatan Keamanan Akun',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF92400E),
+                    fontFamily: 'Inter',
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (credentialMessage != null)
+            SizedBox(
+              width: double.infinity,
+              child: Text(
+                credentialMessage,
+                textAlign: TextAlign.justify,
+                style: const TextStyle(
+                  fontSize: 13,
+                  height: 1.45,
+                  color: Color(0xFF78350F),
+                  fontFamily: 'Inter',
+                ),
+              ),
+            ),
+          if (credentialMessage != null && needEmail)
+            const SizedBox(height: 8),
+          if (needEmail) ...[
+            const SizedBox(
+              width: double.infinity,
+              child: Text(
+                emailMessage,
+                textAlign: TextAlign.justify,
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.45,
+                  color: Color(0xFF78350F),
+                  fontFamily: 'Inter',
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerRight,
+              child: OutlinedButton.icon(
+                onPressed: _isConfirmingEmail ? null : _confirmEmail,
+                icon: _isConfirmingEmail
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Color(0xFF92400E),
+                        ),
+                      )
+                    : const Icon(
+                        Icons.check_circle_outline_rounded,
+                        size: 16,
+                      ),
+                label: Text(
+                  _isConfirmingEmail
+                      ? 'Menyimpan...'
+                      : 'Email sudah sesuai',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    fontFamily: 'Inter',
+                  ),
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF92400E),
+                  backgroundColor: Colors.white.withOpacity(0.75),
+                  side: const BorderSide(color: Color(0xFFD97706)),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  minimumSize: const Size(0, 36),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -1129,7 +1343,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
       );
       if (mounted) {
         Helpers.showSnackBar(context, 'Password berhasil diubah');
-        Navigator.pop(context);
+        Navigator.pop(context, true);
       }
     } catch (e) {
       if (!mounted) return;
@@ -1182,7 +1396,6 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                 decoration: InputDecoration(
                   hintText: 'Masukkan password lama',
                   border: const OutlineInputBorder(),
-                  prefixIcon: const Icon(Icons.lock_outline),
                   suffixIcon: IconButton(
                     icon: Icon(_obscureOld
                         ? Icons.visibility_off
@@ -1205,7 +1418,6 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                 decoration: InputDecoration(
                   hintText: 'Minimal 8 karakter, huruf dan angka',
                   border: const OutlineInputBorder(),
-                  prefixIcon: const Icon(Icons.lock),
                   suffixIcon: IconButton(
                     icon: Icon(_obscureNew
                         ? Icons.visibility_off
@@ -1227,7 +1439,6 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                 decoration: InputDecoration(
                   hintText: 'Ulangi password baru',
                   border: const OutlineInputBorder(),
-                  prefixIcon: const Icon(Icons.lock),
                   suffixIcon: IconButton(
                     icon: Icon(_obscureConfirm
                         ? Icons.visibility_off

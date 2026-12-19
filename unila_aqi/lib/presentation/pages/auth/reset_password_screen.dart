@@ -7,9 +7,9 @@ import '../../../core/services/api_service.dart';
 import 'admin_login_screen.dart';
 
 class ResetPasswordScreen extends StatefulWidget {
-  final String email;
+  final String username;
 
-  const ResetPasswordScreen({super.key, required this.email});
+  const ResetPasswordScreen({super.key, required this.username});
 
   @override
   State<ResetPasswordScreen> createState() => _ResetPasswordScreenState();
@@ -103,7 +103,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
 
     try {
       final response = await ApiService().resetPasswordWithCode(
-        email: widget.email,
+        username: widget.username,
         code: code,
         newPassword: _newPasswordController.text,
       );
@@ -131,19 +131,10 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
         return;
       }
 
-      final cleanedMsg = Helpers.extractBackendMessage(
+      final message = Helpers.extractBackendMessage(
         e,
         fallback: 'Gagal mereset password. Silakan coba lagi.',
       );
-      final lowerMsg = cleanedMsg.toLowerCase();
-      String message = cleanedMsg;
-      if (lowerMsg.contains('kode') && lowerMsg.contains('salah')) {
-        message =
-            'Kode verifikasi salah. Periksa kembali kode yang Anda masukkan.';
-      } else if (lowerMsg.contains('kedaluwarsa') ||
-          lowerMsg.contains('expired')) {
-        message = 'Kode sudah kedaluwarsa. Silakan kirim ulang kode.';
-      }
 
       Helpers.showSnackBar(context, message, isError: true);
     }
@@ -158,7 +149,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     setState(() => _isLoading = true);
 
     try {
-      final response = await ApiService().resendResetCode(widget.email);
+      final response = await ApiService().resendResetCode(widget.username);
 
       if (!mounted) return;
 
@@ -171,7 +162,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
 
         Helpers.showSnackBar(
           context,
-          'Kode verifikasi baru telah dikirim ke email Anda',
+          'Jika username benar, kode verifikasi baru telah dikirim ke email akun Anda',
         );
 
         _startCountdown();
@@ -239,19 +230,6 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
   }
 
   // ============================================================
-  // HELPER: MASKED EMAIL
-  // ============================================================
-  String _maskedEmail(String email) {
-    final parts = email.split('@');
-    if (parts.length != 2) return email;
-    final username = parts[0];
-    final domain = parts[1];
-    if (username.length <= 3) return email;
-    final masked = username.substring(0, 3) + '*' * (username.length - 3);
-    return '$masked@$domain';
-  }
-
-  // ============================================================
   // UI BUILD
   // ============================================================
   @override
@@ -297,25 +275,32 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
               const SizedBox(height: 16),
 
               // Instruction
-              const Text(
-                'Kode verifikasi telah dikirim ke email:',
-                style: TextStyle(
-                  fontSize: 16,
-                  color: AppColors.textSecondary,
+              const SizedBox(
+                width: double.infinity,
+                child: Text(
+                  'Jika username yang Anda masukkan benar, kode verifikasi telah dikirim ke alamat email yang dikaitkan dengan akun Anda. Silakan cek kotak masuk pada email Anda.',
+                  style: TextStyle(
+                    fontSize: 15,
+                    height: 1.45,
+                    color: AppColors.textSecondary,
+                  ),
+                  textAlign: TextAlign.justify,
                 ),
-                textAlign: TextAlign.center,
               ),
-              const SizedBox(height: 4),
-              Text(
-                _maskedEmail(widget.email),
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.primary,
+              const SizedBox(height: 10),
+              const SizedBox(
+                width: double.infinity,
+                child: Text(
+                  'Catatan: Periksa spam jika PIN tidak tersedia di kotak masuk',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontStyle: FontStyle.italic,
+                    color: AppColors.textSecondary,
+                  ),
+                  textAlign: TextAlign.justify,
                 ),
-                textAlign: TextAlign.center,
               ),
-              const SizedBox(height: 32),
+              const SizedBox(height: 28),
 
               // Form
               Form(

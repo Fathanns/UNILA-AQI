@@ -64,7 +64,37 @@ class AuthService {
     await prefs.setString('name', (response['user']['name'] ?? '').toString().trim());
     await prefs.setString('username', response['user']['username'].toString());
     await prefs.setString('role', response['user']['role'].toString());
+    await prefs.setBool(
+      'has_changed_username',
+      response['user']['hasChangedUsername'] != false,
+    );
+    await prefs.setBool(
+      'has_changed_password',
+      response['user']['hasChangedPassword'] != false,
+    );
+    await prefs.setBool(
+      'has_changed_email',
+      response['user']['hasChangedEmail'] != false,
+    );
     await prefs.setBool('is_logged_in', true);
+  }
+
+  /// Perbarui flag peringatan keamanan akun yang tersimpan lokal.
+  Future<void> saveSecurityFlags({
+    bool? hasChangedUsername,
+    bool? hasChangedPassword,
+    bool? hasChangedEmail,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (hasChangedUsername != null) {
+      await prefs.setBool('has_changed_username', hasChangedUsername);
+    }
+    if (hasChangedPassword != null) {
+      await prefs.setBool('has_changed_password', hasChangedPassword);
+    }
+    if (hasChangedEmail != null) {
+      await prefs.setBool('has_changed_email', hasChangedEmail);
+    }
   }
 
   // Check if user is logged in
@@ -87,6 +117,9 @@ class AuthService {
     await prefs.remove('name');
     await prefs.remove('username');
     await prefs.remove('role');
+    await prefs.remove('has_changed_username');
+    await prefs.remove('has_changed_password');
+    await prefs.remove('has_changed_email');
     await prefs.setBool('is_logged_in', false);
   }
 
@@ -152,9 +185,24 @@ class AuthService {
             if (userData['role'] != null) {
               await prefs.setString('role', userData['role'].toString());
             }
+            if (userData['name'] != null) {
+              await prefs.setString('name', userData['name'].toString().trim());
+            }
             if (userData['username'] != null) {
               await prefs.setString('username', userData['username'].toString());
             }
+            await prefs.setBool(
+              'has_changed_username',
+              userData['hasChangedUsername'] != false,
+            );
+            await prefs.setBool(
+              'has_changed_password',
+              userData['hasChangedPassword'] != false,
+            );
+            await prefs.setBool(
+              'has_changed_email',
+              userData['hasChangedEmail'] != false,
+            );
           }
         } catch (_) {}
         return true;
@@ -181,6 +229,9 @@ class AuthService {
       'name': prefs.getString('name'),
       'username': prefs.getString('username'),
       'role': prefs.getString('role'),
+      'hasChangedUsername': prefs.getBool('has_changed_username') ?? true,
+      'hasChangedPassword': prefs.getBool('has_changed_password') ?? true,
+      'hasChangedEmail': prefs.getBool('has_changed_email') ?? true,
     };
   }
 

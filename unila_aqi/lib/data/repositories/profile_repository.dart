@@ -89,6 +89,18 @@ class ProfileRepository {
     return _handleResponse(response, 'Gagal memuat profil');
   }
 
+  Future<Map<String, dynamic>> confirmEmail() async {
+    final headers = await _getHeaders();
+    final response = await http
+        .put(
+          Uri.parse('${AppConstants.apiBaseUrl}/auth/confirm-email'),
+          headers: headers,
+        )
+        .timeout(_timeout);
+
+    return _handleResponse(response, 'Gagal mengonfirmasi alamat email');
+  }
+
   Future<Map<String, dynamic>> updateProfile({
     String? name,
     required String username,

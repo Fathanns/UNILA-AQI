@@ -34,6 +34,7 @@ class AppDrawer extends StatelessWidget {
     final authProvider = Provider.of<AuthProvider>(context);
     final currentUser = authProvider.currentUser;
     final isSuperAdmin = authProvider.isSuperAdmin;
+    final hasProfileWarning = authProvider.hasProfileSecurityWarning;
 
     return Drawer(
       child: Column(
@@ -181,8 +182,32 @@ class AppDrawer extends StatelessWidget {
                     ),
                   _buildMenuItem(
                     icon: Icons.person,
-                    label: 'EDIT PROFILE ADMIN',
+                    label: 'EDIT PROFILE',
                     onTap: onProfileTap,
+                    trailing: hasProfileWarning
+                        ? Tooltip(
+                            message: 'Ada peringatan keamanan akun',
+                            child: Container(
+                              width: 22,
+                              height: 22,
+                              decoration: const BoxDecoration(
+                                color: Color(0xFFD97706),
+                                shape: BoxShape.circle,
+                              ),
+                              alignment: Alignment.center,
+                              child: const Text(
+                                '!',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  height: 1,
+                                  fontFamily: 'Inter',
+                                ),
+                              ),
+                            ),
+                          )
+                        : null,
                   ),
                 ],
                 const Divider(indent: 16, endIndent: 16),
@@ -248,6 +273,7 @@ class AppDrawer extends StatelessWidget {
     required IconData icon,
     required String label,
     VoidCallback? onTap,
+    Widget? trailing,
   }) {
     return ListTile(
       leading: Icon(icon),
@@ -257,6 +283,7 @@ class AppDrawer extends StatelessWidget {
           fontWeight: FontWeight.w500,
         ),
       ),
+      trailing: trailing,
       onTap: onTap,
       enableFeedback: false,
     );

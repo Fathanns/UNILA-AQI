@@ -266,17 +266,17 @@ class SessionGuardService with WidgetsBindingObserver {
       case 'account-disabled':
         title = 'Akun Dinonaktifkan';
         message =
-            'Akun admin Anda telah dinonaktifkan oleh Super Admin. Hubungi Super Admin jika Anda membutuhkan akses kembali.';
+            'Akun admin Anda telah dinonaktifkan oleh. Hubungi pihak pengelola jika Anda membutuhkan akses kembali.';
         break;
       case 'account-deleted':
         title = 'Akun Dihapus';
         message =
-            'Akun admin Anda telah dihapus oleh Super Admin. Sesi Anda di perangkat ini telah berakhir.';
+            'Akun admin Anda telah dihapus oleh. Sesi Anda di perangkat ini telah berakhir.';
         break;
       case 'admin-updated':
         title = 'Informasi Akun Telah Berganti';
         message =
-            'Informasi akun admin Anda telah diperbarui oleh Super Admin. Demi keamanan, sesi Anda di perangkat ini telah berakhir. Silakan login kembali.';
+            'Informasi akun admin Anda telah diperbarui oleh. Demi keamanan, sesi Anda di perangkat ini telah berakhir. Silakan login kembali.';
         break;
       case 'profile-updated':
         title = 'Informasi Akun Telah Berganti';
@@ -286,7 +286,7 @@ class SessionGuardService with WidgetsBindingObserver {
       case 'admin-reset-password':
         title = 'Password Direset';
         message =
-            'Password akun admin Anda telah direset oleh Super Admin. Silakan login kembali menggunakan password baru.';
+            'Password akun admin Anda telah direset. Silakan login kembali menggunakan password baru.';
         break;
       case 'reset-password':
         title = 'Password Telah Berganti';

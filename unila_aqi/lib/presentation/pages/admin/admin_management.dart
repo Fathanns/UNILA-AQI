@@ -1256,7 +1256,7 @@ class _AddEditAdminScreenState extends State<AddEditAdminScreen> {
                 textCapitalization: TextCapitalization.words,
                 textInputAction: TextInputAction.next,
                 decoration: const InputDecoration(
-                  hintText: 'Contoh: Budi Santoso',
+                  hintText: 'Masukan nama lengkap',
                   border: OutlineInputBorder(),
                 ),
                 validator: (value) {
@@ -1285,7 +1285,7 @@ class _AddEditAdminScreenState extends State<AddEditAdminScreen> {
                 enabled: !_isLoading,
                 textInputAction: TextInputAction.next,
                 decoration: const InputDecoration(
-                  hintText: 'Contoh: admin_lab (minimal 3 karakter)',
+                  hintText: 'Masukan username',
                   border: OutlineInputBorder(),
                 ),
                 validator: (value) {
@@ -1337,7 +1337,7 @@ class _AddEditAdminScreenState extends State<AddEditAdminScreen> {
                 textInputAction: TextInputAction.next,
                 decoration: InputDecoration(
                   hintText: isEditing
-                      ? 'Kosongkan jika tidak ingin mengubah password'
+                      ? 'Boleh dikosongkan'
                       : 'Minimal 8 karakter, huruf dan angka',
                   border: const OutlineInputBorder(),
                   suffixIcon: IconButton(
@@ -1377,8 +1377,8 @@ class _AddEditAdminScreenState extends State<AddEditAdminScreen> {
                 textInputAction: TextInputAction.done,
                 decoration: InputDecoration(
                   hintText: isEditing
-                      ? 'Ulangi password baru jika mengubah password'
-                      : 'Ulangi password awal',
+                      ? 'ulangi password baru'
+                      : 'ulangi password awal',
                   border: const OutlineInputBorder(),
                   suffixIcon: IconButton(
                     onPressed: () {
