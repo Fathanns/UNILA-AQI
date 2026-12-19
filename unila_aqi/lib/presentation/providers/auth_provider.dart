@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/services/auth_service.dart';
+import '../../core/services/socket_service.dart';
 
 class AuthProvider with ChangeNotifier {
   final AuthService _authService = AuthService();
@@ -12,6 +13,12 @@ class AuthProvider with ChangeNotifier {
   bool get isLoggedIn => _isLoggedIn;
   bool get isLoading => _isLoading;
   bool get isAdmin => _currentUser?['role'] == 'admin';
+
+  void _syncSocketAuth() {
+    SocketService().reconnectWithCurrentAuth().catchError((Object e) {
+      debugPrint('⚠️ Socket auth sync warning: $e');
+    });
+  }
 
   // Initialize auth state
   Future<void> initialize() async {
@@ -43,6 +50,7 @@ class AuthProvider with ChangeNotifier {
       if (response['success'] == true) {
         _currentUser = response['user'];
         _isLoggedIn = true;
+        _syncSocketAuth();
       } else {
         throw Exception(response['message'] ?? 'Login failed');
       }
@@ -70,6 +78,7 @@ class AuthProvider with ChangeNotifier {
       _currentUser = null;
       _isLoggedIn = false;
       _isLoading = false;
+      _syncSocketAuth();
       notifyListeners();
     }
   }
@@ -80,6 +89,7 @@ class AuthProvider with ChangeNotifier {
     _currentUser = null;
     _isLoggedIn = false;
     _isLoading = false;
+    _syncSocketAuth();
     notifyListeners();
   }
 
@@ -90,6 +100,7 @@ class AuthProvider with ChangeNotifier {
 
     try {
       await _authService.changePassword(oldPassword, newPassword);
+      _syncSocketAuth();
     } catch (e) {
       rethrow;
     } finally {

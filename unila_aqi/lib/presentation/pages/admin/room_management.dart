@@ -14,6 +14,7 @@ import 'dart:async';
   import '../../../data/models/iot_device.dart';
   import '../../../core/services/server_status_service.dart';
   import '../../widgets/common/server_status_indicator.dart';
+  import '../../widgets/common/downward_dropdown.dart';
 
   class RoomManagementScreen extends StatefulWidget {
     const RoomManagementScreen({super.key});
@@ -29,6 +30,7 @@ import 'dart:async';
     final ApiService _apiService = ApiService();
     final StorageService _storage = StorageService();
     final TextEditingController _searchController = TextEditingController();
+    final FocusNode _searchFocusNode = FocusNode();
 
     static const String _cacheKey = 'cache_rooms';
     static const Duration _reloadDebounce = Duration(milliseconds: 1200);
@@ -198,6 +200,7 @@ import 'dart:async';
       _dataSubscription?.cancel();
       _connectionSubscription?.cancel();
       _searchController.dispose();
+      _searchFocusNode.dispose();
       super.dispose();
     }
 
@@ -556,12 +559,15 @@ import 'dart:async';
           children: [
             TextField(
               controller: _searchController,
+              focusNode: _searchFocusNode,
+              onTapOutside: (_) => _searchFocusNode.unfocus(),
               decoration: InputDecoration(
                 hintText: 'Cari ruangan...',
                 prefixIcon: const Icon(Icons.search,
                     size: 20, color: AppColors.textHint),
                 filled: true,
                 fillColor: AppColors.surface,
+                hoverColor: Colors.transparent,
                 contentPadding: const EdgeInsets.symmetric(
                     horizontal: 12, vertical: 12),
                 border: OutlineInputBorder(
@@ -581,44 +587,42 @@ import 'dart:async';
               onChanged: (value) => _filterRooms(),
             ),
             const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<String>(
-                  value: _selectedBuildingFilter,
-                  isExpanded: true,
-                  icon: const Icon(Icons.arrow_drop_down),
-                  onChanged: (value) {
-                    setState(() {
-                      _selectedBuildingFilter = value!;
-                      _filterRooms();
-                    });
-                  },
-                  items: _availableBuildings.map((building) {
-                    return DropdownMenuItem(
-                      value: building,
-                      child: Row(
-                        children: [
-                          const Icon(Icons.filter_alt_outlined,
-                              size: 16, color: AppColors.textHint),
-                          const SizedBox(width: 8),
-                          Text(building),
-                        ],
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ),
-            ),
+            _buildBuildingFilterDropdown(),
           ],
         ),
       );
     }
+
+  Widget _buildBuildingFilterDropdown() {
+    final uniqueBuildings = _availableBuildings.toSet().toList();
+    if (uniqueBuildings.isEmpty) {
+      uniqueBuildings.add('Semua Gedung');
+    }
+
+    final selectedBuilding = uniqueBuildings.contains(_selectedBuildingFilter)
+        ? _selectedBuildingFilter
+        : (uniqueBuildings.contains('Semua Gedung')
+            ? 'Semua Gedung'
+            : uniqueBuildings.first);
+
+    return DownwardDropdown<String>(
+      value: selectedBuilding,
+      items: uniqueBuildings,
+      backgroundColor: AppColors.surface,
+      borderRadius: 10,
+      leadingIcon: const Icon(
+        Icons.filter_alt_outlined,
+        size: 16,
+        color: AppColors.textHint,
+      ),
+      onChanged: (value) {
+        setState(() {
+          _selectedBuildingFilter = value;
+          _filterRooms();
+        });
+      },
+    );
+  }
 
   Future<void> _saveRoomsCache() async {
     try {
@@ -1335,6 +1339,58 @@ import 'dart:async';
       }
     }
 
+    Widget _buildDialogBuildingDropdown() {
+      final sortedBuildings = List<Building>.from(widget.buildings)
+        ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      final buildingLabels = <String, String>{};
+      final buildingIds = <String>[];
+      for (final building in sortedBuildings) {
+        if (buildingLabels.containsKey(building.id)) continue;
+        buildingLabels[building.id] = building.displayName;
+        buildingIds.add(building.id);
+      }
+
+      return DownwardDropdown<String>(
+        value: _safeSelectedBuildingId,
+        items: buildingIds,
+        hint: 'Pilih Gedung',
+        labelBuilder: (id) => buildingLabels[id] ?? id,
+        backgroundColor: Colors.white,
+        borderColor: Colors.grey.shade300,
+        borderRadius: 8,
+        onChanged: (value) {
+          setState(() => _selectedBuildingId = value);
+        },
+      );
+    }
+
+    Widget _buildDialogIotDeviceDropdown() {
+      final deviceLabels = <String, String>{};
+      final deviceIds = <String>[];
+      for (final device in _iotDevices) {
+        if (deviceLabels.containsKey(device.id)) continue;
+        deviceLabels[device.id] = device.name;
+        deviceIds.add(device.id);
+      }
+
+      return DownwardDropdown<String>(
+        value: _safeSelectedIotDeviceId,
+        items: deviceIds,
+        hint: _isLoadingDevices
+            ? 'Memuat daftar device...'
+            : 'Pilih Device IoT',
+        labelBuilder: (id) => deviceLabels[id] ?? id,
+        backgroundColor: Colors.white,
+        borderColor: Colors.grey.shade300,
+        borderRadius: 8,
+        onChanged: _isLoadingDevices
+            ? null
+            : (value) {
+                setState(() => _selectedIotDeviceId = value);
+              },
+      );
+    }
+
     @override
     Widget build(BuildContext context) {
       return Scaffold(
@@ -1382,35 +1438,7 @@ import 'dart:async';
                     style: TextStyle(
                         fontSize: 16, fontWeight: FontWeight.w500)),
                 const SizedBox(height: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.grey.shade300),
-                  ),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<String>(
-                      value: _safeSelectedBuildingId,
-                      isExpanded: true,
-                      icon: const Icon(Icons.arrow_drop_down),
-                      hint: const Text('Pilih Gedung'),
-                      onChanged: (value) {
-                        setState(() => _selectedBuildingId = value);
-                      },
-                      items: (List<Building>.from(widget.buildings)
-                            ..sort((a, b) => a.name
-                                .toLowerCase()
-                                .compareTo(b.name.toLowerCase())))
-                          .map((building) {
-                        return DropdownMenuItem(
-                          value: building.id,
-                          child: Text(building.displayName),
-                        );
-                      }).toList(),
-                    ),
-                  ),
-                ),
+                _buildDialogBuildingDropdown(),
                 if (widget.buildings.isEmpty)
                   const Padding(
                     padding: EdgeInsets.only(top: 6),
@@ -1432,37 +1460,7 @@ import 'dart:async';
                     style: TextStyle(
                         fontSize: 16, fontWeight: FontWeight.w500)),
                 const SizedBox(height: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.grey.shade300),
-                  ),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<String>(
-                      value: _safeSelectedIotDeviceId,
-                      isExpanded: true,
-                      icon: const Icon(Icons.arrow_drop_down),
-                      hint: Text(
-                        _isLoadingDevices
-                            ? 'Memuat daftar device...'
-                            : 'Pilih Device IoT',
-                      ),
-                      onChanged: _isLoadingDevices
-                          ? null
-                          : (value) {
-                              setState(() => _selectedIotDeviceId = value);
-                            },
-                      items: _iotDevices.map((device) {
-                        return DropdownMenuItem(
-                          value: device.id,
-                          child: Text(device.name),
-                        );
-                      }).toList(),
-                    ),
-                  ),
-                ),
+                _buildDialogIotDeviceDropdown(),
                 if (!_isLoadingDevices && _devicesLoadError)
                   const Padding(
                     padding: EdgeInsets.only(top: 6),

@@ -21,6 +21,7 @@ class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
   final BuildingRepository _buildingRepository = BuildingRepository();
   final StorageService _storage = StorageService();
   final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocusNode = FocusNode();
   final ServerStatusService _serverStatusService = ServerStatusService();
   bool _wasOffline = false;
 
@@ -45,6 +46,7 @@ class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
   void dispose() {
     _serverStatusService.status.removeListener(_onServerStatusChanged);
     _searchController.dispose();
+    _searchFocusNode.dispose();
     super.dispose();
   }
 
@@ -357,12 +359,15 @@ class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
       ),
       child: TextField(
         controller: _searchController,
+        focusNode: _searchFocusNode,
+        onTapOutside: (_) => _searchFocusNode.unfocus(),
         decoration: InputDecoration(
           hintText: 'Cari gedung...',
           prefixIcon: const Icon(Icons.search,
               size: 20, color: AppColors.textHint),
           filled: true,
           fillColor: AppColors.surface,
+          hoverColor: Colors.transparent,
           contentPadding:
               const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
           border: OutlineInputBorder(

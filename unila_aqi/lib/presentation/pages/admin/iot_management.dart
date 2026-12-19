@@ -21,6 +21,7 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
   final SocketService _socketService = SocketService();
   final StorageService _storage = StorageService();
   final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocusNode = FocusNode();
 
   static const String _cacheKey = 'cache_iot_devices';
 
@@ -125,7 +126,10 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
     }
 
     final rawDevice = data['device'];
-    if (rawDevice is Map) {
+    final endpoint = rawDevice is Map
+        ? rawDevice['apiEndpoint']?.toString().trim()
+        : null;
+    if (rawDevice is Map && endpoint != null && endpoint.isNotEmpty) {
       try {
         final parsed =
             IoTDevice.fromJson(Map<String, dynamic>.from(rawDevice));
@@ -144,6 +148,8 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
       } catch (_) {}
     }
 
+    // Jika payload tidak membawa apiEndpoint (mis. event publik saat socket
+    // sedang transisi reconnect admin), muat ulang dari endpoint REST terautentikasi.
     _loadData();
   }
 
@@ -177,6 +183,7 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
     _dataSubscription?.cancel();
     _connectionSubscription?.cancel();
     _searchController.dispose();
+    _searchFocusNode.dispose();
     super.dispose();
   }
 
@@ -540,12 +547,15 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
       ),
       child: TextField(
         controller: _searchController,
+        focusNode: _searchFocusNode,
+        onTapOutside: (_) => _searchFocusNode.unfocus(),
         decoration: InputDecoration(
           hintText: 'Cari device...',
           prefixIcon: const Icon(Icons.search,
               size: 20, color: AppColors.textHint),
           filled: true,
           fillColor: AppColors.surface,
+          hoverColor: Colors.transparent,
           contentPadding:
               const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
           border: OutlineInputBorder(

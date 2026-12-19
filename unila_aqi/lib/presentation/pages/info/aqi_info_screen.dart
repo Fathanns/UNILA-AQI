@@ -24,7 +24,7 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
     'assets/images/filter2.jpeg',
     'assets/images/sort.jpeg',
     'assets/images/drawer_pengunjung.jpeg',
-    'assets/images/room_detail.png',
+    'assets/images/room_detail.jpeg',
     'assets/images/rekomendasi_keseahtan1.jpeg',
     'assets/images/rekomendasi_keseahtan2.jpeg',
     'assets/images/grafik24jam.jpeg',
@@ -199,7 +199,7 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
         ),
         _ExpandableSection(
           emoji: '❓',
-          title: 'FAQ / Troubleshooting',
+          title: 'FAQ',
           color: AppColors.primary,
           child: _buildFAQ(),
         ),
@@ -773,7 +773,6 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
       decoration: BoxDecoration(
         color: c.color.withOpacity(0.08),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: c.color.withOpacity(0.4)),
       ),
       child: Row(
         children: [
@@ -969,7 +968,6 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
             decoration: BoxDecoration(
               color: c.color.withOpacity(0.06),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: c.color.withOpacity(0.4)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1334,7 +1332,6 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
               decoration: BoxDecoration(
                 color: color.withOpacity(0.08),
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: color.withOpacity(0.3)),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1501,7 +1498,7 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                _guideImage(
-                'assets/images/room_detail.png',
+                'assets/images/room_detail.jpeg',
                 caption: 'ketuk gambar untuk memperbesar',
               ),
               const SizedBox(height: 16),
@@ -1732,43 +1729,72 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
         'a': 'Aplikasi memperbarui data secara real-time saat perangkat IoT '
             'mengirimkan perubahan data baru ke server. Jika nilai tidak '
             'berubah, kemungkinan data sensor memang belum berubah, perangkat '
-            'IoT sedang tidak aktif, perangkat Anda tidak terhubung internet, '
-            'atau server sedang tidak tersedia.',
+            'IoT sedang tidak aktif, perangkat Anda tidak terhubung ke '
+            'internet, atau server sedang tidak dapat dijangkau.',
       },
       {
-        'q': 'Kenapa sebagian kartu parameter tidak muncul atau berstatus NILAI TIDAK VALID?',
+        'q': 'Kenapa status ISPU ruangan tetap buruk padahal sebagian besar polutan berstatus Baik?',
+        'a': 'Sesuai standar ISPU (Permen LHK No. P.14/2020), nilai dan '
+            'kategori ISPU ruangan diambil dari nilai sub-indeks tertinggi '
+            '(polutan dominan), bukan rata-rata seluruh polutan. Cukup satu '
+            'polutan berada di kategori tinggi untuk menaikkan status kualitas '
+            'udara ruangan secara keseluruhan.',
+      },
+      {
+        'q': 'Apakah suhu dan kelembaban memengaruhi nilai ISPU?',
+        'a': 'Tidak. Suhu dan kelembaban ditampilkan sebagai indikator '
+            'kenyamanan termal ruangan, sedangkan nilai ISPU hanya dihitung '
+            'dari enam parameter polutan, yaitu PM2.5, PM10, CO, SO2, O3, dan '
+            'NO2.',
+      },
+      {
+        'q': 'Kenapa sebagian kartu parameter tidak muncul atau berstatus "NILAI TIDAK VALID"?',
         'a': 'Sistem hanya menampilkan parameter yang dikirimkan oleh sensor '
-            'pada ruangan tersebut. Jika suatu parameter bernilai null (tidak '
-            'dikirim perangkat), kartunya otomatis disembunyikan. Jika sensor '
-            'mengirim nilai negatif (< 0), kartu menampilkan "-" dengan status '
-            'NILAI TIDAK VALID (abu-abu) dan tidak ikut dihitung dalam ISPU, '
+            'pada ruangan tersebut. Jika suatu parameter bernilai null, kartunya otomatis disembunyikan. Jika sensor mengirim '
+            'nilai negatif, kartu menampilkan status NILAI '
+            'TIDAK VALID dan tidak ikut dihitung dalam ISPU, '
             'sehingga nilai ISPU tetap dihitung dari parameter lain yang valid.',
       },
       {
-        'q': 'Kenapa grafik kosong?',
-        'a': 'Ada beberapa kemungkinan: (1) tanggal atau bulan yang dipilih '
-            'belum memiliki data historis, (2) server sedang offline — cek '
-            'indikator titik di pojok kanan atas, (3) coba tekan tombol refresh '
-            'atau pilih tanggal hari ini.',
+        'q': 'Kenapa badge waktu berubah dari "UPDATE" menjadi "KEMARIN" atau tanggal sebelumnya?',
+        'a': 'Label "UPDATE" menandakan data terakhir ruangan diperbarui hari '
+            'ini. Jika berubah menjadi "KEMARIN" atau tanggal (HH/BB), artinya '
+            'perangkat belum mengirimkan data baru sejak hari tersebut. '
+            'Silakan laporkan ke kontak administrator jika terdapat ruangan '
+            'yang tidak aktif lebih dari 24 jam.',
       },
       {
-        'q': 'Kenapa muncul notifikasi "Server tidak dapat dihubungi"?',
-        'a': 'Aplikasi gagal melakukan request ke backend. Periksa koneksi '
-            'internet Anda, lalu cek indikator server (titik hijau/merah) di '
-            'bilah atas. Jika merah, kemungkinan backend sedang mati atau tidak '
-            'dapat dijangkau.',
+        'q': 'Kenapa grafik historis tampil kosong?',
+        'a': 'Ada beberapa kemungkinan, diantaranya tanggal atau bulan yang dipilih '
+            'belum memiliki data historis, perangkat tidak mengirimkan '
+            'data pada rentang waktu tersebut, atau server sedang offline. '
+            'Ccoba tekan tombol refresh atau pilih tanggal hari ini.',
       },
       {
-        'q': 'Kenapa data tidak muncul di dashboard meskipun server online?',
-        'a': 'Periksa filter gedung dan kotak pencarian. Jika filter aktif dan '
-            'tidak ada yang cocok, dashboard akan tampil kosong. Gunakan tombol '
-            '"Reset Filter & Pencarian" untuk menampilkan semua ruangan kembali.',
+        'q': 'Kenapa notifikasi tidak muncul padahal kualitas udara Tidak Sehat hingga Berbahaya?',
+        'a': 'Pastikan tombol Notifikasi Kualitas Udara '
+            'di menu Preferensi sedang aktif, ruangan terkait tidak '
+            'disembunyikan di Preferensi maupun oleh administrator, izin '
+            'notifikasi Android untuk aplikasi sudah aktif dan tidak dibatasi '
+            'penghemat baterai atau mode Jangan Ganggu, serta seda notifikasi '
+            'tidak kurang dari 15 menit sejak peringatan '
+            'terakhir pada kategori yang sama. Jika kualitas udara memburuk ke '
+            'kategori yang lebih tinggi, notifikasi tetap langsung dikirim.',
       },
       {
-        'q': 'Kenapa badge berubah dari "UPDATE" menjadi "KEMARIN"?',
-        'a': 'Artinya data terakhir dari ruangan tersebut bukan dari hari ini. '
-            'Silakan laporkan ke kontak administrator jika terdapat ruangan yang '
-            'tidak aktif lebih dari 24 jam.',
+        'q': 'Kenapa ruangan tertentu tiba-tiba hilang dari dashboard?',
+        'a': 'Ruangan disembunyikan sendiri melalui menu '
+            'Preferensi (dapat ditampilkan kembali kapan saja), atau sedang '
+            'disembunyikan sementara oleh administrator, misalnya saat '
+            'perawatan ruangan atau sensor.',
+      },
+      {
+        'q': 'Kenapa muncul pesan "Server tidak dapat dihubungi. Menampilkan data terakhir"?',
+        'a': 'Aplikasi gagal mengambil pembaruan terbaru dari server, biasanya '
+            'karena koneksi internet terputus atau server sedang gangguan '
+            '(indikator di bilah atas berwarna merah). Agar layar tidak '
+            'kosong, aplikasi tetap menampilkan data terakhir yang tersimpan '
+            'di perangkat hingga koneksi kembali pulih.',
       },
     ];
 
@@ -1777,43 +1803,9 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
       children: [
         const SizedBox(height: 12),
         ...faqs.map(
-          (f) => Theme(
-            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-            child: Container(
-              margin: const EdgeInsets.only(bottom: 6),
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: ExpansionTile(
-                tilePadding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-                childrenPadding:
-                    const EdgeInsets.only(left: 12, right: 12, bottom: 12),
-                title: Text(
-                  f['q']!,
-                  style: const TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
-                    fontFamily: 'Inter',
-                  ),
-                ),
-                children: [
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      f['a']!,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        height: 1.55,
-                        color: AppColors.textSecondary,
-                        fontFamily: 'Inter',
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+          (f) => _FAQItem(
+            question: f['q']!,
+            answer: f['a']!,
           ),
         ),
       ],
@@ -1827,40 +1819,73 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _paragraph(
-          'JTE Air Quality Index adalah sistem monitoring kualitas udara '
-          'dalam ruangan yang dikembangkan untuk lingkungan dalam ruangan '
-          'Universitas Lampung dengan mengacu pada Peraturan Menteri Lingkungan '
-          'Hidup dan Kehutanan Republik Indonesia Nomor '
-          'P.14/MENLHK/SETJEN/KUM.1/7/2020 tentang Indeks Standar Pencemar Udara.',
-        ),
-        const SizedBox(height: 16),
-        _aboutRow(
-            Icons.apps_rounded, 'Nama Aplikasi', 'JTE Air Quality Index'),
-        _aboutRow(Icons.tag_rounded, 'Versi', '1.0.0'),
-        _aboutRow(Icons.school_rounded, 'Institusi', 'Universitas Lampung'),
-        _aboutRow(Icons.gavel_rounded, 'Acuan Standar',
-            'Permen LHK No. P.14/MENLHK/SETJEN/KUM.1/7/2020'),
-        _aboutRow(Icons.email_outlined, 'Email',
-            'fathannursidiq01@gmail.com'),
-        const SizedBox(height: 16),
-        Center(
-          child: Text(
-            '© ${DateTime.now().year} JTE Air Quality Index',
-            style: const TextStyle(
-              fontSize: 11.5,
-              color: AppColors.textHint,
-              fontFamily: 'Inter',
-            ),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _paragraph(
+                'JTE Air Quality Index adalah aplikasi pemantauan kualitas udara '
+                'dalam ruangan untuk lingkungan Jurusan Teknik Elektro, Fakultas '
+                'Teknik, Universitas Lampung. Aplikasi ini menampilkan kondisi '
+                'enam polutan utama (PM2.5, PM10, CO, SO2, O3, dan NO2) serta '
+                'suhu dan kelembaban secara real-time dengan mengacu pada standar '
+                'Indeks Standar Pencemar Udara (ISPU) Permen LHK No. P.14/2020. '
+                'Selain pemantauan langsung, tersedia pula rekomendasi kesehatan, '
+                'grafik historis, dan notifikasi peringatan saat kualitas udara '
+                'mencapai kategori Tidak Sehat hingga Berbahaya.',
+              ),
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: Divider(height: 1),
+              ),
+              _aboutRow(
+                  Icons.apps_rounded, 'Nama Aplikasi', 'JTE Air Quality Index'),
+              _aboutRow(Icons.tag_rounded, 'Versi', '1.0.0'),
+              _aboutRow(
+                Icons.school_rounded,
+                'Institusi',
+                'Jurusan Teknik Elektro, Fakultas Teknik, Universitas Lampung',
+              ),
+              _aboutRow(Icons.gavel_rounded, 'Acuan Standar',
+                  'Permen LHK No. P.14/MENLHK/SETJEN/KUM.1/7/2020'),
+              _aboutRow(
+                Icons.email_outlined,
+                'Email',
+                'jte@eng.unila.ac.id',
+                isLast: true,
+              ),
+              const SizedBox(height: 20),
+              Center(
+                child: Text(
+                  '© ${DateTime.now().year} JTE Air Quality Index',
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: AppColors.textHint,
+                    fontFamily: 'Inter',
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ],
     );
   }
 
-  Widget _aboutRow(IconData icon, String label, String value) {
+  Widget _aboutRow(
+    IconData icon,
+    String label,
+    String value, {
+    bool isLast = false,
+  }) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: EdgeInsets.only(bottom: isLast ? 0 : 10),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -2201,6 +2226,97 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
 }
 
 // ============================================================
+// FAQ ITEM WIDGET
+// ============================================================
+class _FAQItem extends StatefulWidget {
+  final String question;
+  final String answer;
+
+  const _FAQItem({
+    required this.question,
+    required this.answer,
+  });
+
+  @override
+  State<_FAQItem> createState() => _FAQItemState();
+}
+
+class _FAQItemState extends State<_FAQItem> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    const tileShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.all(Radius.circular(10)),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Material(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(10),
+        clipBehavior: Clip.antiAlias,
+        child: Theme(
+          data: Theme.of(context).copyWith(
+            dividerColor: Colors.transparent,
+            splashColor: Colors.black.withOpacity(0.06),
+            highlightColor: Colors.black.withOpacity(0.04),
+            hoverColor: Colors.black.withOpacity(0.03),
+          ),
+          child: ExpansionTile(
+            initiallyExpanded: _expanded,
+            expansionAnimationStyle: AnimationStyle.noAnimation,
+            shape: tileShape,
+            collapsedShape: tileShape,
+            textColor: Colors.black,
+            collapsedTextColor: AppColors.textPrimary,
+            iconColor: Colors.black,
+            collapsedIconColor: Colors.black,
+            onExpansionChanged: (expanded) {
+              setState(() => _expanded = expanded);
+            },
+            tilePadding:
+                const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+            childrenPadding:
+                const EdgeInsets.only(left: 12, right: 12, bottom: 12),
+            title: Text(
+              widget.question,
+              style: const TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                fontFamily: 'Inter',
+              ),
+            ),
+            trailing: AnimatedRotation(
+              turns: _expanded ? 0.5 : 0,
+              duration: const Duration(milliseconds: 220),
+              child: const Icon(
+                Icons.expand_more_rounded,
+                color: Colors.black,
+                size: 24,
+              ),
+            ),
+            children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  widget.answer,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    height: 1.55,
+                    color: AppColors.textSecondary,
+                    fontFamily: 'Inter',
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ============================================================
 // EXPANDABLE SUB-SECTION WIDGET (untuk sub-bagian panduan)
 // ============================================================
 class _ExpandableSubSection extends StatefulWidget {
@@ -2212,7 +2328,7 @@ class _ExpandableSubSection extends StatefulWidget {
   const _ExpandableSubSection({
     required this.title,
     required this.child,
-  }) : color = AppColors.primary, initiallyExpanded = false;
+  }) : color = Colors.black, initiallyExpanded = false;
 
   @override
   State<_ExpandableSubSection> createState() => _ExpandableSubSectionState();

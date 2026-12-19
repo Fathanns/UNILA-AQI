@@ -14,10 +14,12 @@ class SocketService {
   String? _currentRoomId;
   final Map<String, List<Function(dynamic)>> _eventHandlers = {};
   Timer? _reconnectTimer;
+  Timer? _connectTimeoutTimer;
   int _reconnectAttempts = 0;
   final int _maxReconnectAttempts = 5;
   final Duration _reconnectInterval = Duration(seconds: 3);
   bool _isConnecting = false;
+  String? _connectedToken;
   
   // Connection state management
   final StreamController<bool> _connectionController = StreamController<bool>.broadcast();
@@ -46,7 +48,7 @@ class SocketService {
   }
 
   // Connect to server
-  Future<void> connect({String? token}) async {
+  Future<void> connect({String? token, bool readStoredTokenIfNull = true}) async {
     if (_isConnecting || _isConnected) {
       if (kDebugMode) {
         print('⚠️ Socket is already connecting or connected');
@@ -55,29 +57,54 @@ class SocketService {
     }
 
     try {
+      final rawToken = (token != null && token.trim().isNotEmpty)
+          ? token
+          : (readStoredTokenIfNull ? await StorageService().getAuthToken() : null);
+      final effectiveToken =
+          (rawToken != null && rawToken.trim().isNotEmpty) ? rawToken.trim() : null;
+
+      // Cek ulang setelah await agar pemanggilan connect() paralel tidak saling menimpa.
+      if (_isConnecting || _isConnected) {
+        return;
+      }
+
+      final pendingRoomId = _currentRoomId;
+
       // Disconnect existing socket if any sebelum menandai sedang connecting
       // agar flag _isConnecting tidak ikut ter-reset menjadi false.
       disconnect();
 
+      _currentRoomId = pendingRoomId;
       _isConnecting = true;
+      _connectedToken = effectiveToken;
       
       if (kDebugMode) {
         print('🔄 Connecting to WebSocket server...');
       }
 
+      // enableForceNew() + disableMultiplex() wajib agar socket_io_client
+      // tidak memakai ulang Manager cache yang baru saja di-destroy atau masih
+      // membawa header Authorization/auth dari sesi sebelumnya (pengunjung/admin).
+      final optionsBuilder = IO.OptionBuilder()
+        .setTransports(['websocket', 'polling']) // Prefer WebSocket
+        .enableForceNew()
+        .disableMultiplex()
+        .disableAutoConnect()
+        .disableReconnection()
+        .setTimeout(10000)
+        .setExtraHeaders({
+          if (effectiveToken != null) 'Authorization': 'Bearer $effectiveToken',
+          'Cache-Control': 'no-cache',
+        });
+
+      if (effectiveToken != null) {
+        optionsBuilder.setAuth({'token': effectiveToken});
+      }
+
       // Create new socket connection with optimized settings
       _socket = IO.io(
         'https://api.vynsx.my.id', // Use localhost for emulator
-        IO.OptionBuilder()
-          .setTransports(['websocket', 'polling']) // Prefer WebSocket
-          .disableAutoConnect()
-          .disableReconnection()
-          .setTimeout(10000)
-          .setExtraHeaders({
-            if (token != null) 'Authorization': 'Bearer $token',
-            'Cache-Control': 'no-cache'
-          })
-          .build(),
+        optionsBuilder.build(),
       );
 
       // Setup event listeners
@@ -87,7 +114,8 @@ class SocketService {
       _socket!.connect();
       
       // Set connection timeout
-      Timer(Duration(seconds: 10), () {
+      _connectTimeoutTimer?.cancel();
+      _connectTimeoutTimer = Timer(Duration(seconds: 10), () {
         if (_isConnecting && !_isConnected) {
           if (kDebugMode) {
             print('❌ Connection timeout');
@@ -113,6 +141,8 @@ class SocketService {
       _isConnecting = false;
       _isConnected = true;
       _reconnectAttempts = 0;
+      _connectTimeoutTimer?.cancel();
+      _connectTimeoutTimer = null;
       
       if (_reconnectTimer != null) {
         _reconnectTimer!.cancel();
@@ -140,8 +170,11 @@ class SocketService {
         print('❌ WebSocket Disconnected');
       }
       
+      _connectTimeoutTimer?.cancel();
+      _connectTimeoutTimer = null;
       _isConnecting = false;
       _isConnected = false;
+      _connectedToken = null;
       _connectionController.add(false);
       
       // Try to reconnect
@@ -498,8 +531,11 @@ class SocketService {
   // Handle connection error
   void _handleConnectionError(String error) {
     final wasConnected = _isConnected;
+    _connectTimeoutTimer?.cancel();
+    _connectTimeoutTimer = null;
     _isConnecting = false;
     _isConnected = false;
+    _connectedToken = null;
     if (wasConnected) {
       _connectionController.add(false);
     }
@@ -534,7 +570,7 @@ class SocketService {
           }
           // Get new token if needed
           final storageService = StorageService();
-          final token = await storageService.getString('auth_token');
+          final token = await storageService.getAuthToken();
           await connect(token: token);
         }
       });
@@ -632,33 +668,66 @@ class SocketService {
     }
 
     final storageService = StorageService();
-    final token = await storageService.getString('auth_token');
+    final token = await storageService.getAuthToken();
     await connect(token: token);
+  }
+
+  /// Putus koneksi lama lalu sambung ulang menggunakan token autentikasi terbaru
+  /// agar keanggotaan room Socket.IO `admins` di backend langsung sinkron
+  /// setelah admin login, ganti password, atau logout.
+  Future<void> reconnectWithCurrentAuth() async {
+    final rawToken = await StorageService().getAuthToken();
+    final normalizedToken =
+        (rawToken != null && rawToken.trim().isNotEmpty) ? rawToken.trim() : null;
+
+    if (!_isConnected && !_isConnecting && _socket == null) {
+      return;
+    }
+
+    if (_isConnected && _connectedToken == normalizedToken) {
+      return;
+    }
+
+    final previousRoomId = _currentRoomId;
+    disconnect();
+    _currentRoomId = previousRoomId;
+    await connect(token: normalizedToken, readStoredTokenIfNull: false);
   }
 
   // Disconnect from server
   void disconnect() {
+    _connectTimeoutTimer?.cancel();
+    _connectTimeoutTimer = null;
+
+    if (_reconnectTimer != null) {
+      _reconnectTimer!.cancel();
+      _reconnectTimer = null;
+    }
+
     if (_socket != null) {
       final wasConnected = _isConnected;
+      final oldSocket = _socket!;
 
       // Leave current room
       if (_currentRoomId != null) {
         leaveRoom(_currentRoomId!);
       }
-      
-      // Cancel reconnect timer
-      if (_reconnectTimer != null) {
-        _reconnectTimer!.cancel();
-        _reconnectTimer = null;
-      }
-      
+
+      // Lepas listener lifecycle lebih dulu agar disconnect() terencana
+      // tidak memicu _scheduleReconnect() dengan socket lama.
+      oldSocket.off('connect');
+      oldSocket.off('disconnect');
+      oldSocket.off('error');
+      oldSocket.off('connect_error');
+
       // Disconnect socket
-      _socket!.disconnect();
-      _socket!.destroy();
+      oldSocket.disconnect();
+      oldSocket.destroy();
       _socket = null;
       
       _isConnecting = false;
       _isConnected = false;
+      _connectedToken = null;
       _currentRoomId = null;
       _eventHandlers.clear();
       _reconnectAttempts = 0;

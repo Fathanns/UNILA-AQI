@@ -17,6 +17,7 @@ import '../../../core/services/session_guard_service.dart';
 import '../../pages/info/aqi_info_screen.dart';
 import '../preferences/room_preferences_screen.dart';
 import '../../../presentation/widgets/common/server_status_indicator.dart';
+import '../../../presentation/widgets/common/downward_dropdown.dart';
 
 class DashboardScreen extends StatefulWidget {
   final bool isAdminMode;
@@ -33,6 +34,7 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocusNode = FocusNode();
 
   final ServerStatusService _serverStatusService = ServerStatusService();
   bool _wasOffline = false;
@@ -98,6 +100,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _isMounted = false;
     _serverStatusService.status.removeListener(_onServerStatusChanged);
     _searchController.dispose();
+    _searchFocusNode.dispose();
     super.dispose();
   }
 
@@ -330,10 +333,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   // Search Bar
                   TextField(
                     controller: _searchController,
+                    focusNode: _searchFocusNode,
+                    onTapOutside: (_) => _searchFocusNode.unfocus(),
                     decoration: InputDecoration(
                       hintText: '🔍 Search...',
                       filled: true,
                       fillColor: Colors.white,
+                      hoverColor: Colors.transparent,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                         borderSide: BorderSide.none,
@@ -361,27 +367,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   Row(
                     children: [
                       Expanded(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: AppColors.border),
-                          ),
-                          child: _buildBuildingDropdown(roomProvider),
-                        ),
+                        child: _buildBuildingDropdown(roomProvider),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: AppColors.border),
-                          ),
-                          child: _buildSortDropdown(roomProvider),
-                        ),
+                        child: _buildSortDropdown(roomProvider),
                       ),
                     ],
                   ),
@@ -556,35 +546,30 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget _buildBuildingDropdown(RoomProvider roomProvider) {
     // Remove duplicates from building list
     final uniqueBuildings = roomProvider.buildings.toSet().toList();
+    if (uniqueBuildings.isEmpty) {
+      uniqueBuildings.add('Semua Gedung');
+    }
 
     // Pastikan value selalu ada di items
     String selectedValue = roomProvider.selectedBuilding;
     if (!uniqueBuildings.contains(selectedValue)) {
-      selectedValue = 'Semua Gedung';
+      selectedValue = uniqueBuildings.contains('Semua Gedung')
+          ? 'Semua Gedung'
+          : uniqueBuildings.first;
 
       // Sinkronkan juga ke provider agar konsisten
+      final syncedValue = selectedValue;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        roomProvider.updateBuildingFilter('Semua Gedung');
+        roomProvider.updateBuildingFilter(syncedValue);
       });
     }
 
-    return DropdownButtonHideUnderline(
-      child: DropdownButton<String>(
-        value: selectedValue,
-        isExpanded: true,
-        icon: const Icon(Icons.arrow_drop_down),
-        onChanged: (value) {
-          if (value != null) {
-            roomProvider.updateBuildingFilter(value);
-          }
-        },
-        items: uniqueBuildings.map((building) {
-          return DropdownMenuItem(
-            value: building,
-            child: Text(building, overflow: TextOverflow.ellipsis),
-          );
-        }).toList(),
-      ),
+    return DownwardDropdown<String>(
+      value: selectedValue,
+      items: uniqueBuildings,
+      backgroundColor: Colors.white,
+      borderRadius: 8,
+      onChanged: roomProvider.updateBuildingFilter,
     );
   }
 
@@ -593,35 +578,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final selectedSort =
         sortOptions.contains(roomProvider.sortBy) ? roomProvider.sortBy : 'A-Z';
 
-    return DropdownButtonHideUnderline(
-      child: DropdownButton<String>(
-        value: selectedSort,
-        isExpanded: true,
-        icon: const Icon(Icons.arrow_drop_down),
-        onChanged: (value) {
-          if (value != null) {
-            roomProvider.updateSort(value);
-          }
-        },
-        items: const [
-          DropdownMenuItem(
-            value: 'A-Z',
-            child: Text('A-Z'),
-          ),
-          DropdownMenuItem(
-            value: 'Z-A',
-            child: Text('Z-A'),
-          ),
-          DropdownMenuItem(
-            value: 'AQI Terbaik',
-            child: Text('AQI Terbaik'),
-          ),
-          DropdownMenuItem(
-            value: 'AQI Terburuk',
-            child: Text('AQI Terburuk'),
-          ),
-        ],
-      ),
+    return DownwardDropdown<String>(
+      value: selectedSort,
+      items: sortOptions,
+      backgroundColor: Colors.white,
+      borderRadius: 8,
+      onChanged: roomProvider.updateSort,
     );
   }
 }
