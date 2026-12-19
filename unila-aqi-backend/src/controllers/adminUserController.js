@@ -1,0 +1,358 @@
+const mongoose = require('mongoose');
+const User = require('../models/User');
+const { hashPassword, isNonEmptyString } = require('../utils/auth');
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PASSWORD_COMPLEXITY_REGEX = /^(?=.*[a-zA-Z])(?=.*\d)/;
+const ADMIN_ROLES = ['super_admin', 'admin'];
+
+const SAFE_USER_SELECT =
+  '-password -resetPasswordCode -resetPasswordCodeExpiry -resetPasswordAttempts -emailChangeCode -emailChangeCodeExpiry -emailChangeAttempts';
+
+function emitSessionRevoked(req, userId, tokenVersion, reason) {
+  const io = req.app.get('socketio');
+  if (!io) return;
+  io.emit('admin-password-changed', {
+    userId: userId.toString(),
+    tokenVersion,
+    reason,
+    timestamp: new Date().toISOString(),
+  });
+}
+
+// GET /api/admin-users — Daftar seluruh akun super_admin & admin
+const listAdminUsers = async (req, res) => {
+  try {
+    const users = await User.find({ role: { $in: ADMIN_ROLES } })
+      .select(SAFE_USER_SELECT)
+      .sort({ createdAt: -1 })
+      .lean();
+
+    // Urutkan super_admin selalu di paling atas
+    users.sort((a, b) => {
+      if (a.role === 'super_admin' && b.role !== 'super_admin') return -1;
+      if (b.role === 'super_admin' && a.role !== 'super_admin') return 1;
+      return new Date(b.createdAt) - new Date(a.createdAt);
+    });
+
+    res.json({
+      success: true,
+      count: users.length,
+      users,
+    });
+  } catch (error) {
+    console.error('List admin users error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Gagal memuat daftar akun admin',
+    });
+  }
+};
+
+// POST /api/admin-users — Super Admin membuat akun admin baru
+const createAdminUser = async (req, res) => {
+  try {
+    const { username, email, password } = req.body || {};
+
+    if (!isNonEmptyString(username) || !isNonEmptyString(email) || !isNonEmptyString(password)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Username, email, dan password wajib diisi',
+      });
+    }
+
+    const trimmedUsername = username.trim();
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (trimmedUsername.length < 3) {
+      return res.status(400).json({
+        success: false,
+        message: 'Username minimal 3 karakter',
+      });
+    }
+
+    if (!EMAIL_REGEX.test(normalizedEmail)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Format email tidak valid',
+      });
+    }
+
+    if (password.length < 8 || !PASSWORD_COMPLEXITY_REGEX.test(password)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Password minimal 8 karakter dan mengandung kombinasi huruf serta angka',
+      });
+    }
+
+    const existingUsername = await User.findOne({ username: trimmedUsername });
+    if (existingUsername) {
+      return res.status(409).json({
+        success: false,
+        message: 'Username sudah digunakan',
+      });
+    }
+
+    const existingEmail = await User.findOne({ email: normalizedEmail });
+    if (existingEmail) {
+      return res.status(409).json({
+        success: false,
+        message: 'Email sudah digunakan oleh akun lain',
+      });
+    }
+
+    const hashedPassword = await hashPassword(password);
+    const newAdmin = new User({
+      username: trimmedUsername,
+      email: normalizedEmail,
+      password: hashedPassword,
+      role: 'admin',
+      isActive: true,
+      tokenVersion: 0,
+      createdBy: req.user.id,
+    });
+
+    await newAdmin.save();
+
+    res.status(201).json({
+      success: true,
+      message: `Akun admin "${trimmedUsername}" berhasil dibuat`,
+      user: {
+        _id: newAdmin._id,
+        id: newAdmin._id,
+        username: newAdmin.username,
+        email: newAdmin.email,
+        role: newAdmin.role,
+        isActive: newAdmin.isActive,
+        createdAt: newAdmin.createdAt,
+        lastLogin: newAdmin.lastLogin || null,
+      },
+    });
+  } catch (error) {
+    console.error('Create admin user error:', error);
+    if (error.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: 'Username atau email sudah terdaftar',
+      });
+    }
+    res.status(500).json({
+      success: false,
+      message: 'Gagal membuat akun admin',
+    });
+  }
+};
+
+// PUT /api/admin-users/:id/status — Aktifkan / nonaktifkan akun admin
+const toggleAdminStatus = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: 'ID akun tidak valid' });
+    }
+
+    if (id === req.user.id) {
+      return res.status(403).json({
+        success: false,
+        message: 'Tidak dapat menonaktifkan akun Anda sendiri',
+      });
+    }
+
+    const target = await User.findById(id);
+    if (!target || !ADMIN_ROLES.includes(target.role)) {
+      return res.status(404).json({ success: false, message: 'Akun admin tidak ditemukan' });
+    }
+
+    if (target.role === 'super_admin') {
+      return res.status(403).json({
+        success: false,
+        message: 'Status akun Super Admin tidak dapat diubah',
+      });
+    }
+
+    const nextStatus =
+      typeof req.body?.isActive === 'boolean' ? req.body.isActive : !target.isActive;
+
+    target.isActive = nextStatus;
+    if (!nextStatus) {
+      target.tokenVersion = (target.tokenVersion ?? 0) + 1;
+    }
+    await target.save();
+
+    if (!nextStatus) {
+      emitSessionRevoked(req, target._id, target.tokenVersion, 'account-disabled');
+    }
+
+    res.json({
+      success: true,
+      message: nextStatus
+        ? `Akun "${target.username}" berhasil diaktifkan`
+        : `Akun "${target.username}" berhasil dinonaktifkan`,
+      user: {
+        _id: target._id,
+        id: target._id,
+        username: target.username,
+        email: target.email,
+        role: target.role,
+        isActive: target.isActive,
+        createdAt: target.createdAt,
+        lastLogin: target.lastLogin || null,
+      },
+    });
+  } catch (error) {
+    console.error('Toggle admin status error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Gagal mengubah status akun admin',
+    });
+  }
+};
+
+// PUT /api/admin-users/:id/reset-password — Super Admin mereset password admin
+const resetAdminPassword = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { newPassword } = req.body || {};
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: 'ID akun tidak valid' });
+    }
+
+    if (!isNonEmptyString(newPassword)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Password baru wajib diisi',
+      });
+    }
+
+    if (newPassword.length < 8 || !PASSWORD_COMPLEXITY_REGEX.test(newPassword)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Password minimal 8 karakter dan mengandung kombinasi huruf serta angka',
+      });
+    }
+
+    const target = await User.findById(id);
+    if (!target || !ADMIN_ROLES.includes(target.role)) {
+      return res.status(404).json({ success: false, message: 'Akun admin tidak ditemukan' });
+    }
+
+    if (target.role === 'super_admin') {
+      return res.status(403).json({
+        success: false,
+        message: 'Gunakan menu Edit Profile Admin untuk mengganti password Super Admin',
+      });
+    }
+
+    target.password = await hashPassword(newPassword);
+    target.tokenVersion = (target.tokenVersion ?? 0) + 1;
+    await target.save();
+
+    emitSessionRevoked(req, target._id, target.tokenVersion, 'admin-reset-password');
+
+    res.json({
+      success: true,
+      message: `Password akun "${target.username}" berhasil direset`,
+    });
+  } catch (error) {
+    console.error('Reset admin password error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Gagal mereset password akun admin',
+    });
+  }
+};
+
+// POST /api/admin-users/:id/force-logout — Paksa keluar seluruh sesi aktif admin
+const forceLogoutAdmin = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: 'ID akun tidak valid' });
+    }
+
+    if (id === req.user.id) {
+      return res.status(403).json({
+        success: false,
+        message: 'Gunakan tombol Logout untuk keluar dari akun Anda sendiri',
+      });
+    }
+
+    const target = await User.findById(id);
+    if (!target || !ADMIN_ROLES.includes(target.role)) {
+      return res.status(404).json({ success: false, message: 'Akun admin tidak ditemukan' });
+    }
+
+    target.tokenVersion = (target.tokenVersion ?? 0) + 1;
+    await target.save();
+
+    emitSessionRevoked(req, target._id, target.tokenVersion, 'force-logout');
+
+    res.json({
+      success: true,
+      message: `Sesi aktif akun "${target.username}" berhasil diakhiri`,
+    });
+  } catch (error) {
+    console.error('Force logout admin error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Gagal memaksa logout akun admin',
+    });
+  }
+};
+
+// DELETE /api/admin-users/:id — Hapus akun admin permanen
+const deleteAdminUser = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: 'ID akun tidak valid' });
+    }
+
+    if (id === req.user.id) {
+      return res.status(403).json({
+        success: false,
+        message: 'Tidak dapat menghapus akun Anda sendiri',
+      });
+    }
+
+    const target = await User.findById(id);
+    if (!target || !ADMIN_ROLES.includes(target.role)) {
+      return res.status(404).json({ success: false, message: 'Akun admin tidak ditemukan' });
+    }
+
+    if (target.role === 'super_admin') {
+      return res.status(403).json({
+        success: false,
+        message: 'Akun Super Admin tidak dapat dihapus',
+      });
+    }
+
+    const nextTokenVersion = (target.tokenVersion ?? 0) + 1;
+    const deletedUsername = target.username;
+    const deletedId = target._id;
+
+    await User.findByIdAndDelete(id);
+    emitSessionRevoked(req, deletedId, nextTokenVersion, 'account-deleted');
+
+    res.json({
+      success: true,
+      message: `Akun admin "${deletedUsername}" berhasil dihapus`,
+    });
+  } catch (error) {
+    console.error('Delete admin user error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Gagal menghapus akun admin',
+    });
+  }
+};
+
+module.exports = {
+  listAdminUsers,
+  createAdminUser,
+  toggleAdminStatus,
+  resetAdminPassword,
+  forceLogoutAdmin,
+  deleteAdminUser,
+};

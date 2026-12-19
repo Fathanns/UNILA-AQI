@@ -9,6 +9,7 @@ class AppDrawer extends StatelessWidget {
   final VoidCallback? onBuildingsTap;
   final VoidCallback? onRoomsTap;
   final VoidCallback? onDevicesTap;
+  final VoidCallback? onAdminUsersTap;
   final VoidCallback? onProfileTap;
   final VoidCallback? onPreferencesTap;
   final VoidCallback? onLogoutTap;
@@ -21,6 +22,7 @@ class AppDrawer extends StatelessWidget {
     this.onBuildingsTap,
     this.onRoomsTap,
     this.onDevicesTap,
+    this.onAdminUsersTap,
     this.onProfileTap,
     this.onPreferencesTap,
     this.onLogoutTap,
@@ -29,8 +31,9 @@ class AppDrawer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final authProvider = Provider.of<AuthProvider>(context);
     final currentUser = authProvider.currentUser;
+    final isSuperAdmin = authProvider.isSuperAdmin;
 
     return Drawer(
       child: Column(
@@ -115,9 +118,24 @@ class AppDrawer extends StatelessWidget {
                     children: [
                       Text(
                         currentUser?['username'] ?? (isAdmin ? 'Admin' : 'Pengunjung'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        isSuperAdmin
+                            ? 'Super Admin'
+                            : (isAdmin ? 'Admin' : 'Pengunjung'),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: isSuperAdmin
+                              ? AppColors.primary
+                              : Colors.grey[600],
                         ),
                       ),
                     ],
@@ -153,6 +171,12 @@ class AppDrawer extends StatelessWidget {
                     label: 'KELOLA DEVICE IOT',
                     onTap: onDevicesTap,
                   ),
+                  if (isSuperAdmin)
+                    _buildMenuItem(
+                      icon: Icons.manage_accounts,
+                      label: 'KELOLA ADMIN',
+                      onTap: onAdminUsersTap,
+                    ),
                   _buildMenuItem(
                     icon: Icons.person,
                     label: 'EDIT PROFILE ADMIN',
@@ -236,3 +260,4 @@ class AppDrawer extends StatelessWidget {
     );
   }
 }
+

@@ -56,7 +56,7 @@ async function resetDatabase() {
 
     // Pastikan akun admin tetap tersedia agar tetap bisa login ke aplikasi
     console.log('👤 Memeriksa akun admin...');
-    const adminExists = await User.findOne({ role: 'admin' });
+    const adminExists = await User.findOne({ role: { $in: ['admin', 'super_admin'] } });
 
     if (!adminExists) {
       const initialPassword = (process.env.INITIAL_ADMIN_PASSWORD || '').trim();
@@ -78,7 +78,7 @@ async function resetDatabase() {
           username: initialUsername,
           password: hashedPassword,
           email: initialEmail,
-          role: 'admin',
+          role: 'super_admin',
         });
 
         await admin.save();

@@ -330,6 +330,7 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
   }
 
   Widget _buildProfileHeader() {
+    final isSuperAdmin = Provider.of<AuthProvider>(context).isSuperAdmin;
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
@@ -377,9 +378,9 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
               color: Colors.white.withOpacity(0.25),
               borderRadius: BorderRadius.circular(20),
             ),
-            child: const Text(
-              'ADMINISTRATOR',
-              style: TextStyle(
+            child: Text(
+              isSuperAdmin ? 'SUPER ADMIN' : 'ADMINISTRATOR',
+              style: const TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
                 color: Colors.white,

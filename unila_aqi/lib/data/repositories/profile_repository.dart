@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../../core/constants/app_constants.dart';
 import '../../core/services/session_guard_service.dart';
+import '../../core/services/socket_service.dart';
 import '../../core/services/storage_service.dart';
 
 class ProfileRepository {
@@ -134,6 +136,7 @@ class ProfileRepository {
       final newToken = result['token'];
       if (newToken is String && newToken.isNotEmpty) {
         await _storage.saveAuthToken(newToken);
+        unawaited(SocketService().reconnectWithCurrentAuth());
       }
 
       return result;

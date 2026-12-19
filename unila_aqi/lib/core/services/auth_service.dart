@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -5,6 +6,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../data/repositories/profile_repository.dart';
 import '../constants/app_constants.dart';
 import 'api_service.dart';
+import 'session_guard_service.dart';
+import 'socket_service.dart';
 import 'storage_service.dart';
 
 class AuthService {
@@ -32,6 +35,7 @@ class AuthService {
 
       if (response['success'] == true) {
         await _saveAuthData(response);
+        unawaited(SocketService().reconnectWithCurrentAuth());
       }
 
       return response;
@@ -100,7 +104,7 @@ class AuthService {
     final prefs = await SharedPreferences.getInstance();
     final loggedIn = prefs.getBool('is_logged_in') ?? false;
     final role = prefs.getString('role');
-    if (!loggedIn || role != 'admin') return false;
+    if (!loggedIn || (role != 'admin' && role != 'super_admin')) return false;
 
     final token = await _storage.getAuthToken();
     if (token == null || token.isEmpty) {
@@ -129,6 +133,19 @@ class AuthService {
           .timeout(timeout);
 
       if (response.statusCode == 200) {
+        // Sinkronkan role & username terbaru dari server (mis. pasca migrasi ke super_admin)
+        try {
+          final decoded = jsonDecode(response.body);
+          final userData = decoded is Map ? decoded['user'] : null;
+          if (userData is Map) {
+            if (userData['role'] != null) {
+              await prefs.setString('role', userData['role'].toString());
+            }
+            if (userData['username'] != null) {
+              await prefs.setString('username', userData['username'].toString());
+            }
+          }
+        } catch (_) {}
         return true;
       }
       if (response.statusCode == 401 || response.statusCode == 403) {
@@ -162,14 +179,19 @@ class AuthService {
 
   // Logout (cabut sesi di server terlebih dahulu, lalu hapus kredensial lokal)
   Future<void> logout() async {
+    SessionGuardService.isLoggingOut = true;
     try {
       await _apiService.logout();
     } catch (e) {
       // Tetap lanjutkan logout lokal meskipun perangkat sedang offline
       debugPrint('⚠️ Server logout skipped: $e');
+    } finally {
+      await clearLocalSession();
+      unawaited(SocketService().reconnectWithCurrentAuth());
+      Future.delayed(const Duration(milliseconds: 900), () {
+        SessionGuardService.isLoggingOut = false;
+      });
     }
-
-    await clearLocalSession();
   }
 
   // Change password (delegasi ke ProfileRepository agar memanggil API asli & menyimpan token baru)

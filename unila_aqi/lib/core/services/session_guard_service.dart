@@ -14,7 +14,7 @@ import 'storage_service.dart';
 /// lewat Socket.IO, memverifikasi sesi saat koneksi pulih (jika sebelumnya
 /// offline), dan menangani fallback HTTP 401 agar pop-up tetap muncul di
 /// perangkat lain yang masih login.
-class SessionGuardService {
+class SessionGuardService with WidgetsBindingObserver {
   static final SessionGuardService _instance = SessionGuardService._internal();
   factory SessionGuardService() => _instance;
   SessionGuardService._internal();
@@ -27,9 +27,14 @@ class SessionGuardService {
   /// agar pop-up tidak muncul di perangkat yang mengganti password itu sendiri.
   static bool isChangingPassword = false;
 
+  /// Flag sementara saat perangkat INI sedang menjalankan logout,
+  /// agar pop-up "logout dari perangkat lain" tidak muncul di perangkat sendiri.
+  static bool isLoggingOut = false;
+
   StreamSubscription<Map<String, dynamic>>? _socketSub;
   StreamSubscription<bool>? _connectionSub;
   bool _isDialogOpen = false;
+  bool _observerAttached = false;
   DateTime? _lastSessionVerifyAt;
 
   /// Dialog konfirmasi logout bersama (dipakai di Profil Admin & Drawer)
@@ -127,10 +132,22 @@ class SessionGuardService {
         }
       });
     }
+
+    if (!_observerAttached) {
+      WidgetsBinding.instance.addObserver(this);
+      _observerAttached = true;
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _verifyActiveSessionOnReconnect();
+    }
   }
 
   Future<void> _verifyActiveSessionOnReconnect() async {
-    if (isChangingPassword || _isDialogOpen) return;
+    if (isChangingPassword || isLoggingOut || _isDialogOpen) return;
 
     final now = DateTime.now();
     if (_lastSessionVerifyAt != null &&
@@ -171,9 +188,10 @@ class SessionGuardService {
 
     final isExplicitSessionRevoked = normalized.contains('session expired') ||
         normalized.contains('token') ||
-        normalized.contains('inactive');
+        normalized.contains('inactive') ||
+        normalized.contains('disabled');
 
-    if (isChangingPassword && !isExplicitSessionRevoked) return;
+    if ((isChangingPassword || isLoggingOut) && !isExplicitSessionRevoked) return;
 
     final storage = StorageService();
     final token = await storage.getAuthToken();
@@ -196,7 +214,7 @@ class SessionGuardService {
     // response HTTP sempat menyimpan token baru sebelum pengecekan tokenVersion.
     await Future.delayed(const Duration(milliseconds: 600));
 
-    if (isChangingPassword || _isDialogOpen) return;
+    if (isChangingPassword || isLoggingOut || _isDialogOpen) return;
 
     final storage = StorageService();
     final token = await storage.getAuthToken();
@@ -230,12 +248,48 @@ class SessionGuardService {
     await _clearLocalSession();
 
     final reason = data['reason']?.toString() ?? 'change-password';
-    final message = reason == 'reset-password'
-        ? 'Password akun admin telah direset. Demi keamanan, sesi Anda di perangkat ini telah berakhir. Silakan login kembali menggunakan password baru.'
-        : 'Password akun admin telah diganti. Demi keamanan, sesi Anda di perangkat ini telah berakhir. Silakan login kembali menggunakan password baru.';
+    late final String title;
+    late final String message;
+
+    switch (reason) {
+      case 'logout':
+        title = 'Akun Telah Logout';
+        message =
+            'Akun admin Anda telah logout dari perangkat lain. Demi keamanan, sesi Anda di perangkat ini telah berakhir. Silakan login kembali.';
+        break;
+      case 'force-logout':
+        title = 'Sesi Diakhiri';
+        message =
+            'Sesi admin Anda telah diakhiri oleh Super Admin. Silakan login kembali untuk melanjutkan.';
+        break;
+      case 'account-disabled':
+        title = 'Akun Dinonaktifkan';
+        message =
+            'Akun admin Anda telah dinonaktifkan oleh Super Admin. Hubungi Super Admin jika Anda membutuhkan akses kembali.';
+        break;
+      case 'account-deleted':
+        title = 'Akun Dihapus';
+        message =
+            'Akun admin Anda telah dihapus oleh Super Admin. Sesi Anda di perangkat ini telah berakhir.';
+        break;
+      case 'admin-reset-password':
+        title = 'Password Direset';
+        message =
+            'Password akun admin Anda telah direset oleh Super Admin. Silakan login kembali menggunakan password baru.';
+        break;
+      case 'reset-password':
+        title = 'Password Telah Berganti';
+        message =
+            'Password akun admin telah direset. Demi keamanan, sesi Anda di perangkat ini telah berakhir. Silakan login kembali menggunakan password baru.';
+        break;
+      default:
+        title = 'Password Telah Berganti';
+        message =
+            'Password akun admin telah diganti. Demi keamanan, sesi Anda di perangkat ini telah berakhir. Silakan login kembali menggunakan password baru.';
+    }
 
     _showSessionDialog(
-      title: 'Password Telah Berganti',
+      title: title,
       message: message,
     );
   }
@@ -247,6 +301,7 @@ class SessionGuardService {
     await prefs.remove('username');
     await prefs.remove('role');
     await prefs.setBool('is_logged_in', false);
+    unawaited(SocketService().reconnectWithCurrentAuth());
 
     // Sinkronkan state AuthProvider agar UI tidak mengira admin masih login
     final context = navigatorKey.currentContext;
@@ -360,5 +415,9 @@ class SessionGuardService {
     _socketSub = null;
     _connectionSub?.cancel();
     _connectionSub = null;
+    if (_observerAttached) {
+      WidgetsBinding.instance.removeObserver(this);
+      _observerAttached = false;
+    }
   }
 }

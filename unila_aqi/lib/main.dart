@@ -19,6 +19,7 @@ import 'core/services/room_preference_service.dart';
 import 'core/services/notification_service.dart';
 import 'core/services/session_guard_service.dart';
 import 'presentation/pages/admin/profile_management.dart';
+import 'presentation/pages/admin/admin_management.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -138,6 +139,7 @@ class MyApp extends StatelessWidget {
         '/admin/buildings': (context) => const BuildingManagementScreen(),
         '/admin/rooms': (context) => const RoomManagementScreen(),
         '/admin/iot-devices': (context) => const IoTManagementScreen(),
+        '/admin/users': (context) => const AdminManagementScreen(),
         '/admin/profile': (context) => const ProfileManagementScreen(),
         '/preferences/rooms': (context) => const RoomPreferencesScreen(),
       },
@@ -156,3 +158,4 @@ class MyApp extends StatelessWidget {
     );
   }
 }
+

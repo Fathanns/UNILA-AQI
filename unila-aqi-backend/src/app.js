@@ -12,9 +12,8 @@ const {
   authMiddleware,
   adminMiddleware,
   optionalAdminMiddleware,
-  extractBearerToken,
-  resolveUserFromToken,
 } = require('./middleware/authMiddleware');
+const { verifyToken } = require('./utils/auth');
 const { forceRefreshLimiter } = require('./middleware/rateLimiters');
 const seedRoutes = require('./routes/seedRoutes');
 const testRoutes = require('./routes/testRoutes');
@@ -29,6 +28,7 @@ const Building = require('./models/Building');
 const Room = require('./models/Room');
 const IoTDevice = require('./models/IoTDevice');
 const authRoutes = require('./routes/authRoutes');
+const adminUserRoutes = require('./routes/adminUserRoutes');
 
 // ============================================================
 // 1) VALIDASI ENVIRONMENT VARIABLE (FAIL FAST)
@@ -114,6 +114,7 @@ app.set('socketio', io);
 // 4) ROUTES
 // ============================================================
 app.use('/api/auth', authRoutes);
+app.use('/api/admin-users', adminUserRoutes);
 app.use('/api/seed', seedRoutes);
 app.use('/api/test', authMiddleware, adminMiddleware, testRoutes);
 app.use('/api/buildings', buildingRoutes);
@@ -152,75 +153,78 @@ let _lastSocketGlobalRefreshAt = 0;
 const _lastSocketRefreshById = new Map();
 const SOCKET_REFRESH_GLOBAL_COOLDOWN_MS = 3000;
 const SOCKET_REFRESH_PER_SOCKET_COOLDOWN_MS = 5000;
-const ADMIN_SOCKET_ROOM = 'admins';
 
-// Autentikasi opsional saat handshake Socket.IO:
-// pengunjung umum tetap diizinkan terhubung, sedangkan admin valid dimasukkan ke room 'admins'.
+const ADMIN_ROLES = ['admin', 'super_admin'];
+
 io.use(async (socket, next) => {
+  socket.data.isAdmin = false;
   try {
     const authToken =
       typeof socket.handshake.auth?.token === 'string'
         ? socket.handshake.auth.token.trim()
-        : null;
-    const headerToken = extractBearerToken(socket.handshake.headers?.authorization);
+        : '';
+    const authHeader = socket.handshake.headers?.authorization;
+    const headerToken =
+      typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
+        ? authHeader.slice(7).trim()
+        : '';
     const token = authToken || headerToken;
 
     if (token) {
-      const { user } = await resolveUserFromToken(token);
-      if (user && user.role === 'admin') {
-        socket.data.user = user;
-        socket.data.isAdmin = true;
-        return next();
+      const decoded = verifyToken(token);
+      if (decoded && decoded.id) {
+        const user = await User.findById(decoded.id).select(
+          'username role isActive tokenVersion'
+        );
+        const tokenVersion = decoded.tokenVersion ?? 0;
+        const currentVersion = user?.tokenVersion ?? 0;
+
+        if (
+          user &&
+          user.isActive &&
+          tokenVersion === currentVersion &&
+          ADMIN_ROLES.includes(user.role)
+        ) {
+          socket.data.isAdmin = true;
+          socket.data.user = {
+            id: user._id.toString(),
+            username: user.username,
+            role: user.role,
+          };
+        }
       }
     }
-  } catch (err) {
-    console.warn('⚠️ Socket auth check warning:', err.message);
+  } catch (_) {
+    socket.data.isAdmin = false;
   }
-
-  socket.data.user = null;
-  socket.data.isAdmin = false;
   return next();
 });
 
-// Validasi ketat ObjectId mencegah klien publik bergabung ke room internal seperti 'admins'
-// atau mengintip ruangan dengan isVisibleOnDashboard === false.
-async function canSocketAccessRoom(socket, roomId) {
-  if (typeof roomId !== 'string') return false;
-  const trimmed = roomId.trim();
-  if (!mongoose.Types.ObjectId.isValid(trimmed)) return false;
-  if (socket.data.isAdmin) return true;
-
-  try {
-    const room = await Room.findById(trimmed).select('isVisibleOnDashboard').lean();
-    return Boolean(room && room.isVisibleOnDashboard !== false);
-  } catch (_) {
-    return false;
-  }
-}
-
 io.on('connection', (socket) => {
   if (socket.data.isAdmin) {
-    socket.join(ADMIN_SOCKET_ROOM);
+    socket.join('admins');
+    console.log(
+      `🔌 Admin connected: ${socket.id} (${socket.data.user?.username || 'admin'}, role: ${socket.data.user?.role})`
+    );
+  } else {
+    console.log(`🔌 New client connected: ${socket.id}`);
   }
-  console.log(`🔌 New client connected: ${socket.id}${socket.data.isAdmin ? ' [admin]' : ''}`);
 
-  socket.on('join-room', async (roomId) => {
-    const trimmed = typeof roomId === 'string' ? roomId.trim() : '';
-    if (!(await canSocketAccessRoom(socket, trimmed))) return;
-    socket.join(trimmed);
-    console.log(`📡 Socket ${socket.id} joined room: ${trimmed}`);
+  socket.on('join-room', (roomId) => {
+    if (typeof roomId !== 'string' || !roomId.trim()) return;
+    socket.join(roomId);
+    console.log(`📡 Socket ${socket.id} joined room: ${roomId}`);
     socket.emit('room-joined', {
-      roomId: trimmed,
-      message: `Connected to room ${trimmed}`,
+      roomId: roomId,
+      message: `Connected to room ${roomId}`,
       timestamp: new Date(),
     });
   });
 
   socket.on('leave-room', (roomId) => {
-    const trimmed = typeof roomId === 'string' ? roomId.trim() : '';
-    if (!mongoose.Types.ObjectId.isValid(trimmed)) return;
-    socket.leave(trimmed);
-    console.log(`📡 Socket ${socket.id} left room: ${trimmed}`);
+    if (typeof roomId !== 'string' || !roomId.trim()) return;
+    socket.leave(roomId);
+    console.log(`📡 Socket ${socket.id} left room: ${roomId}`);
   });
 
   socket.on('subscribe-dashboard', () => {
@@ -237,14 +241,13 @@ io.on('connection', (socket) => {
     console.log(`📊 Socket ${socket.id} unsubscribed from dashboard`);
   });
 
-  socket.on('subscribe-room-updates', async (roomId) => {
-    const trimmed = typeof roomId === 'string' ? roomId.trim() : '';
-    if (!(await canSocketAccessRoom(socket, trimmed))) return;
-    socket.join(`room-updates-${trimmed}`);
-    console.log(`📡 Socket ${socket.id} subscribed to room ${trimmed} updates`);
+  socket.on('subscribe-room-updates', (roomId) => {
+    if (typeof roomId !== 'string' || !roomId.trim()) return;
+    socket.join(`room-updates-${roomId}`);
+    console.log(`📡 Socket ${socket.id} subscribed to room ${roomId} updates`);
   });
 
-  socket.on('request-refresh', async (data) => {
+  socket.on('request-refresh', (data) => {
     const now = Date.now();
     const lastBySocket = _lastSocketRefreshById.get(socket.id) || 0;
 
@@ -267,7 +270,6 @@ io.on('connection', (socket) => {
     console.log(`🔄 Socket ${socket.id} requested refresh${roomId ? ` for room ${roomId}` : ''}`);
 
     if (roomId) {
-      if (!(await canSocketAccessRoom(socket, roomId))) return;
       socket.to(roomId).emit('room-refresh-requested', {
         requestedBy: socket.id,
         timestamp: new Date(),
@@ -373,7 +375,7 @@ async function syncBuildingNames() {
 const seedInitialAdmin = async () => {
   try {
     const { hashPassword } = require('./utils/auth');
-    const adminExists = await User.findOne({ role: 'admin' });
+    const adminExists = await User.findOne({ role: { $in: ['admin', 'super_admin'] } });
 
     if (adminExists) {
       console.log('✅ Admin user already exists');
@@ -398,7 +400,7 @@ const seedInitialAdmin = async () => {
       username: initialUsername,
       password: hashedPassword,
       email: initialEmail,
-      role: 'admin',
+      role: 'super_admin',
     });
 
     await admin.save();
@@ -414,8 +416,8 @@ const seedInitialAdmin = async () => {
 let _lastForceRefreshAt = 0;
 const FORCE_REFRESH_COOLDOWN_MS = 2000;
 
-async function _fetchEnrichedRooms(isAdmin = false) {
-  const filter = isAdmin ? {} : { isVisibleOnDashboard: { $ne: false } };
+async function _fetchEnrichedRooms(includeHidden = false) {
+  const filter = includeHidden ? {} : { isVisibleOnDashboard: { $ne: false } };
   const [rooms, devices] = await Promise.all([
     Room.find(filter).populate('building', 'name code').sort({ name: 1 }),
     IoTDevice.find({}, 'name').lean(),
@@ -433,9 +435,10 @@ async function _fetchEnrichedRooms(isAdmin = false) {
 
 app.post('/api/force-refresh', forceRefreshLimiter, optionalAdminMiddleware, async (req, res) => {
   try {
+    const includeHidden = Boolean(req.isAdmin);
     const now = Date.now();
     if (now - _lastForceRefreshAt < FORCE_REFRESH_COOLDOWN_MS) {
-      const rooms = await _fetchEnrichedRooms(req.isAdmin);
+      const rooms = await _fetchEnrichedRooms(includeHidden);
       return res.json({
         success: true,
         throttled: true,
@@ -447,7 +450,7 @@ app.post('/api/force-refresh', forceRefreshLimiter, optionalAdminMiddleware, asy
     _lastForceRefreshAt = now;
 
     const result = await iotService.forcePollAll();
-    const rooms = await _fetchEnrichedRooms(req.isAdmin);
+    const rooms = await _fetchEnrichedRooms(includeHidden);
 
     res.json({
       success: true,

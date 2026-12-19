@@ -17,17 +17,22 @@ class User {
     required this.createdAt,
   });
 
+  bool get isSuperAdmin => role == 'super_admin';
+  bool get isAdmin => role == 'admin' || role == 'super_admin';
+
   factory User.fromJson(Map<String, dynamic> json) {
     return User(
-      id: json['_id'] ?? json['id'],
-      username: json['username'],
-      email: json['email'] ?? '',
-      role: json['role'],
+      id: (json['_id'] ?? json['id'] ?? '').toString(),
+      username: (json['username'] ?? '').toString(),
+      email: (json['email'] ?? '').toString(),
+      role: (json['role'] ?? 'user').toString(),
       isActive: json['isActive'] ?? true,
       lastLogin: json['lastLogin'] != null
-          ? DateTime.parse(json['lastLogin'])
+          ? DateTime.tryParse(json['lastLogin'].toString())
           : null,
-      createdAt: DateTime.parse(json['createdAt']),
+      createdAt: json['createdAt'] != null
+          ? (DateTime.tryParse(json['createdAt'].toString()) ?? DateTime.now())
+          : DateTime.now(),
     );
   }
 

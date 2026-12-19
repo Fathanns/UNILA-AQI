@@ -16,6 +16,7 @@ const {
 const MAX_OTP_ATTEMPTS = 5;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PASSWORD_COMPLEXITY_REGEX = /^(?=.*[a-zA-Z])(?=.*\d)/;
+const ADMIN_ROLES = ['admin', 'super_admin'];
 
 // Register admin (untuk pertama kali)
 const registerAdmin = async (req, res) => {
@@ -47,8 +48,8 @@ const registerAdmin = async (req, res) => {
       normalizedEmail = email.trim().toLowerCase();
     }
 
-    // Check if admin already exists
-    const existingAdmin = await User.findOne({ role: 'admin' });
+    // Check if admin / super_admin already exists
+    const existingAdmin = await User.findOne({ role: { $in: ADMIN_ROLES } });
     if (existingAdmin) {
       return res.status(400).json({
         success: false,
@@ -56,14 +57,14 @@ const registerAdmin = async (req, res) => {
       });
     }
 
-    // Create new admin
+    // Create initial super admin
     const hashedPassword = await hashPassword(password);
 
     const admin = new User({
       username: username.trim(),
       password: hashedPassword,
       email: normalizedEmail,
-      role: 'admin',
+      role: 'super_admin',
       tokenVersion: 0
     });
 
@@ -130,12 +131,18 @@ const login = async (req, res) => {
       });
     }
 
-    // Check role (admin harus login sebagai admin, user sebagai user)
-    if (role && user.role !== role) {
-      return res.status(401).json({
-        success: false,
-        message: 'Invalid role selection'
-      });
+    // Check role (admin & super_admin boleh masuk melalui login admin)
+    if (role) {
+      const roleMatches =
+        role === 'admin'
+          ? ADMIN_ROLES.includes(user.role)
+          : user.role === role;
+      if (!roleMatches) {
+        return res.status(401).json({
+          success: false,
+          message: 'Invalid role selection'
+        });
+      }
     }
 
     // Verify password
@@ -181,12 +188,23 @@ const login = async (req, res) => {
 };
 
 // Logout — mencabut seluruh token lama di server dengan menaikkan tokenVersion
+// dan mengirim sinyal Socket.IO agar perangkat lain yang memakai akun sama langsung logout.
 const logout = async (req, res) => {
   try {
     const user = await User.findById(req.user.id);
     if (user) {
       user.tokenVersion = (user.tokenVersion ?? 0) + 1;
       await user.save();
+
+      const io = req.app.get('socketio');
+      if (io) {
+        io.emit('admin-password-changed', {
+          userId: user._id.toString(),
+          tokenVersion: user.tokenVersion,
+          reason: 'logout',
+          timestamp: new Date().toISOString(),
+        });
+      }
     }
 
     res.json({
@@ -233,7 +251,7 @@ const getProfile = async (req, res) => {
 // Check if admin is registered (untuk frontend)
 const checkAdminRegistered = async (req, res) => {
   try {
-    const admin = await User.findOne({ role: 'admin' });
+    const admin = await User.findOne({ role: { $in: ADMIN_ROLES } });
 
     res.json({
       success: true,
@@ -609,7 +627,7 @@ const requestPasswordReset = async (req, res) => {
     // Cari admin dengan email tersebut
     const user = await User.findOne({
       email: email.trim().toLowerCase(),
-      role: 'admin',
+      role: { $in: ADMIN_ROLES },
     });
 
     if (!user) {
@@ -694,7 +712,7 @@ const resetPasswordWithCode = async (req, res) => {
 
     const user = await User.findOne({
       email: email.trim().toLowerCase(),
-      role: 'admin',
+      role: { $in: ADMIN_ROLES },
     });
 
     if (!user) {
@@ -791,7 +809,7 @@ const resendResetCode = async (req, res) => {
 
     const user = await User.findOne({
       email: email.trim().toLowerCase(),
-      role: 'admin',
+      role: { $in: ADMIN_ROLES },
     });
 
     if (!user) {

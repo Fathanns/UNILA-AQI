@@ -188,6 +188,31 @@ class ApiService {
     return await get('auth/profile');
   }
 
+  // ==================== SUPER ADMIN: KELOLA ADMIN ====================
+  Future<dynamic> getAdminUsers() async {
+    return await get('admin-users');
+  }
+
+  Future<dynamic> createAdminUser(Map<String, dynamic> data) async {
+    return await post('admin-users', data);
+  }
+
+  Future<dynamic> updateAdminUserStatus(String id, bool isActive) async {
+    return await put('admin-users/$id/status', {'isActive': isActive});
+  }
+
+  Future<dynamic> resetAdminUserPassword(String id, String newPassword) async {
+    return await put('admin-users/$id/reset-password', {'newPassword': newPassword});
+  }
+
+  Future<dynamic> forceLogoutAdminUser(String id) async {
+    return await post('admin-users/$id/force-logout', {});
+  }
+
+  Future<dynamic> deleteAdminUser(String id) async {
+    return await delete('admin-users/$id');
+  }
+
   // ==================== REAL DATA ENDPOINTS ====================
 
   Future<dynamic> getBuildings() async {
@@ -543,3 +568,4 @@ class ApiService {
     }
   }
 }
+
