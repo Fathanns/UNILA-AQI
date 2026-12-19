@@ -802,6 +802,61 @@ import 'dart:async';
               const SizedBox(height: 12),
               _buildDeviceBadge(room),
 
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  const Icon(Icons.calendar_today,
+                      size: 12, color: AppColors.textHint),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Dibuat: ${Helpers.formatDateTime(room.createdAt.toLocal())}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textHint,
+                        fontFamily: 'Inter',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  const Icon(Icons.edit_calendar_outlined,
+                      size: 12, color: AppColors.textHint),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Diedit Terakhir: ${room.lastEditedAt != null ? Helpers.formatDateTime(room.lastEditedAt!.toLocal()) : '-'}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textHint,
+                        fontFamily: 'Inter',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  const Icon(Icons.person_outline,
+                      size: 12, color: AppColors.textHint),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Diedit Oleh: ${(room.lastEditedBy != null && room.lastEditedBy!.trim().isNotEmpty) ? room.lastEditedBy : '-'}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textHint,
+                        fontFamily: 'Inter',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+
               // Toggle tampilkan/sembunyikan ruangan di Dashboard (global)
               const SizedBox(height: 8),
               Row(
@@ -834,23 +889,6 @@ import 'dart:async';
                     onChanged: _pendingVisibility.containsKey(room.id)
                         ? null
                         : (val) => _toggleRoomVisibility(room, val),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  const Icon(Icons.calendar_today,
-                      size: 12, color: AppColors.textHint),
-                  const SizedBox(width: 6),
-                  Text(
-                    'Dibuat: ${Helpers.formatDateTime(room.createdAt.toLocal())}',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: AppColors.textHint,
-                      fontFamily: 'Inter',
-                    ),
                   ),
                 ],
               ),

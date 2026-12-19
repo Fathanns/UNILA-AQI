@@ -6,6 +6,8 @@ class Building {
   final int roomCount;
   final DateTime createdAt;
   final DateTime updatedAt;
+  final DateTime? lastEditedAt;
+  final String? lastEditedBy;
 
   Building({
     required this.id,
@@ -15,6 +17,8 @@ class Building {
     required this.roomCount,
     required this.createdAt,
     required this.updatedAt,
+    this.lastEditedAt,
+    this.lastEditedBy,
   });
 
   factory Building.fromJson(Map<String, dynamic> json) {
@@ -26,6 +30,12 @@ class Building {
       roomCount: json['roomCount'] ?? 0,
       createdAt: DateTime.parse(json['createdAt']),
       updatedAt: DateTime.parse(json['updatedAt']),
+      lastEditedAt: json['lastEditedAt'] != null
+          ? DateTime.tryParse(json['lastEditedAt'].toString())
+          : null,
+      lastEditedBy: json['lastEditedBy'] is Map
+          ? json['lastEditedBy']['username']?.toString()
+          : json['lastEditedBy']?.toString(),
     );
   }
 
@@ -38,6 +48,8 @@ class Building {
       'roomCount': roomCount,
       'createdAt': createdAt.toIso8601String(),
       'updatedAt': updatedAt.toIso8601String(),
+      'lastEditedAt': lastEditedAt?.toIso8601String(),
+      'lastEditedBy': lastEditedBy,
     };
   }
 

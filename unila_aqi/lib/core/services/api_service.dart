@@ -197,6 +197,10 @@ class ApiService {
     return await post('admin-users', data);
   }
 
+  Future<dynamic> updateAdminUser(String id, Map<String, dynamic> data) async {
+    return await put('admin-users/$id', data);
+  }
+
   Future<dynamic> updateAdminUserStatus(String id, bool isActive) async {
     return await put('admin-users/$id/status', {'isActive': isActive});
   }
@@ -568,4 +572,3 @@ class ApiService {
     }
   }
 }
-

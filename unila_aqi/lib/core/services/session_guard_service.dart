@@ -205,7 +205,7 @@ class SessionGuardService with WidgetsBindingObserver {
     _showSessionDialog(
       title: 'Sesi Berakhir',
       message:
-          'Sesi admin Anda di perangkat ini sudah tidak berlaku (kemungkinan karena password telah diganti/direset atau akun logout dari perangkat lain). Silakan login kembali.',
+          'Sesi admin Anda di perangkat ini sudah tidak berlaku. Silakan login kembali.',
     );
   }
 
@@ -271,6 +271,16 @@ class SessionGuardService with WidgetsBindingObserver {
         title = 'Akun Dihapus';
         message =
             'Akun admin Anda telah dihapus oleh Super Admin. Sesi Anda di perangkat ini telah berakhir.';
+        break;
+      case 'admin-updated':
+        title = 'Informasi Akun Telah Berganti';
+        message =
+            'Informasi akun admin Anda telah diperbarui. Demi keamanan, sesi Anda di perangkat ini telah berakhir. Silakan login kembali.';
+        break;
+      case 'profile-updated':
+        title = 'Informasi Akun Telah Berganti';
+        message =
+            'Informasi akun admin Anda telah diperbarui dari perangkat lain. Demi keamanan, sesi Anda di perangkat ini telah berakhir. Silakan login kembali.';
         break;
       case 'admin-reset-password':
         title = 'Password Direset';

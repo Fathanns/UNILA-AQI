@@ -129,7 +129,7 @@ class AppDrawer extends StatelessWidget {
                       Text(
                         isSuperAdmin
                             ? 'Super Admin'
-                            : (isAdmin ? 'Admin' : 'Pengunjung'),
+                            : (isAdmin ? 'Administrator' : 'Pengunjung'),
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w500,
@@ -179,7 +179,7 @@ class AppDrawer extends StatelessWidget {
                     ),
                   _buildMenuItem(
                     icon: Icons.person,
-                    label: 'EDIT PROFILE ADMIN',
+                    label: 'EDIT PROFILE',
                     onTap: onProfileTap,
                   ),
                 ],
@@ -260,4 +260,3 @@ class AppDrawer extends StatelessWidget {
     );
   }
 }
-
