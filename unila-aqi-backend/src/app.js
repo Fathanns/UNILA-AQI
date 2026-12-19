@@ -14,6 +14,7 @@ const {
   optionalAdminMiddleware,
 } = require('./middleware/authMiddleware');
 const { verifyToken } = require('./utils/auth');
+const { formatLastEdited } = require('./utils/editAudit');
 const { forceRefreshLimiter } = require('./middleware/rateLimiters');
 const seedRoutes = require('./routes/seedRoutes');
 const testRoutes = require('./routes/testRoutes');
@@ -419,14 +420,17 @@ const FORCE_REFRESH_COOLDOWN_MS = 2000;
 async function _fetchEnrichedRooms(includeHidden = false) {
   const filter = includeHidden ? {} : { isVisibleOnDashboard: { $ne: false } };
   const [rooms, devices] = await Promise.all([
-    Room.find(filter).populate('building', 'name code').sort({ name: 1 }),
+    Room.find(filter)
+      .populate('building', 'name code')
+      .populate('lastEditedBy', 'name username')
+      .sort({ name: 1 }),
     IoTDevice.find({}, 'name').lean(),
   ]);
   const deviceNameById = new Map(
     devices.map((d) => [d._id.toString(), d.name])
   );
   return rooms.map((room) => {
-    const obj = room.toObject();
+    const obj = formatLastEdited(room);
     const deviceId = obj.iotDeviceId ? obj.iotDeviceId.toString() : null;
     obj.iotDeviceName = deviceId ? (deviceNameById.get(deviceId) ?? null) : null;
     return obj;

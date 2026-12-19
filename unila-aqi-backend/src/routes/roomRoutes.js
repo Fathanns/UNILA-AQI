@@ -753,7 +753,9 @@ router.put('/:id/visibility', authMiddleware, adminMiddleware, async (req, res) 
         },
       },
       { new: true }
-    ).populate('building', 'name code');
+    )
+      .populate('building', 'name code')
+      .populate('lastEditedBy', 'name username');
 
     if (!room) {
       return res.status(404).json({
@@ -763,7 +765,7 @@ router.put('/:id/visibility', authMiddleware, adminMiddleware, async (req, res) 
     }
 
     const iotDeviceName = await resolveDeviceName(room.iotDeviceId);
-    const roomObj = room.toObject();
+    const roomObj = formatLastEdited(room);
     roomObj.iotDeviceName = iotDeviceName;
 
     res.json({
@@ -882,7 +884,9 @@ router.post('/:id/force-refresh', optionalAdminMiddleware, async (req, res) => {
       return res.status(400).json({ success: false, message: 'Invalid room ID format' });
     }
 
-    const room = await Room.findById(roomId).populate('building', 'name code');
+    const room = await Room.findById(roomId)
+      .populate('building', 'name code')
+      .populate('lastEditedBy', 'name username');
 
     if (!room || (!req.isAdmin && room.isVisibleOnDashboard === false)) {
       return res.status(404).json({ success: false, message: 'Room not found' });
@@ -900,8 +904,10 @@ router.post('/:id/force-refresh', optionalAdminMiddleware, async (req, res) => {
       }
     }
 
-    const freshRoom = await Room.findById(roomId).populate('building', 'name code');
-    const roomObj = (freshRoom || room).toObject();
+    const freshRoom = await Room.findById(roomId)
+      .populate('building', 'name code')
+      .populate('lastEditedBy', 'name username');
+    const roomObj = formatLastEdited(freshRoom || room);
     roomObj.iotDeviceName = await resolveDeviceName(roomObj.iotDeviceId);
 
     res.json({
