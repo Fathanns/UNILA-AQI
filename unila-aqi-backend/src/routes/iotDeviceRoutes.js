@@ -84,7 +84,7 @@ router.get('/', authMiddleware, async (req, res) => {
   try {
     const live = req.query.live === 'true';
 
-    let devices = await IoTDevice.find().populate('lastEditedBy', 'username').sort({ name: 1 });
+    let devices = await IoTDevice.find().populate('lastEditedBy', 'name username').sort({ name: 1 });
 
     // ✅ Bila ?live=true → lakukan probe HTTP cepat ke setiap device
     // sebelum mengembalikan data, sehingga status di frontend langsung akurat.
@@ -94,7 +94,7 @@ router.get('/', authMiddleware, async (req, res) => {
         await iotService.checkDeviceStatus(devices);
 
         // Re-fetch untuk dapat status yang sudah di-update
-        devices = await IoTDevice.find().populate('lastEditedBy', 'username').sort({ name: 1 });
+        devices = await IoTDevice.find().populate('lastEditedBy', 'name username').sort({ name: 1 });
       } catch (checkErr) {
         console.warn('⚠️ Live status check failed:', checkErr.message);
         // Tetap lanjut dengan data cached bila check gagal
@@ -117,7 +117,7 @@ router.get('/', authMiddleware, async (req, res) => {
 // GET single IoT device
 router.get('/:id', authMiddleware, async (req, res) => {
   try {
-    const device = await IoTDevice.findById(req.params.id).populate('lastEditedBy', 'username');
+    const device = await IoTDevice.findById(req.params.id).populate('lastEditedBy', 'name username');
 
     if (!device) {
       return res.status(404).json({
@@ -181,7 +181,7 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
       status: 'offline',
       lastEditedAt: now,
       lastEditedBy: req.user?.id || null,
-      lastEditedByName: req.user?.username || null,
+      lastEditedByName: req.user?.displayName || req.user?.username || null,
       createdAt: now,
       updatedAt: now
     });
@@ -268,7 +268,7 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
     device.updatedAt = now;
     device.lastEditedAt = now;
     device.lastEditedBy = req.user?.id || null;
-    device.lastEditedByName = req.user?.username || null;
+    device.lastEditedByName = req.user?.displayName || req.user?.username || null;
 
     await device.save();
 

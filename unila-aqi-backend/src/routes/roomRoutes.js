@@ -46,11 +46,20 @@ function withDeviceName(roomObj, deviceNameById) {
   return roomObj;
 }
 
-const broadcastRoomUpdate = async (io, room, action, oldData = null) => {
+const broadcastRoomUpdate = async (
+  io,
+  room,
+  action,
+  oldData = null,
+  preResolvedDeviceName = undefined
+) => {
   if (io) {
     // ✅ Sertakan nama device agar UI bisa langsung menampilkan nama,
-    // bukan menunggu reload.
-    const iotDeviceName = await resolveDeviceName(room.iotDeviceId);
+    // bukan menunggu reload (hindari query duplikat jika sudah di-resolve).
+    const iotDeviceName =
+      preResolvedDeviceName !== undefined
+        ? preResolvedDeviceName
+        : await resolveDeviceName(room.iotDeviceId);
 
     const updateData = {
       action: action,
@@ -147,7 +156,7 @@ router.get('/', optionalAdminMiddleware, async (req, res) => {
     const [rooms, devices] = await Promise.all([
       Room.find(getRoomVisibilityFilter(req.isAdmin))
         .populate('building', 'name code')
-        .populate('lastEditedBy', 'username')
+        .populate('lastEditedBy', 'name username')
         .sort({ name: 1 }),
       IoTDevice.find({}, 'name'),
     ]);
@@ -395,7 +404,7 @@ router.get('/:id', optionalAdminMiddleware, async (req, res) => {
 
     const room = await Room.findById(req.params.id)
       .populate('building', 'name code')
-      .populate('lastEditedBy', 'username');
+      .populate('lastEditedBy', 'name username');
 
     if (!room || (!req.isAdmin && room.isVisibleOnDashboard === false)) {
       return res.status(404).json({
@@ -468,7 +477,7 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
       },
       lastEditedAt: new Date(),
       lastEditedBy: req.user?.id || null,
-      lastEditedByName: req.user?.username || null,
+      lastEditedByName: req.user?.displayName || req.user?.username || null,
       createdAt: new Date(),
       updatedAt: new Date()
     });
@@ -598,7 +607,7 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
     const editNow = new Date();
     room.lastEditedAt = editNow;
     room.lastEditedBy = req.user?.id || null;
-    room.lastEditedByName = req.user?.username || null;
+    room.lastEditedByName = req.user?.displayName || req.user?.username || null;
     room.updatedAt = editNow;
 
     await room.save();
@@ -735,21 +744,22 @@ router.put('/:id/visibility', authMiddleware, adminMiddleware, async (req, res) 
       });
     }
 
-    const room = await Room.findById(req.params.id).populate('building', 'name code');
+    const room = await Room.findByIdAndUpdate(
+      req.params.id,
+      {
+        $set: {
+          isVisibleOnDashboard,
+          updatedAt: new Date(),
+        },
+      },
+      { new: true }
+    ).populate('building', 'name code');
+
     if (!room) {
       return res.status(404).json({
         success: false,
         message: 'Room not found'
       });
-    }
-
-    room.isVisibleOnDashboard = isVisibleOnDashboard;
-    room.updatedAt = new Date();
-    await room.save();
-
-    const io = req.app.get('socketio');
-    if (io) {
-      await broadcastRoomUpdate(io, room, 'visibility-updated');
     }
 
     const iotDeviceName = await resolveDeviceName(room.iotDeviceId);
@@ -763,6 +773,20 @@ router.put('/:id/visibility', authMiddleware, adminMiddleware, async (req, res) 
         : `Ruangan ${room.name} disembunyikan dari dashboard`,
       data: roomObj
     });
+
+    // Broadcast secara non-blocking agar respons HTTP ke pengirim langsung kembali
+    const io = req.app.get('socketio');
+    if (io) {
+      broadcastRoomUpdate(
+        io,
+        room,
+        'visibility-updated',
+        null,
+        iotDeviceName
+      ).catch((broadcastErr) => {
+        console.error('❌ Broadcast visibility error:', broadcastErr.message);
+      });
+    }
   } catch (error) {
     console.error('❌ Error updating room visibility:', error);
     res.status(500).json({

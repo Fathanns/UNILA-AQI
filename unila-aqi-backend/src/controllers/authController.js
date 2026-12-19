@@ -158,6 +158,19 @@ const login = async (req, res) => {
     user.lastLogin = new Date();
     await user.save();
 
+    if (ADMIN_ROLES.includes(user.role)) {
+      const io = req.app.get('socketio');
+      if (io) {
+        io.to('admins').emit('admin-users-updated', {
+          action: 'last-login',
+          userId: user._id.toString(),
+          lastLogin: user.lastLogin,
+          nameChanged: false,
+          timestamp: new Date().toISOString(),
+        });
+      }
+    }
+
     // Generate token dengan tokenVersion saat ini
     const token = generateToken(
       user._id,
@@ -172,6 +185,7 @@ const login = async (req, res) => {
       token,
       user: {
         id: user._id,
+        name: (user.name || '').trim(),
         username: user.username,
         role: user.role,
         email: user.email
@@ -327,7 +341,7 @@ const requestEmailChangeCode = async (req, res) => {
     await user.save();
 
     try {
-      await sendEmailChangeCodeEmail(email, code, user.username);
+      await sendEmailChangeCodeEmail(email, code, (user.name || '').trim() || 'Admin');
       console.log(`✅ Email change code sent to ${email}`);
     } catch (emailError) {
       console.error('❌ Email send error:', emailError.message);
@@ -367,13 +381,24 @@ const requestEmailChangeCode = async (req, res) => {
 // Update profile (username & email)
 const updateProfile = async (req, res) => {
   try {
-    const { username, email, emailChangeCode } = req.body || {};
+    const { name, username, email, emailChangeCode } = req.body || {};
 
     if (!isNonEmptyString(username)) {
       return res.status(400).json({
         success: false,
         message: 'Username is required'
       });
+    }
+
+    let trimmedName;
+    if (name !== undefined) {
+      if (!isNonEmptyString(name) || name.trim().length < 2) {
+        return res.status(400).json({
+          success: false,
+          message: 'Nama minimal 2 karakter'
+        });
+      }
+      trimmedName = name.trim();
     }
 
     if (email !== undefined && email !== null && typeof email !== 'string') {
@@ -493,6 +518,10 @@ const updateProfile = async (req, res) => {
       }
     }
 
+    const oldDisplayName = (user.name || '').trim() || user.username;
+    if (trimmedName !== undefined) {
+      user.name = trimmedName;
+    }
     user.username = trimmedUsername;
 
     if (emailChanged) {
@@ -507,39 +536,43 @@ const updateProfile = async (req, res) => {
       user.email = requestedEmail;
     }
 
-    const accountInfoChanged = usernameChanged || emailChanged;
-    if (accountInfoChanged) {
-      user.tokenVersion = (user.tokenVersion ?? 0) + 1;
-    }
+    // Segala aktivitas simpan perubahan di Edit Profil Admin mencabut sesi perangkat lain
+    user.tokenVersion = (user.tokenVersion ?? 0) + 1;
 
     await user.save();
 
-    let newToken;
-    if (accountInfoChanged) {
-      const io = req.app.get('socketio');
-      if (io) {
-        io.emit('admin-password-changed', {
-          userId: user._id.toString(),
-          tokenVersion: user.tokenVersion,
-          reason: 'profile-updated',
-          timestamp: new Date().toISOString()
-        });
-      }
-
-      newToken = generateToken(
-        user._id,
-        user.username,
-        user.role,
-        user.tokenVersion
-      );
+    const newDisplayName = (user.name || '').trim() || user.username;
+    const io = req.app.get('socketio');
+    if (io) {
+      io.emit('admin-password-changed', {
+        userId: user._id.toString(),
+        tokenVersion: user.tokenVersion,
+        reason: 'profile-updated',
+        timestamp: new Date().toISOString()
+      });
+      io.to('admins').emit('admin-users-updated', {
+        action: 'profile-updated',
+        userId: user._id.toString(),
+        name: newDisplayName,
+        nameChanged: oldDisplayName !== newDisplayName,
+        timestamp: new Date().toISOString()
+      });
     }
+
+    const newToken = generateToken(
+      user._id,
+      user.username,
+      user.role,
+      user.tokenVersion
+    );
 
     res.json({
       success: true,
       message: 'Profile updated successfully',
-      ...(newToken ? { token: newToken } : {}),
+      token: newToken,
       user: {
         id: user._id,
+        name: (user.name || '').trim(),
         username: user.username,
         email: user.email,
         role: user.role
@@ -677,7 +710,7 @@ const requestPasswordReset = async (req, res) => {
 
     // Kirim email
     try {
-      await sendResetCodeEmail(user.email, code, user.username);
+      await sendResetCodeEmail(user.email, code, (user.name || '').trim() || 'Admin');
       console.log(`✅ Reset code sent to ${user.email}`);
     } catch (emailError) {
       console.error('❌ Email send error:', emailError.message);
@@ -858,7 +891,7 @@ const resendResetCode = async (req, res) => {
     await user.save();
 
     try {
-      await sendResetCodeEmail(user.email, code, user.username);
+      await sendResetCodeEmail(user.email, code, (user.name || '').trim() || 'Admin');
       console.log(`✅ Reset code resent to ${user.email}`);
     } catch (emailError) {
       console.error('❌ Email send error:', emailError.message);

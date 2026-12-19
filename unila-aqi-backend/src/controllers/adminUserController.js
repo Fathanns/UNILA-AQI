@@ -23,6 +23,15 @@ function emitSessionRevoked(req, userId, tokenVersion, reason) {
   });
 }
 
+function emitAdminUsersUpdated(req, payload) {
+  const io = req.app.get('socketio');
+  if (!io) return;
+  io.to('admins').emit('admin-users-updated', {
+    ...payload,
+    timestamp: new Date().toISOString(),
+  });
+}
+
 // GET /api/admin-users — Daftar seluruh akun super_admin & admin
 const listAdminUsers = async (req, res) => {
   try {
@@ -55,17 +64,25 @@ const listAdminUsers = async (req, res) => {
 // POST /api/admin-users — Super Admin membuat akun admin baru
 const createAdminUser = async (req, res) => {
   try {
-    const { username, email, password } = req.body || {};
+    const { name, username, email, password } = req.body || {};
 
-    if (!isNonEmptyString(username) || !isNonEmptyString(email) || !isNonEmptyString(password)) {
+    if (!isNonEmptyString(name) || !isNonEmptyString(username) || !isNonEmptyString(email) || !isNonEmptyString(password)) {
       return res.status(400).json({
         success: false,
-        message: 'Username, email, dan password wajib diisi',
+        message: 'Nama, username, email, dan password wajib diisi',
       });
     }
 
+    const trimmedName = name.trim();
     const trimmedUsername = username.trim();
     const normalizedEmail = email.trim().toLowerCase();
+
+    if (trimmedName.length < 2) {
+      return res.status(400).json({
+        success: false,
+        message: 'Nama minimal 2 karakter',
+      });
+    }
 
     if (trimmedUsername.length < 3) {
       return res.status(400).json({
@@ -106,6 +123,7 @@ const createAdminUser = async (req, res) => {
 
     const hashedPassword = await hashPassword(password);
     const newAdmin = new User({
+      name: trimmedName,
       username: trimmedUsername,
       email: normalizedEmail,
       password: hashedPassword,
@@ -117,12 +135,20 @@ const createAdminUser = async (req, res) => {
 
     await newAdmin.save();
 
+    emitAdminUsersUpdated(req, {
+      action: 'created',
+      userId: newAdmin._id.toString(),
+      name: newAdmin.name,
+      nameChanged: false,
+    });
+
     res.status(201).json({
       success: true,
       message: `Akun admin "${trimmedUsername}" berhasil dibuat`,
       user: {
         _id: newAdmin._id,
         id: newAdmin._id,
+        name: newAdmin.name,
         username: newAdmin.username,
         email: newAdmin.email,
         role: newAdmin.role,
@@ -150,7 +176,7 @@ const createAdminUser = async (req, res) => {
 const updateAdminUser = async (req, res) => {
   try {
     const { id } = req.params;
-    const { username, email, password } = req.body || {};
+    const { name, username, email, password } = req.body || {};
 
     if (!mongoose.Types.ObjectId.isValid(id)) {
       return res.status(400).json({ success: false, message: 'ID akun tidak valid' });
@@ -175,15 +201,23 @@ const updateAdminUser = async (req, res) => {
       });
     }
 
-    if (!isNonEmptyString(username) || !isNonEmptyString(email)) {
+    if (!isNonEmptyString(name) || !isNonEmptyString(username) || !isNonEmptyString(email)) {
       return res.status(400).json({
         success: false,
-        message: 'Username dan email wajib diisi',
+        message: 'Nama, username, dan email wajib diisi',
       });
     }
 
+    const trimmedName = name.trim();
     const trimmedUsername = username.trim();
     const normalizedEmail = email.trim().toLowerCase();
+
+    if (trimmedName.length < 2) {
+      return res.status(400).json({
+        success: false,
+        message: 'Nama minimal 2 karakter',
+      });
+    }
 
     if (trimmedUsername.length < 3) {
       return res.status(400).json({
@@ -235,6 +269,8 @@ const updateAdminUser = async (req, res) => {
       }
     }
 
+    const oldDisplayName = (target.name || '').trim() || target.username;
+    target.name = trimmedName;
     target.username = trimmedUsername;
     target.email = normalizedEmail;
     if (hasNewPassword) {
@@ -243,7 +279,14 @@ const updateAdminUser = async (req, res) => {
     target.tokenVersion = (target.tokenVersion ?? 0) + 1;
     await target.save();
 
+    const newDisplayName = (target.name || '').trim() || target.username;
     emitSessionRevoked(req, target._id, target.tokenVersion, 'admin-updated');
+    emitAdminUsersUpdated(req, {
+      action: 'updated',
+      userId: target._id.toString(),
+      name: newDisplayName,
+      nameChanged: oldDisplayName !== newDisplayName,
+    });
 
     res.json({
       success: true,
@@ -251,6 +294,7 @@ const updateAdminUser = async (req, res) => {
       user: {
         _id: target._id,
         id: target._id,
+        name: (target.name || '').trim(),
         username: target.username,
         email: target.email,
         role: target.role,
@@ -313,6 +357,13 @@ const toggleAdminStatus = async (req, res) => {
     if (!nextStatus) {
       emitSessionRevoked(req, target._id, target.tokenVersion, 'account-disabled');
     }
+
+    emitAdminUsersUpdated(req, {
+      action: 'status-updated',
+      userId: target._id.toString(),
+      isActive: target.isActive,
+      nameChanged: false,
+    });
 
     res.json({
       success: true,
@@ -461,27 +512,33 @@ const deleteAdminUser = async (req, res) => {
 
     const nextTokenVersion = (target.tokenVersion ?? 0) + 1;
     const deletedUsername = target.username;
+    const deletedDisplayName = (target.name || '').trim() || target.username;
     const deletedId = target._id;
 
-    // Sinkronkan snapshot username terakhir sebelum akun dihapus agar
-    // riwayat "Diedit oleh" tetap menampilkan username terakhir akun tersebut.
+    // Sinkronkan snapshot nama terakhir sebelum akun dihapus agar
+    // riwayat "Diedit oleh" tetap menampilkan nama terakhir akun tersebut.
     await Promise.all([
       Building.updateMany(
         { lastEditedBy: deletedId },
-        { $set: { lastEditedByName: deletedUsername } }
+        { $set: { lastEditedByName: deletedDisplayName } }
       ),
       Room.updateMany(
         { lastEditedBy: deletedId },
-        { $set: { lastEditedByName: deletedUsername } }
+        { $set: { lastEditedByName: deletedDisplayName } }
       ),
       IoTDevice.updateMany(
         { lastEditedBy: deletedId },
-        { $set: { lastEditedByName: deletedUsername } }
+        { $set: { lastEditedByName: deletedDisplayName } }
       ),
     ]);
 
     await User.findByIdAndDelete(id);
     emitSessionRevoked(req, deletedId, nextTokenVersion, 'account-deleted');
+    emitAdminUsersUpdated(req, {
+      action: 'deleted',
+      userId: deletedId.toString(),
+      nameChanged: false,
+    });
 
     res.json({
       success: true,

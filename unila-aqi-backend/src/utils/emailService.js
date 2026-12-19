@@ -61,8 +61,22 @@ const generateResetCode = () => {
   return crypto.randomInt(100000, 1000000).toString();
 };
 
+const escapeHtml = (value) =>
+  String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+const formatRecipientName = (recipientName) => {
+  const trimmed = typeof recipientName === 'string' ? recipientName.trim() : '';
+  return escapeHtml(trimmed || 'Admin');
+};
+
 // HTML Template untuk Reset Password
-const sendResetCodeEmail = async (toEmail, code, username) => {
+const sendResetCodeEmail = async (toEmail, code, recipientName) => {
+  const safeName = formatRecipientName(recipientName);
   const mailOptions = {
     from: `"JTE Air Quality Index" <${SMTP_FROM}>`,
     to: toEmail,
@@ -74,7 +88,7 @@ const sendResetCodeEmail = async (toEmail, code, username) => {
         </div>
         <div style="background: #f8f9fa; padding: 30px; border-radius: 0 0 10px 10px; border: 1px solid #e9ecef;">
           <h2 style="color: #212529; margin-top: 0;">Reset Password</h2>
-          <p style="color: #495057; font-size: 16px;">Halo <strong>${username}</strong>,</p>
+          <p style="color: #495057; font-size: 16px;">Halo <strong>${safeName}</strong>,</p>
           <p style="color: #495057; font-size: 16px;">Kode verifikasi reset password Anda:</p>
           <div style="background: #0066CC; color: white; font-size: 36px; font-weight: bold; text-align: center; padding: 24px; border-radius: 10px; letter-spacing: 10px; margin: 24px 0;">
             ${code}
@@ -90,7 +104,8 @@ const sendResetCodeEmail = async (toEmail, code, username) => {
 };
 
 // HTML Template untuk Perubahan Email
-const sendEmailChangeCodeEmail = async (toEmail, code, username) => {
+const sendEmailChangeCodeEmail = async (toEmail, code, recipientName) => {
+  const safeName = formatRecipientName(recipientName);
   const mailOptions = {
     from: `"JTE Air Quality Index" <${SMTP_FROM}>`,
     to: toEmail,
@@ -102,7 +117,7 @@ const sendEmailChangeCodeEmail = async (toEmail, code, username) => {
         </div>
         <div style="background: #f8f9fa; padding: 30px; border-radius: 0 0 10px 10px; border: 1px solid #e9ecef;">
           <h2 style="color: #212529; margin-top: 0;">Verifikasi Perubahan Email</h2>
-          <p style="color: #495057; font-size: 16px;">Halo <strong>${username}</strong>,</p>
+          <p style="color: #495057; font-size: 16px;">Halo <strong>${safeName}</strong>,</p>
           <p style="color: #495057; font-size: 16px;">Kode verifikasi perubahan email Anda:</p>
           <div style="background: #0066CC; color: white; font-size: 36px; font-weight: bold; text-align: center; padding: 24px; border-radius: 10px; letter-spacing: 10px; margin: 24px 0;">
             ${code}

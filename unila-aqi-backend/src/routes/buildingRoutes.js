@@ -8,7 +8,7 @@ const { formatLastEdited } = require('../utils/editAudit');
 // GET all buildings (public)
 router.get('/', async (req, res) => {
   try {
-    const buildings = await Building.find().populate('lastEditedBy', 'username').sort({ name: 1 });
+    const buildings = await Building.find().populate('lastEditedBy', 'name username').sort({ name: 1 });
 
     res.json({
       success: true,
@@ -27,7 +27,7 @@ router.get('/', async (req, res) => {
 // GET single building (public)
 router.get('/:id', async (req, res) => {
   try {
-    const building = await Building.findById(req.params.id).populate('lastEditedBy', 'username');
+    const building = await Building.findById(req.params.id).populate('lastEditedBy', 'name username');
 
     if (!building) {
       return res.status(404).json({
@@ -81,7 +81,7 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
       roomCount: 0,
       lastEditedAt: now,
       lastEditedBy: req.user?.id || null,
-      lastEditedByName: req.user?.username || null,
+      lastEditedByName: req.user?.displayName || req.user?.username || null,
       createdAt: now,
       updatedAt: now
     };
@@ -95,6 +95,18 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
 
     const building = new Building(buildingData);
     await building.save();
+
+    const io = req.app.get('socketio');
+    if (io) {
+      io.emit('building-updated', {
+        action: 'created',
+        buildingId: building._id.toString(),
+        name: building.name,
+        code: building.code || null,
+        description: building.description || null,
+        timestamp: new Date(),
+      });
+    }
 
     res.status(201).json({
       success: true,
@@ -170,7 +182,7 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
     building.updatedAt = now;
     building.lastEditedAt = now;
     building.lastEditedBy = req.user?.id || null;
-    building.lastEditedByName = req.user?.username || null;
+    building.lastEditedByName = req.user?.displayName || req.user?.username || null;
 
     await building.save();
 
@@ -180,19 +192,21 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
         { building: building._id },
         { $set: { buildingName: building.name } }
       );
+    }
 
-      // Broadcast real-time agar Dashboard, Room Detail, dan Kelola Ruangan
-      // langsung menampilkan nama gedung baru tanpa menunggu push IoT berikutnya.
-      const io = req.app.get('socketio');
-      if (io) {
-        io.emit('building-updated', {
-          buildingId: building._id.toString(),
-          oldName,
-          name: building.name,
-          code: building.code || null,
-          timestamp: new Date(),
-        });
-      }
+    // Broadcast real-time agar Dashboard, Room Detail, Kelola Gedung, dan Kelola Ruangan
+    // langsung menampilkan perubahan gedung (nama, kode, deskripsi, audit) secara instan.
+    const io = req.app.get('socketio');
+    if (io) {
+      io.emit('building-updated', {
+        action: 'updated',
+        buildingId: building._id.toString(),
+        oldName,
+        name: building.name,
+        code: building.code || null,
+        description: building.description || null,
+        timestamp: new Date(),
+      });
     }
 
     res.json({
@@ -240,7 +254,19 @@ router.delete('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       });
     }
 
+    const deletedBuildingId = building._id.toString();
+    const deletedBuildingName = building.name;
     await building.deleteOne();
+
+    const io = req.app.get('socketio');
+    if (io) {
+      io.emit('building-updated', {
+        action: 'deleted',
+        buildingId: deletedBuildingId,
+        name: deletedBuildingName,
+        timestamp: new Date(),
+      });
+    }
 
     res.json({
       success: true,
