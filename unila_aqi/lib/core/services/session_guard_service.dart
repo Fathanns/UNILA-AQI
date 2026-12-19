@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../presentation/pages/auth/admin_login_screen.dart';
 import '../../presentation/pages/auth/mode_selection_screen.dart';
 import '../../presentation/providers/auth_provider.dart';
+import '../../presentation/providers/room_provider.dart';
 import 'api_service.dart';
 import 'socket_service.dart';
 import 'storage_service.dart';
@@ -275,7 +276,7 @@ class SessionGuardService with WidgetsBindingObserver {
       case 'admin-updated':
         title = 'Informasi Akun Telah Berganti';
         message =
-            'Informasi akun admin Anda telah diperbarui. Demi keamanan, sesi Anda di perangkat ini telah berakhir. Silakan login kembali.';
+            'Informasi akun admin Anda telah diperbarui oleh Super Admin. Demi keamanan, sesi Anda di perangkat ini telah berakhir. Silakan login kembali.';
         break;
       case 'profile-updated':
         title = 'Informasi Akun Telah Berganti';
@@ -305,20 +306,26 @@ class SessionGuardService with WidgetsBindingObserver {
   }
 
   Future<void> _clearLocalSession() async {
-    await StorageService().deleteAuthToken();
+    final storage = StorageService();
+    await storage.deleteAuthToken();
+    await storage.clearAdminSessionCaches();
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('user_id');
+    await prefs.remove('name');
     await prefs.remove('username');
     await prefs.remove('role');
     await prefs.setBool('is_logged_in', false);
     unawaited(SocketService().reconnectWithCurrentAuth());
 
-    // Sinkronkan state AuthProvider agar UI tidak mengira admin masih login
+    // Sinkronkan state AuthProvider & kosongkan data ruangan di memori
     final context = navigatorKey.currentContext;
     if (context != null) {
       try {
         Provider.of<AuthProvider>(context, listen: false)
             .clearLocalSessionState();
+      } catch (_) {}
+      try {
+        Provider.of<RoomProvider>(context, listen: false).clearSessionRooms();
       } catch (_) {}
     }
   }

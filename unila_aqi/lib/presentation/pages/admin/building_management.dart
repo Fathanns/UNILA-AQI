@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/room_provider.dart';
@@ -6,6 +7,7 @@ import '../../../data/models/building.dart';
 import '../../../core/utils/helpers.dart';
 import '../../../core/constants/colors.dart';
 import '../../../core/services/storage_service.dart';
+import '../../../core/services/socket_service.dart';
 import '../../../core/services/server_status_service.dart';
 import '../../widgets/common/server_status_indicator.dart';
 
@@ -19,13 +21,16 @@ class BuildingManagementScreen extends StatefulWidget {
 
 class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
   final BuildingRepository _buildingRepository = BuildingRepository();
+  final SocketService _socketService = SocketService();
   final StorageService _storage = StorageService();
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
   final ServerStatusService _serverStatusService = ServerStatusService();
   bool _wasOffline = false;
+  bool _wasDisconnected = false;
 
   static const String _cacheKey = 'cache_buildings';
+  static const Duration _reloadDebounce = Duration(milliseconds: 600);
 
   List<Building> _buildings = [];
   List<Building> _filteredBuildings = [];
@@ -34,20 +39,100 @@ class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
   bool _hasError = false;
   String _errorMessage = '';
 
+  Timer? _reloadTimer;
+  StreamSubscription<Map<String, dynamic>>? _dataSubscription;
+  StreamSubscription<bool>? _connectionSubscription;
+
   @override
   void initState() {
     super.initState();
-    _wasOffline = _serverStatusService.status.value == false;
+    _wasOffline =
+        !(_serverStatusService.status.value ?? _socketService.isConnected);
     _serverStatusService.status.addListener(_onServerStatusChanged);
     _loadCacheThenFetch();
+    _subscribeRealtime();
   }
 
   @override
   void dispose() {
+    _reloadTimer?.cancel();
+    _dataSubscription?.cancel();
+    _connectionSubscription?.cancel();
     _serverStatusService.status.removeListener(_onServerStatusChanged);
     _searchController.dispose();
     _searchFocusNode.dispose();
     super.dispose();
+  }
+
+  void _subscribeRealtime() {
+    if (!_socketService.isConnected && !_socketService.isConnecting) {
+      _socketService.connect();
+    }
+
+    _dataSubscription = _socketService.dataStream.listen(_onRealtimeEvent);
+
+    _connectionSubscription =
+        _socketService.connectionStream.listen((connected) {
+      if (!mounted) return;
+      if (!connected) {
+        _wasDisconnected = true;
+        return;
+      }
+      if (_wasDisconnected) {
+        _wasDisconnected = false;
+        _scheduleReload();
+      }
+    });
+  }
+
+  void _onRealtimeEvent(Map<String, dynamic> event) {
+    if (!mounted) return;
+
+    final raw = event['data'];
+    if (raw is! Map) return;
+    final data = Map<String, dynamic>.from(raw);
+
+    switch (event['type']) {
+      case 'building-updated':
+        final action = data['action']?.toString();
+        final bId = data['buildingId']?.toString();
+        if (action == 'deleted' && bId != null && bId.isNotEmpty) {
+          _buildings.removeWhere((b) => b.id == bId);
+          _filterBuildings(_searchController.text);
+          _saveBuildingsCache();
+        }
+        _scheduleReload();
+        break;
+      case 'dashboard-room-updated':
+        final action = data['action']?.toString();
+        if (action != 'visibility-updated') {
+          _scheduleReload();
+        }
+        break;
+      case 'room-deleted':
+        _scheduleReload();
+        break;
+      case 'admin-users-updated':
+        if (data['nameChanged'] == true) {
+          _scheduleReload();
+        }
+        break;
+    }
+  }
+
+  void _scheduleReload() {
+    _reloadTimer?.cancel();
+    _reloadTimer = Timer(_reloadDebounce, () {
+      if (mounted) _loadBuildings();
+    });
+  }
+
+  Future<void> _saveBuildingsCache() async {
+    try {
+      await _storage.setJson(_cacheKey, {
+        'data': _buildings.map((b) => b.toJson()).toList(),
+      });
+    } catch (_) {}
   }
 
   void _onServerStatusChanged() {
@@ -393,7 +478,7 @@ class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -525,7 +610,7 @@ class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    'Diedit Oleh: ${(building.lastEditedBy != null && building.lastEditedBy!.trim().isNotEmpty) ? building.lastEditedBy : '-'}',
+                    'Diedit oleh: ${(building.lastEditedBy != null && building.lastEditedBy!.trim().isNotEmpty) ? building.lastEditedBy : '-'}',
                     style: const TextStyle(
                       fontSize: 12,
                       color: AppColors.textHint,
@@ -537,26 +622,29 @@ class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
             ),
             const SizedBox(height: 12),
             const Divider(height: 1),
-            Row(
-              children: [
-                Expanded(
-                  child: _buildCardAction(
-                    icon: Icons.edit_outlined,
-                    label: 'Edit',
-                    color: AppColors.primary,
-                    onTap: () => _navigateToEditBuilding(building),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _buildCardAction(
+                      icon: Icons.edit_outlined,
+                      label: 'Edit',
+                      color: AppColors.primary,
+                      onTap: () => _navigateToEditBuilding(building),
+                    ),
                   ),
-                ),
-                Container(width: 1, height: 24, color: AppColors.border),
-                Expanded(
-                  child: _buildCardAction(
-                    icon: Icons.delete_outline,
-                    label: 'Hapus',
-                    color: AppColors.error,
-                    onTap: () => _deleteBuilding(building.id),
+                  Container(width: 1, height: 24, color: AppColors.border),
+                  Expanded(
+                    child: _buildCardAction(
+                      icon: Icons.delete_outline,
+                      label: 'Hapus',
+                      color: AppColors.error,
+                      onTap: () => _deleteBuilding(building.id),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ],
         ),
@@ -785,11 +873,34 @@ class _AddEditBuildingScreenState extends State<AddEditBuildingScreen> {
       _nameController.text = building.name;
       _codeController.text = building.code ?? '';
       _descriptionController.text = building.description ?? '';
+      _nameController.addListener(_onFormChanged);
+      _codeController.addListener(_onFormChanged);
+      _descriptionController.addListener(_onFormChanged);
     }
+  }
+
+  void _onFormChanged() {
+    if (mounted) setState(() {});
+  }
+
+  bool get _hasChanges {
+    if (!widget.isEditing) return true;
+    final building = widget.building!;
+    final nameChanged = _nameController.text.trim() != building.name.trim();
+    final codeChanged = _codeController.text.trim().toUpperCase() !=
+        (building.code ?? '').trim().toUpperCase();
+    final descChanged = _descriptionController.text.trim() !=
+        (building.description ?? '').trim();
+    return nameChanged || codeChanged || descChanged;
   }
 
   @override
   void dispose() {
+    if (widget.isEditing) {
+      _nameController.removeListener(_onFormChanged);
+      _codeController.removeListener(_onFormChanged);
+      _descriptionController.removeListener(_onFormChanged);
+    }
     _nameController.dispose();
     _codeController.dispose();
     _descriptionController.dispose();
@@ -928,7 +1039,11 @@ class _AddEditBuildingScreenState extends State<AddEditBuildingScreen> {
                 width: double.infinity,
                 height: 50,
                 child: ElevatedButton(
-                  onPressed: _isLoading ? null : _saveBuilding,
+                  onPressed: (_isLoading || !_hasChanges) ? null : _saveBuilding,
+                  style: ElevatedButton.styleFrom(
+                    disabledBackgroundColor: Colors.grey.shade300,
+                    disabledForegroundColor: Colors.grey.shade600,
+                  ),
                   child: Text(
                     widget.isEditing
                         ? 'SIMPAN PERUBAHAN'

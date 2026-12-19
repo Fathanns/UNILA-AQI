@@ -86,6 +86,11 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
       case 'iot-device-updated':
         _applyDeviceCrudUpdate(data);
         break;
+      case 'admin-users-updated':
+        if (data['nameChanged'] == true) {
+          _loadData();
+        }
+        break;
     }
   }
 
@@ -588,7 +593,7 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -777,26 +782,29 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
             ),
             const SizedBox(height: 12),
             const Divider(height: 1),
-            Row(
-              children: [
-                Expanded(
-                  child: _buildCardAction(
-                    icon: Icons.edit_outlined,
-                    label: 'Edit',
-                    color: AppColors.primary,
-                    onTap: () => _navigateToEditDevice(device),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _buildCardAction(
+                      icon: Icons.edit_outlined,
+                      label: 'Edit',
+                      color: AppColors.primary,
+                      onTap: () => _navigateToEditDevice(device),
+                    ),
                   ),
-                ),
-                Container(width: 1, height: 24, color: AppColors.border),
-                Expanded(
-                  child: _buildCardAction(
-                    icon: Icons.delete_outline,
-                    label: 'Hapus',
-                    color: AppColors.error,
-                    onTap: () => _deleteDevice(device.id),
+                  Container(width: 1, height: 24, color: AppColors.border),
+                  Expanded(
+                    child: _buildCardAction(
+                      icon: Icons.delete_outline,
+                      label: 'Hapus',
+                      color: AppColors.error,
+                      onTap: () => _deleteDevice(device.id),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ],
         ),
@@ -1027,11 +1035,34 @@ class _AddEditIoTDeviceScreenState extends State<AddEditIoTDeviceScreen> {
       _nameController.text = device.name;
       _descriptionController.text = device.description ?? '';
       _endpointController.text = device.apiEndpoint;
+      _nameController.addListener(_onFormChanged);
+      _descriptionController.addListener(_onFormChanged);
+      _endpointController.addListener(_onFormChanged);
     }
+  }
+
+  void _onFormChanged() {
+    if (mounted) setState(() {});
+  }
+
+  bool get _hasChanges {
+    if (!widget.isEditing) return true;
+    final device = widget.device!;
+    final nameChanged = _nameController.text.trim() != device.name.trim();
+    final descChanged = _descriptionController.text.trim() !=
+        (device.description ?? '').trim();
+    final endpointChanged =
+        _endpointController.text.trim() != device.apiEndpoint.trim();
+    return nameChanged || descChanged || endpointChanged;
   }
 
   @override
   void dispose() {
+    if (widget.isEditing) {
+      _nameController.removeListener(_onFormChanged);
+      _descriptionController.removeListener(_onFormChanged);
+      _endpointController.removeListener(_onFormChanged);
+    }
     _nameController.dispose();
     _descriptionController.dispose();
     _endpointController.dispose();
@@ -1171,7 +1202,11 @@ class _AddEditIoTDeviceScreenState extends State<AddEditIoTDeviceScreen> {
                 width: double.infinity,
                 height: 50,
                 child: ElevatedButton(
-                  onPressed: _isLoading ? null : _saveDevice,
+                  onPressed: (_isLoading || !_hasChanges) ? null : _saveDevice,
+                  style: ElevatedButton.styleFrom(
+                    disabledBackgroundColor: Colors.grey.shade300,
+                    disabledForegroundColor: Colors.grey.shade600,
+                  ),
                   child: Text(
                     widget.isEditing
                         ? 'SIMPAN PERUBAHAN'

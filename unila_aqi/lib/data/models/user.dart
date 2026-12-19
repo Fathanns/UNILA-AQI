@@ -1,5 +1,6 @@
 class User {
   final String id;
+  final String name;
   final String username;
   final String email;
   final String role;
@@ -9,6 +10,7 @@ class User {
 
   User({
     required this.id,
+    this.name = '',
     required this.username,
     required this.email,
     required this.role,
@@ -19,10 +21,12 @@ class User {
 
   bool get isSuperAdmin => role == 'super_admin';
   bool get isAdmin => role == 'admin' || role == 'super_admin';
+  String get displayName => name.trim().isNotEmpty ? name.trim() : username;
 
   factory User.fromJson(Map<String, dynamic> json) {
     return User(
       id: (json['_id'] ?? json['id'] ?? '').toString(),
+      name: (json['name'] ?? '').toString().trim(),
       username: (json['username'] ?? '').toString(),
       email: (json['email'] ?? '').toString(),
       role: (json['role'] ?? 'user').toString(),
@@ -39,6 +43,7 @@ class User {
   Map<String, dynamic> toJson() {
     return {
       'id': id,
+      'name': name,
       'username': username,
       'email': email,
       'role': role,

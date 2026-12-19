@@ -46,13 +46,22 @@ class AuthService {
 
   // Save authentication data (token ke FlutterSecureStorage, metadata non-sensitif ke SharedPreferences)
   Future<void> _saveAuthData(Map<String, dynamic> response) async {
+    final prefs = await SharedPreferences.getInstance();
+    final previousUserId = prefs.getString('user_id');
+    final newUserId = response['user']['id'].toString();
+
+    // Pengaman ekstra: jika akun berbeda login, bersihkan seluruh cache sesi lama
+    if (previousUserId != newUserId) {
+      await _storage.clearAdminSessionCaches();
+    }
+
     final token = response['token'];
     if (token is String && token.isNotEmpty) {
       await _storage.saveAuthToken(token);
     }
 
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('user_id', response['user']['id'].toString());
+    await prefs.setString('user_id', newUserId);
+    await prefs.setString('name', (response['user']['name'] ?? '').toString().trim());
     await prefs.setString('username', response['user']['username'].toString());
     await prefs.setString('role', response['user']['role'].toString());
     await prefs.setBool('is_logged_in', true);
@@ -71,9 +80,11 @@ class AuthService {
   /// Hapus kredensial lokal tanpa memanggil endpoint /auth/logout di server.
   Future<void> clearLocalSession() async {
     await _storage.deleteAuthToken();
+    await _storage.clearAdminSessionCaches();
 
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('user_id');
+    await prefs.remove('name');
     await prefs.remove('username');
     await prefs.remove('role');
     await prefs.setBool('is_logged_in', false);
@@ -167,6 +178,7 @@ class AuthService {
 
     return {
       'id': prefs.getString('user_id'),
+      'name': prefs.getString('name'),
       'username': prefs.getString('username'),
       'role': prefs.getString('role'),
     };

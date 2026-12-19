@@ -231,7 +231,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                 (route) => false,
               );
             },
-            child: const Text('LOGIN SEKARANG'),
+            child: const Text('LOGIN'),
           ),
         ],
       ),
@@ -361,10 +361,11 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                             children: List.generate(6, (index) {
-                              final hasChar = _codeController.text.length > index;
-                              final isCursorHere = _codeFocusNode.hasFocus &&
-                                  _codeController.text.length == index;
-                              final isFocused = isCursorHere;
+                              final codeLength = _codeController.text.length;
+                              final activeIndex = codeLength >= 6 ? 5 : codeLength;
+                              final hasChar = codeLength > index;
+                              final isFocused =
+                                  _codeFocusNode.hasFocus && activeIndex == index;
 
                               return Container(
                                 width: 50,

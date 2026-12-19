@@ -37,6 +37,7 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
   bool _hasError = false;
   String _errorForLog = ''; // hanya untuk debugging, TIDAK ditampilkan
 
+  String _name = '';
   String _username = '';
   String _email = '';
   DateTime? _lastLogin;
@@ -84,26 +85,41 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
   }
 
   Future<void> _loadData() async {
-    // 1) Muat cache dulu (jika ada)
+    // 1) Muat cache dulu HANYA jika userId cocok dengan akun yang sedang login
     bool hadCache = false;
+    String? currentUserId;
     try {
+      final prefs = await SharedPreferences.getInstance();
+      currentUserId = prefs.getString('user_id');
+
       final cached = _storage.getJson(_cacheKey);
       if (cached != null) {
-        if (mounted) {
-          setState(() {
-            _username = cached['username']?.toString() ?? '';
-            _email = cached['email']?.toString() ?? '';
-            _lastLogin = cached['lastLogin'] != null
-                ? DateTime.tryParse(cached['lastLogin'].toString())
-                : null;
-            _buildingCount =
-                (cached['buildingCount'] as num?)?.toInt() ?? 0;
-            _roomCount = (cached['roomCount'] as num?)?.toInt() ?? 0;
-            _deviceCount =
-                (cached['deviceCount'] as num?)?.toInt() ?? 0;
-            _isLoading = false;
-          });
-          hadCache = _username.isNotEmpty;
+        final cachedUserId = cached['userId']?.toString();
+        final isOwnerMatch = currentUserId != null &&
+            currentUserId.isNotEmpty &&
+            cachedUserId == currentUserId;
+
+        if (isOwnerMatch) {
+          if (mounted) {
+            setState(() {
+              _name = cached['name']?.toString().trim() ?? '';
+              _username = cached['username']?.toString() ?? '';
+              _email = cached['email']?.toString() ?? '';
+              _lastLogin = cached['lastLogin'] != null
+                  ? DateTime.tryParse(cached['lastLogin'].toString())
+                  : null;
+              _buildingCount =
+                  (cached['buildingCount'] as num?)?.toInt() ?? 0;
+              _roomCount = (cached['roomCount'] as num?)?.toInt() ?? 0;
+              _deviceCount =
+                  (cached['deviceCount'] as num?)?.toInt() ?? 0;
+              _isLoading = false;
+            });
+            hadCache = _username.isNotEmpty;
+          }
+        } else {
+          // Cache milik akun lain atau format lama tanpa userId — hapus segera
+          await _storage.remove(_cacheKey);
         }
       }
     } catch (_) {
@@ -130,6 +146,7 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
 
       if (!mounted) return;
       setState(() {
+        _name = user['name']?.toString().trim() ?? '';
         _username = user['username']?.toString() ?? '';
         _email = user['email']?.toString() ?? '';
         _lastLogin = user['lastLogin'] != null
@@ -142,9 +159,14 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
         _hasError = false;
       });
 
-      // Simpan cache
+      // Simpan cache terikat dengan userId akun aktif
       try {
+        final resolvedUserId = currentUserId ??
+            user['id']?.toString() ??
+            user['_id']?.toString();
         await _storage.setJson(_cacheKey, {
+          'userId': resolvedUserId,
+          'name': _name,
           'username': _username,
           'email': _email,
           'lastLogin': _lastLogin?.toIso8601String(),
@@ -210,6 +232,7 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
       context,
       MaterialPageRoute(
         builder: (context) => EditProfileScreen(
+          currentName: _name,
           currentUsername: _username,
           currentEmail: _email,
           onSaved: _loadData,
@@ -362,7 +385,7 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
           ),
           const SizedBox(height: 16),
           Text(
-            _username,
+            _name.isNotEmpty ? _name : _username,
             style: const TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.w700,
@@ -438,6 +461,12 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
               ],
             ),
             const Divider(height: 24),
+            _buildInfoRow(
+              icon: Icons.badge_outlined,
+              label: 'Nama',
+              value: _name.isNotEmpty ? _name : '-',
+            ),
+            const SizedBox(height: 16),
             _buildInfoRow(
               icon: Icons.person_outline,
               label: 'Username',
@@ -676,12 +705,14 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
 // EDIT PROFILE
 // ============================================================
 class EditProfileScreen extends StatefulWidget {
+  final String currentName;
   final String currentUsername;
   final String currentEmail;
   final Future<void> Function() onSaved;
 
   const EditProfileScreen({
     super.key,
+    required this.currentName,
     required this.currentUsername,
     required this.currentEmail,
     required this.onSaved,
@@ -693,6 +724,7 @@ class EditProfileScreen extends StatefulWidget {
 
 class _EditProfileScreenState extends State<EditProfileScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _nameController = TextEditingController();
   final _usernameController = TextEditingController();
   final _emailController = TextEditingController();
   final _codeController = TextEditingController();
@@ -706,12 +738,24 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   @override
   void initState() {
     super.initState();
+    _nameController.text = widget.currentName;
     _usernameController.text = widget.currentUsername;
     _emailController.text = widget.currentEmail;
+    _nameController.addListener(_onFormChanged);
+    _usernameController.addListener(_onFormChanged);
+    _emailController.addListener(_onFormChanged);
+  }
+
+  void _onFormChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    _nameController.removeListener(_onFormChanged);
+    _usernameController.removeListener(_onFormChanged);
+    _emailController.removeListener(_onFormChanged);
+    _nameController.dispose();
     _usernameController.dispose();
     _emailController.dispose();
     _codeController.dispose();
@@ -721,6 +765,14 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   bool get _isEmailChanged {
     return _emailController.text.trim().toLowerCase() !=
         widget.currentEmail.trim().toLowerCase();
+  }
+
+  bool get _hasChanges {
+    final nameChanged =
+        _nameController.text.trim() != widget.currentName.trim();
+    final usernameChanged =
+        _usernameController.text.trim() != widget.currentUsername.trim();
+    return nameChanged || usernameChanged || _isEmailChanged;
   }
 
   Future<void> _sendEmailCode() async {
@@ -807,6 +859,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
     try {
       await _profileRepository.updateProfile(
+        name: _nameController.text.trim(),
         username: _usernameController.text.trim(),
         email: email.isEmpty ? null : email,
         emailChangeCode:
@@ -814,6 +867,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       );
 
       final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('name', _nameController.text.trim());
       await prefs.setString(
           'username', _usernameController.text.trim());
 
@@ -886,6 +940,26 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              const Text('Nama*',
+                  style: TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.w500)),
+              const SizedBox(height: 8),
+              TextFormField(
+                controller: _nameController,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(
+                  hintText: 'Masukkan nama lengkap',
+                  border: OutlineInputBorder(),
+                  prefixIcon: Icon(Icons.badge_outlined),
+                ),
+                validator: (value) {
+                  final v = (value ?? '').trim();
+                  if (v.isEmpty) return 'Nama tidak boleh kosong';
+                  if (v.length < 2) return 'Nama minimal 2 karakter';
+                  return null;
+                },
+              ),
+              const SizedBox(height: 16),
               const Text('Username*',
                   style: TextStyle(
                       fontSize: 16, fontWeight: FontWeight.w500)),
@@ -993,7 +1067,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                 width: double.infinity,
                 height: 50,
                 child: ElevatedButton(
-                  onPressed: _isLoading ? null : _save,
+                  onPressed: (_isLoading || !_hasChanges) ? null : _save,
+                  style: ElevatedButton.styleFrom(
+                    disabledBackgroundColor: Colors.grey.shade300,
+                    disabledForegroundColor: Colors.grey.shade600,
+                  ),
                   child: const Text(
                     'SIMPAN PERUBAHAN',
                     style: TextStyle(

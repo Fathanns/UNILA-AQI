@@ -47,6 +47,8 @@ class RoomProvider with ChangeNotifier {
 
   DateTime _lastUpdate = DateTime.now();
 
+  final Map<String, bool> _pendingVisibility = {};
+
   StreamSubscription<bool>? _connectionSubscription;
   StreamSubscription<Map<String, dynamic>>? _dataSubscription;
   Timer? _reloadTimer;
@@ -211,20 +213,61 @@ class RoomProvider with ChangeNotifier {
       return;
     }
 
+    final safeSnap = _pendingVisibility.containsKey(id)
+        ? {
+            ...snap,
+            'isVisibleOnDashboard': _pendingVisibility[id],
+          }
+        : snap;
+
     bool visibilityOrStructureChanged = false;
     final idx = _rooms.indexWhere((r) => r.id == id);
     if (idx == -1) {
-      _rooms.add(RoomRealtime.merge(null, snap));
+      _rooms.add(RoomRealtime.merge(null, safeSnap));
       visibilityOrStructureChanged = true;
     } else {
       final prevVisible = _rooms[idx].isVisibleOnDashboard;
-      final updated = RoomRealtime.merge(_rooms[idx], snap);
+      final updated = RoomRealtime.merge(_rooms[idx], safeSnap);
       _rooms[idx] = updated;
       if (prevVisible != updated.isVisibleOnDashboard) {
         visibilityOrStructureChanged = true;
       }
     }
     _commitChange(syncNotificationTopics: visibilityOrStructureChanged);
+  }
+
+  List<Room> _applyPendingVisibility(List<Room> rooms) {
+    if (_pendingVisibility.isEmpty) return rooms;
+    return rooms.map((r) {
+      if (_pendingVisibility.containsKey(r.id)) {
+        return RoomRealtime.merge(r, {
+          'isVisibleOnDashboard': _pendingVisibility[r.id],
+        });
+      }
+      return r;
+    }).toList();
+  }
+
+  /// Perbarui status visibilitas ruangan di Dashboard secara instan (optimistic update)
+  /// agar langsung tercermin saat admin menekan Back tanpa menunggu respons server.
+  void setRoomVisibilityLocally(
+    String roomId,
+    bool isVisible, {
+    bool pending = true,
+  }) {
+    if (pending) {
+      _pendingVisibility[roomId] = isVisible;
+    } else {
+      _pendingVisibility.remove(roomId);
+    }
+
+    final idx = _rooms.indexWhere((r) => r.id == roomId);
+    if (idx != -1 && _rooms[idx].isVisibleOnDashboard != isVisible) {
+      _rooms[idx] = RoomRealtime.merge(_rooms[idx], {
+        'isVisibleOnDashboard': isVisible,
+      });
+      _commitChange(syncNotificationTopics: true);
+    }
   }
 
   /// Perbarui nama gedung di semua ruangan terkait secara instan
@@ -372,7 +415,9 @@ class RoomProvider with ChangeNotifier {
           }
         } catch (_) {}
       }
-      _rooms = freshRooms ?? await _roomRepository.getRooms();
+      _rooms = _applyPendingVisibility(
+        freshRooms ?? await _roomRepository.getRooms(),
+      );
       _hasError = false;
       _errorMessage = '';
       _applyFilters();
@@ -397,7 +442,9 @@ class RoomProvider with ChangeNotifier {
   /// Tidak menampilkan spinner, hanya notify bila ada perubahan.
   Future<void> _refreshSilently() async {
     try {
-      final newRooms = await _roomRepository.getRooms();
+      final newRooms = _applyPendingVisibility(
+        await _roomRepository.getRooms(),
+      );
 
       bool hasChanges = false;
       bool structureOrVisibilityChanged = newRooms.length != _rooms.length;
@@ -562,6 +609,21 @@ class RoomProvider with ChangeNotifier {
     _sortBy = 'A-Z';
     _searchQuery = '';
     _applyFilters();
+    notifyListeners();
+  }
+
+  /// Kosongkan daftar ruangan di memori dan reset filter saat logout/ganti sesi
+  /// agar ruangan tersembunyi dari sesi admin tidak bocor ke Mode Pengunjung.
+  void clearSessionRooms() {
+    _pendingVisibility.clear();
+    _rooms = [];
+    _filteredRooms = [];
+    _lastUpdate = DateTime.now();
+    _hasError = false;
+    _errorMessage = '';
+    _selectedBuilding = 'Semua Gedung';
+    _sortBy = 'A-Z';
+    _searchQuery = '';
     notifyListeners();
   }
 

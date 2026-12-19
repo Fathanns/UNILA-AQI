@@ -42,6 +42,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
 
   bool _isRefreshing = false;
   bool _isMounted = false;
+  bool _hasPoppedOnRemoval = false;
   late Room _currentRoomData;
 
   StreamSubscription<Map<String, dynamic>>? _dataSubscription;
@@ -109,7 +110,9 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     if (type == 'building-updated') {
       final bId = data['buildingId']?.toString();
       final newName = data['name']?.toString();
-      if (bId != null &&
+      final action = data['action']?.toString();
+      if (action != 'deleted' &&
+          bId != null &&
           newName != null &&
           newName.isNotEmpty &&
           bId == _currentRoomData.buildingId) {
@@ -120,8 +123,42 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       return;
     }
 
+    if (type == 'iot-device-updated') {
+      final action = data['action']?.toString();
+      final rawDevice = data['device'];
+      final deviceMap =
+          rawDevice is Map ? Map<String, dynamic>.from(rawDevice) : null;
+      final deviceId =
+          (data['deviceId'] ?? deviceMap?['id'] ?? deviceMap?['_id'])
+              ?.toString();
+      if (deviceId != null &&
+          deviceId.isNotEmpty &&
+          deviceId == _currentRoomData.iotDeviceId) {
+        if (action == 'deleted') {
+          _applyRoomUpdate(
+            RoomRealtime.merge(_currentRoomData, {
+              'iotDeviceId': null,
+              'iotDeviceName': null,
+            }),
+          );
+        } else if (deviceMap?['name'] != null) {
+          _applyRoomUpdate(
+            RoomRealtime.merge(_currentRoomData, {
+              'iotDeviceName': deviceMap!['name'].toString(),
+            }),
+          );
+        }
+      }
+      return;
+    }
+
     // Hanya proses event untuk ruangan ini.
     if (RoomRealtime.roomIdOf(data) != widget.room.id) return;
+
+    if (type == 'room-deleted') {
+      _handleRoomUnavailable('Ruangan ini telah dihapus oleh admin.');
+      return;
+    }
 
     if (type == 'dashboard-update') {
       // Perubahan data sensor.
@@ -132,6 +169,12 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       }
       _applyRoomUpdate(RoomRealtime.merge(_currentRoomData, snap));
     } else if (type == 'dashboard-room-updated') {
+      final action = data['action']?.toString();
+      if (action == 'hidden') {
+        _handleRoomUnavailable('Ruangan ini tidak lagi ditampilkan di dashboard.');
+        return;
+      }
+
       // Perubahan metadata (nama, gedung, device).
       final snap = RoomRealtime.snapshotOf(data);
       if (snap == null) {
@@ -142,6 +185,13 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       final merged = RoomRealtime.merge(_currentRoomData, snap);
       _applyRoomUpdate(merged);
     }
+  }
+
+  void _handleRoomUnavailable(String message) {
+    if (!_isMounted || !mounted || _hasPoppedOnRemoval) return;
+    _hasPoppedOnRemoval = true;
+    Helpers.showSnackBar(context, message);
+    Navigator.of(context).maybePop();
   }
 
   void _applyRoomUpdate(Room updated) {

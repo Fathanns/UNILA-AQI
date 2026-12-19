@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../core/constants/colors.dart';
 import '../../../core/services/api_service.dart';
 import '../../../core/services/server_status_service.dart';
+import '../../../core/services/socket_service.dart';
 import '../../../core/services/storage_service.dart';
 import '../../../core/utils/helpers.dart';
 import '../../../core/utils/validators.dart';
@@ -17,14 +19,17 @@ class AdminManagementScreen extends StatefulWidget {
 
 class _AdminManagementScreenState extends State<AdminManagementScreen> {
   final ApiService _apiService = ApiService();
+  final SocketService _socketService = SocketService();
   final StorageService _storage = StorageService();
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
   final ServerStatusService _serverStatusService = ServerStatusService();
 
   static const String _cacheKey = 'cache_admin_users';
+  static const Duration _reloadDebounce = Duration(milliseconds: 600);
 
   bool _wasOffline = false;
+  bool _wasDisconnected = false;
   List<User> _users = [];
   List<User> _filteredUsers = [];
   bool _isLoading = false;
@@ -33,20 +38,77 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> {
   bool _hasError = false;
   String _errorMessage = '';
 
+  Timer? _reloadTimer;
+  StreamSubscription<Map<String, dynamic>>? _dataSubscription;
+  StreamSubscription<bool>? _connectionSubscription;
+
   @override
   void initState() {
     super.initState();
-    _wasOffline = _serverStatusService.status.value == false;
+    _wasOffline =
+        !(_serverStatusService.status.value ?? _socketService.isConnected);
     _serverStatusService.status.addListener(_onServerStatusChanged);
     _loadCacheThenFetch();
+    _subscribeRealtime();
   }
 
   @override
   void dispose() {
+    _reloadTimer?.cancel();
+    _dataSubscription?.cancel();
+    _connectionSubscription?.cancel();
     _serverStatusService.status.removeListener(_onServerStatusChanged);
     _searchController.dispose();
     _searchFocusNode.dispose();
     super.dispose();
+  }
+
+  void _subscribeRealtime() {
+    if (!_socketService.isConnected && !_socketService.isConnecting) {
+      _socketService.connect();
+    }
+
+    _dataSubscription = _socketService.dataStream.listen(_onRealtimeEvent);
+
+    _connectionSubscription =
+        _socketService.connectionStream.listen((connected) {
+      if (!mounted) return;
+      if (!connected) {
+        _wasDisconnected = true;
+        return;
+      }
+      if (_wasDisconnected) {
+        _wasDisconnected = false;
+        _scheduleReload();
+      }
+    });
+  }
+
+  void _onRealtimeEvent(Map<String, dynamic> event) {
+    if (!mounted) return;
+    if (event['type'] != 'admin-users-updated') return;
+
+    final raw = event['data'];
+    if (raw is Map) {
+      final data = Map<String, dynamic>.from(raw);
+      final action = data['action']?.toString();
+      final userId = data['userId']?.toString();
+      if (action == 'deleted' && userId != null && userId.isNotEmpty) {
+        _users.removeWhere((u) => u.id == userId);
+        _filterUsers(_searchController.text);
+        _storage.setJson(_cacheKey, {
+          'data': _users.map((u) => u.toJson()).toList(),
+        }).catchError((_) {});
+      }
+    }
+    _scheduleReload();
+  }
+
+  void _scheduleReload() {
+    _reloadTimer?.cancel();
+    _reloadTimer = Timer(_reloadDebounce, () {
+      if (mounted) _loadAdminUsers(silent: true);
+    });
   }
 
   void _onServerStatusChanged() {
@@ -165,9 +227,12 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> {
     if (query.trim().isNotEmpty) {
       final search = query.trim().toLowerCase();
       filtered = filtered.where((user) {
+        final name = user.name.toLowerCase();
         final username = user.username.toLowerCase();
         final email = user.email.toLowerCase();
-        return username.contains(search) || email.contains(search);
+        return name.contains(search) ||
+            username.contains(search) ||
+            email.contains(search);
       }).toList();
     }
 
@@ -235,7 +300,7 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> {
               style: TextStyle(
                 color: nextActive
                     ? AppColors.success
-                    : const Color(0xFFD97706),
+                    : AppColors.error,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -571,7 +636,7 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> {
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -596,46 +661,16 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              user.username,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.textPrimary,
-                                fontFamily: 'Inter',
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: isSuper
-                                  ? AppColors.primary.withOpacity(0.1)
-                                  : AppColors.surface,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              isSuper ? 'Super Admin' : 'Administrator',
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
-                                color: isSuper
-                                    ? AppColors.primary
-                                    : AppColors.textSecondary,
-                                fontFamily: 'Inter',
-                              ),
-                            ),
-                          ),
-                        ],
+                      Text(
+                        user.displayName,
+                        softWrap: true,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                          fontFamily: 'Inter',
+                          height: 1.25,
+                        ),
                       ),
                       const SizedBox(height: 2),
                       Text(
@@ -651,7 +686,37 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isSuper
+                        ? AppColors.primary.withOpacity(0.1)
+                        : AppColors.surface,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    isSuper ? 'Super Admin' : 'Administrator',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: isSuper
+                          ? AppColors.primary
+                          : AppColors.textSecondary,
+                      fontFamily: 'Inter',
+                    ),
+                  ),
+                ),
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
@@ -684,7 +749,7 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             Row(
               children: [
                 const Icon(
@@ -733,7 +798,7 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> {
                 children: [
                   const Expanded(
                     child: Text(
-                      'Aktifkan Akun',
+                      'Aktifasi Akun',
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
@@ -766,7 +831,7 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> {
             const Divider(height: 1),
             if (isSuper)
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
+                padding: const EdgeInsets.symmetric(vertical: 14),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: const [
@@ -776,35 +841,37 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> {
                       color: AppColors.primary,
                     ),
                     SizedBox(width: 6),
-                    
                   ],
                 ),
               )
             else
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildCardAction(
-                      icon: Icons.edit_outlined,
-                      label: 'Edit',
-                      color: AppColors.primary,
-                      onTap: _isSubmitting
-                          ? null
-                          : () => _navigateToEditAdmin(user),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _buildCardAction(
+                        icon: Icons.edit_outlined,
+                        label: 'Edit',
+                        color: AppColors.primary,
+                        onTap: _isSubmitting
+                            ? null
+                            : () => _navigateToEditAdmin(user),
+                      ),
                     ),
-                  ),
-                  Container(width: 1, height: 24, color: AppColors.border),
-                  Expanded(
-                    child: _buildCardAction(
-                      icon: Icons.delete_outline,
-                      label: 'Hapus',
-                      color: AppColors.error,
-                      onTap: _isSubmitting
-                          ? null
-                          : () => _confirmDeleteAdmin(user),
+                    Container(width: 1, height: 24, color: AppColors.border),
+                    Expanded(
+                      child: _buildCardAction(
+                        icon: Icons.delete_outline,
+                        label: 'Hapus',
+                        color: AppColors.error,
+                        onTap: _isSubmitting
+                            ? null
+                            : () => _confirmDeleteAdmin(user),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
           ],
         ),
@@ -1032,12 +1099,15 @@ class AddEditAdminScreen extends StatefulWidget {
 
 class _AddEditAdminScreenState extends State<AddEditAdminScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _nameController = TextEditingController();
   final _usernameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _confirmPasswordController = TextEditingController();
   final ApiService _apiService = ApiService();
 
   bool _obscurePassword = true;
+  bool _obscureConfirmPassword = true;
   bool _isLoading = false;
 
   @override
@@ -1045,16 +1115,48 @@ class _AddEditAdminScreenState extends State<AddEditAdminScreen> {
     super.initState();
     if (widget.isEditing) {
       final user = widget.user!;
+      _nameController.text = user.name;
       _usernameController.text = user.username;
       _emailController.text = user.email;
+      _nameController.addListener(_onFormChanged);
+      _usernameController.addListener(_onFormChanged);
+      _emailController.addListener(_onFormChanged);
+      _passwordController.addListener(_onFormChanged);
+      _confirmPasswordController.addListener(_onFormChanged);
     }
+  }
+
+  void _onFormChanged() {
+    if (mounted) setState(() {});
+  }
+
+  bool get _hasChanges {
+    if (!widget.isEditing) return true;
+    final user = widget.user!;
+    final nameChanged = _nameController.text.trim() != user.name.trim();
+    final usernameChanged =
+        _usernameController.text.trim() != user.username.trim();
+    final emailChanged = _emailController.text.trim().toLowerCase() !=
+        user.email.trim().toLowerCase();
+    final passwordFilled = _passwordController.text.isNotEmpty ||
+        _confirmPasswordController.text.isNotEmpty;
+    return nameChanged || usernameChanged || emailChanged || passwordFilled;
   }
 
   @override
   void dispose() {
+    if (widget.isEditing) {
+      _nameController.removeListener(_onFormChanged);
+      _usernameController.removeListener(_onFormChanged);
+      _emailController.removeListener(_onFormChanged);
+      _passwordController.removeListener(_onFormChanged);
+      _confirmPasswordController.removeListener(_onFormChanged);
+    }
+    _nameController.dispose();
     _usernameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
+    _confirmPasswordController.dispose();
     super.dispose();
   }
 
@@ -1066,6 +1168,7 @@ class _AddEditAdminScreenState extends State<AddEditAdminScreen> {
     try {
       if (widget.isEditing) {
         final payload = <String, dynamic>{
+          'name': _nameController.text.trim(),
           'username': _usernameController.text.trim(),
           'email': _emailController.text.trim().toLowerCase(),
         };
@@ -1081,6 +1184,7 @@ class _AddEditAdminScreenState extends State<AddEditAdminScreen> {
         }
       } else {
         await _apiService.createAdminUser({
+          'name': _nameController.text.trim(),
           'username': _usernameController.text.trim(),
           'email': _emailController.text.trim().toLowerCase(),
           'password': _passwordController.text,
@@ -1137,6 +1241,36 @@ class _AddEditAdminScreenState extends State<AddEditAdminScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              const Text(
+                'Nama*',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                  fontFamily: 'Inter',
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextFormField(
+                controller: _nameController,
+                enabled: !_isLoading,
+                textCapitalization: TextCapitalization.words,
+                textInputAction: TextInputAction.next,
+                decoration: const InputDecoration(
+                  hintText: 'Contoh: Budi Santoso',
+                  border: OutlineInputBorder(),
+                ),
+                validator: (value) {
+                  final v = (value ?? '').trim();
+                  if (v.isEmpty) {
+                    return 'Nama wajib diisi';
+                  }
+                  if (v.length < 2) {
+                    return 'Nama minimal 2 karakter';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 16),
               const Text(
                 'Username*',
                 style: TextStyle(
@@ -1200,10 +1334,10 @@ class _AddEditAdminScreenState extends State<AddEditAdminScreen> {
                 controller: _passwordController,
                 enabled: !_isLoading,
                 obscureText: _obscurePassword,
-                textInputAction: TextInputAction.done,
+                textInputAction: TextInputAction.next,
                 decoration: InputDecoration(
                   hintText: isEditing
-                      ? 'Boleh dikosongkan'
+                      ? 'Kosongkan jika tidak ingin mengubah password'
                       : 'Minimal 8 karakter, huruf dan angka',
                   border: const OutlineInputBorder(),
                   suffixIcon: IconButton(
@@ -1222,6 +1356,51 @@ class _AddEditAdminScreenState extends State<AddEditAdminScreen> {
                     return null;
                   }
                   return Validators.validatePassword(value);
+                },
+              ),
+              const SizedBox(height: 16),
+              Text(
+                isEditing
+                    ? 'Konfirmasi Password Baru'
+                    : 'Konfirmasi Password Awal*',
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                  fontFamily: 'Inter',
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextFormField(
+                controller: _confirmPasswordController,
+                enabled: !_isLoading,
+                obscureText: _obscureConfirmPassword,
+                textInputAction: TextInputAction.done,
+                decoration: InputDecoration(
+                  hintText: isEditing
+                      ? 'Ulangi password baru jika mengubah password'
+                      : 'Ulangi password awal',
+                  border: const OutlineInputBorder(),
+                  suffixIcon: IconButton(
+                    onPressed: () {
+                      setState(
+                        () => _obscureConfirmPassword = !_obscureConfirmPassword,
+                      );
+                    },
+                    icon: Icon(
+                      _obscureConfirmPassword
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                    ),
+                  ),
+                ),
+                validator: (value) {
+                  final newPass = _passwordController.text;
+                  if (isEditing &&
+                      newPass.isEmpty &&
+                      (value == null || value.isEmpty)) {
+                    return null;
+                  }
+                  return Validators.validateConfirmPassword(value, newPass);
                 },
               ),
               const SizedBox(height: 12),
@@ -1270,7 +1449,11 @@ class _AddEditAdminScreenState extends State<AddEditAdminScreen> {
                 width: double.infinity,
                 height: 50,
                 child: ElevatedButton(
-                  onPressed: _isLoading ? null : _saveAdmin,
+                  onPressed: (_isLoading || !_hasChanges) ? null : _saveAdmin,
+                  style: ElevatedButton.styleFrom(
+                    disabledBackgroundColor: Colors.grey.shade300,
+                    disabledForegroundColor: Colors.grey.shade600,
+                  ),
                   child: Text(
                     isEditing ? 'SIMPAN PERUBAHAN' : 'SIMPAN AKUN',
                     style: const TextStyle(

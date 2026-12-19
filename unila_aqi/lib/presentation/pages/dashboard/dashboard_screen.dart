@@ -224,8 +224,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
       await authProvider.logout();
 
-      // bersihkan state filter ruangan agar tidak "bocor" ke sesi berikutnya
-      roomProvider.clearFilters();
+      // bersihkan daftar ruangan di memori & filter agar tidak bocor ke sesi berikutnya
+      roomProvider.clearSessionRooms();
     } catch (e) {
       debugPrint('❌ Logout error: $e');
     } finally {

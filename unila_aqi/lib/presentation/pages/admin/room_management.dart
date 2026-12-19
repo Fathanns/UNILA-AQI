@@ -1,5 +1,7 @@
 import 'dart:async';
   import 'package:flutter/material.dart';
+  import 'package:provider/provider.dart';
+  import '../../providers/room_provider.dart';
   import '../../../data/repositories/room_repository.dart';
   import '../../../data/repositories/building_repository.dart';
   import '../../../data/models/room.dart';
@@ -140,6 +142,72 @@ import 'dart:async';
           if (id == null) return;
           _rooms.removeWhere((r) => r.id == id);
           _filterRooms();
+          _saveRoomsCache();
+          break;
+        case 'iot-device-updated':
+          final action = data['action']?.toString();
+          final rawDevice = data['device'];
+          final deviceMap =
+              rawDevice is Map ? Map<String, dynamic>.from(rawDevice) : null;
+          final deviceId =
+              (data['deviceId'] ?? deviceMap?['id'] ?? deviceMap?['_id'])
+                  ?.toString();
+          if (deviceId != null && deviceId.isNotEmpty) {
+            bool changed = false;
+            for (int i = 0; i < _rooms.length; i++) {
+              if (_rooms[i].iotDeviceId == deviceId) {
+                if (action == 'deleted') {
+                  _rooms[i] = RoomRealtime.merge(_rooms[i], {
+                    'iotDeviceId': null,
+                    'iotDeviceName': null,
+                  });
+                  changed = true;
+                } else if (deviceMap?['name'] != null) {
+                  _rooms[i] = RoomRealtime.merge(_rooms[i], {
+                    'iotDeviceName': deviceMap!['name'].toString(),
+                  });
+                  changed = true;
+                }
+              }
+            }
+            if (changed) {
+              _filterRooms();
+              _saveRoomsCache();
+            }
+          }
+          break;
+        case 'building-updated':
+          final action = data['action']?.toString();
+          final bId = data['buildingId']?.toString();
+          final oldName = data['oldName']?.toString();
+          final newName = data['name']?.toString();
+          if (action != 'deleted' &&
+              bId != null &&
+              newName != null &&
+              newName.isNotEmpty) {
+            bool changed = false;
+            for (int i = 0; i < _rooms.length; i++) {
+              if (_rooms[i].buildingId == bId &&
+                  _rooms[i].buildingName != newName) {
+                _rooms[i] =
+                    RoomRealtime.merge(_rooms[i], {'buildingName': newName});
+                changed = true;
+              }
+            }
+            if (oldName != null && _selectedBuildingFilter == oldName) {
+              _selectedBuildingFilter = newName;
+            }
+            if (changed) {
+              _filterRooms();
+              _saveRoomsCache();
+            }
+          }
+          _scheduleReload();
+          break;
+        case 'admin-users-updated':
+          if (data['nameChanged'] == true) {
+            _scheduleReload();
+          }
           break;
       }
     }
@@ -636,6 +704,7 @@ import 'dart:async';
   Future<void> _toggleRoomVisibility(Room room, bool newValue) async {
     if (_pendingVisibility.containsKey(room.id)) return;
 
+    final roomProvider = Provider.of<RoomProvider>(context, listen: false);
     _pendingVisibility[room.id] = newValue;
     final idx = _rooms.indexWhere((r) => r.id == room.id);
     if (idx != -1) {
@@ -645,17 +714,28 @@ import 'dart:async';
     }
     _filterRooms();
 
+    // Sinkronkan ke Dashboard secara instan (0 ms) agar tetap akurat meski
+    // pengguna langsung menekan tombol Back sebelum request HTTP selesai.
+    roomProvider.setRoomVisibilityLocally(room.id, newValue, pending: true);
+
     try {
       final updated =
           await _roomRepository.updateRoomVisibility(room.id, newValue);
-      if (!mounted) return;
       _pendingVisibility.remove(room.id);
+      roomProvider.setRoomVisibilityLocally(
+        updated.id,
+        updated.isVisibleOnDashboard,
+        pending: false,
+      );
+
       final updatedIdx = _rooms.indexWhere((r) => r.id == updated.id);
       if (updatedIdx != -1) {
         _rooms[updatedIdx] = updated;
       }
-      _filterRooms();
       await _saveRoomsCache();
+
+      if (!mounted) return;
+      _filterRooms();
       Helpers.showSnackBar(
         context,
         newValue
@@ -663,15 +743,18 @@ import 'dart:async';
             : '${room.name} disembunyikan dari dashboard',
       );
     } catch (e) {
-      if (!mounted) return;
       _pendingVisibility.remove(room.id);
-      // Revert optimistic update jika gagal
+      // Revert optimistic update di Dashboard maupun list lokal jika gagal
+      roomProvider.setRoomVisibilityLocally(room.id, !newValue, pending: false);
       final revertIdx = _rooms.indexWhere((r) => r.id == room.id);
       if (revertIdx != -1) {
         _rooms[revertIdx] = RoomRealtime.merge(_rooms[revertIdx], {
           'isVisibleOnDashboard': !newValue,
         });
       }
+      await _saveRoomsCache();
+
+      if (!mounted) return;
       _filterRooms();
       if (Helpers.isNetworkError(e)) {
         Helpers.showServerError(context);
@@ -697,7 +780,7 @@ import 'dart:async';
       return Card(
         margin: const EdgeInsets.only(bottom: 12),
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -846,7 +929,7 @@ import 'dart:async';
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      'Diedit Oleh: ${(room.lastEditedBy != null && room.lastEditedBy!.trim().isNotEmpty) ? room.lastEditedBy : '-'}',
+                      'Diedit oleh: ${(room.lastEditedBy != null && room.lastEditedBy!.trim().isNotEmpty) ? room.lastEditedBy : '-'}',
                       style: const TextStyle(
                         fontSize: 12,
                         color: AppColors.textHint,
@@ -928,26 +1011,29 @@ import 'dart:async';
 
               const SizedBox(height: 12),
               const Divider(height: 1),
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildCardAction(
-                      icon: Icons.edit_outlined,
-                      label: 'Edit',
-                      color: AppColors.primary,
-                      onTap: () => _navigateToEditRoom(room),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _buildCardAction(
+                        icon: Icons.edit_outlined,
+                        label: 'Edit',
+                        color: AppColors.primary,
+                        onTap: () => _navigateToEditRoom(room),
+                      ),
                     ),
-                  ),
-                  Container(width: 1, height: 24, color: AppColors.border),
-                  Expanded(
-                    child: _buildCardAction(
-                      icon: Icons.delete_outline,
-                      label: 'Hapus',
-                      color: AppColors.error,
-                      onTap: () => _deleteRoom(room.id),
+                    Container(width: 1, height: 24, color: AppColors.border),
+                    Expanded(
+                      child: _buildCardAction(
+                        icon: Icons.delete_outline,
+                        label: 'Hapus',
+                        color: AppColors.error,
+                        onTap: () => _deleteRoom(room.id),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ],
           ),
@@ -1244,10 +1330,28 @@ import 'dart:async';
         _selectedBuildingId = buildingExists ? room.buildingId : null;
 
         _selectedIotDeviceId = room.iotDeviceId;
+        _nameController.addListener(_onFormChanged);
       }
 
       _serverStatusService.status.addListener(_onServerStatusChanged);
       _loadIoTDevices();
+    }
+
+    void _onFormChanged() {
+      if (mounted) setState(() {});
+    }
+
+    bool get _hasChanges {
+      if (!widget.isEditing) return true;
+      final room = widget.room!;
+      final initialBuildingId =
+          widget.buildings.any((b) => b.id == room.buildingId)
+              ? room.buildingId
+              : null;
+      final nameChanged = _nameController.text.trim() != room.name.trim();
+      final buildingChanged = _selectedBuildingId != initialBuildingId;
+      final deviceChanged = _selectedIotDeviceId != room.iotDeviceId;
+      return nameChanged || buildingChanged || deviceChanged;
     }
 
     void _onServerStatusChanged() {
@@ -1306,6 +1410,9 @@ import 'dart:async';
 
     @override
     void dispose() {
+      if (widget.isEditing) {
+        _nameController.removeListener(_onFormChanged);
+      }
       _serverStatusService.status.removeListener(_onServerStatusChanged);
       _nameController.dispose();
       super.dispose();
@@ -1528,7 +1635,11 @@ import 'dart:async';
                   width: double.infinity,
                   height: 50,
                   child: ElevatedButton(
-                    onPressed: _isLoading ? null : _saveRoom,
+                    onPressed: (_isLoading || !_hasChanges) ? null : _saveRoom,
+                    style: ElevatedButton.styleFrom(
+                      disabledBackgroundColor: Colors.grey.shade300,
+                      disabledForegroundColor: Colors.grey.shade600,
+                    ),
                     child: Text(
                       widget.isEditing
                           ? 'SIMPAN PERUBAHAN'

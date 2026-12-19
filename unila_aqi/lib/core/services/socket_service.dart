@@ -504,6 +504,34 @@ class SocketService {
       });
     });
 
+    // Admin users CRUD / profile realtime handler (khusus room admins)
+    _socket!.on('admin-users-updated', (data) {
+      final map = _asMap(data);
+      if (map == null) return;
+
+      if (kDebugMode) {
+        print('👤 Admin users updated: ${map['action']} (${map['userId']})');
+      }
+
+      if (_eventHandlers.containsKey('admin-users-updated')) {
+        for (final handler in _eventHandlers['admin-users-updated']!) {
+          try {
+            handler(map);
+          } catch (e) {
+            if (kDebugMode) {
+              print('❌ Error in admin-users-updated handler: $e');
+            }
+          }
+        }
+      }
+
+      _dataController.add({
+        'type': 'admin-users-updated',
+        'data': map,
+        'timestamp': DateTime.now()
+      });
+    });
+
     // Global notification handler
     // FIXED: guard data agar tidak TypeError saat payload rusak.
     _socket!.on('notification', (data) {

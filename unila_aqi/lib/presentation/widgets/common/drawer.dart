@@ -117,12 +117,14 @@ class AppDrawer extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        currentUser?['username'] ?? (isAdmin ? 'Admin' : 'Pengunjung'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        ((currentUser?['name'] ?? '').toString().trim().isNotEmpty
+                            ? currentUser!['name'].toString().trim()
+                            : (currentUser?['username'] ?? (isAdmin ? 'Admin' : 'Pengunjung'))),
+                        softWrap: true,
                         style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w600,
+                          height: 1.25,
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -179,7 +181,7 @@ class AppDrawer extends StatelessWidget {
                     ),
                   _buildMenuItem(
                     icon: Icons.person,
-                    label: 'EDIT PROFILE',
+                    label: 'EDIT PROFILE ADMIN',
                     onTap: onProfileTap,
                   ),
                 ],

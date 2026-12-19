@@ -90,6 +90,7 @@ class ProfileRepository {
   }
 
   Future<Map<String, dynamic>> updateProfile({
+    String? name,
     required String username,
     String? email,
     String? emailChangeCode,
@@ -103,7 +104,8 @@ class ProfileRepository {
             Uri.parse('${AppConstants.apiBaseUrl}/auth/profile'),
             headers: headers,
             body: jsonEncode({
-              'username': username,
+              if (name != null) 'name': name,
+            'username': username,
               'email': email,
               if (emailChangeCode != null) 'emailChangeCode': emailChangeCode,
             }),

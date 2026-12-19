@@ -211,6 +211,26 @@ class StorageService {
     await _prefs.remove(key);
   }
 
+  static const List<String> adminSessionCacheKeys = [
+    'cache_profile',
+    'cache_admin_users',
+    'cache_iot_devices',
+    'cache_rooms',
+    'cache_buildings',
+    'cache_dashboard_rooms',
+  ];
+
+  /// Hapus seluruh cache sensitif/khusus sesi admin & dashboard agar tidak
+  /// bocor ke akun lain atau ke Mode Pengunjung saat perangkat offline.
+  Future<void> clearAdminSessionCaches() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      for (final key in adminSessionCacheKeys) {
+        await prefs.remove(key);
+      }
+    } catch (_) {}
+  }
+
   // Clear all data
   Future<void> clear() async {
     await deleteAuthToken();
