@@ -13,6 +13,10 @@ const simulators = [
   { name: 'iot-labKom', script: 'iot-simulator-labKom.js', port: 3004, subdomain: 'labkom-simulator-server' },
   { name: 'iot-labTd', script: 'iot-simulator-labTd.js', port: 3005, subdomain: 'labtd-simulator-server' },
   { name: 'iot-labTele', script: 'iot-simulator-labTele.js', port: 3006, subdomain: 'labtele-simulator-server' },
+  { name: 'iot-sedang', script: 'iot-simulator-sedang.js', port: 3007, subdomain: 'sedang-simulator-server' },
+  { name: 'iot-tidakSehat', script: 'iot-simulator-tidakSehat.js', port: 3008, subdomain: 'tidaksehat-simulator-server' },
+  { name: 'iot-sangatTidakSehat', script: 'iot-simulator-sangatTidakSehat.js', port: 3009, subdomain: 'sangattidaksehat-simulator-server' },
+  { name: 'iot-berbahaya', script: 'iot-simulator-berbahaya.js', port: 3010, subdomain: 'berbahaya-simulator-server' },
 ];
 
 module.exports = {
