@@ -674,28 +674,35 @@ const changePassword = async (req, res) => {
 
 // ============ FITUR LUPA PASSWORD ============
 
-// 1. Request reset password (kirim kode ke email)
+const GENERIC_RESET_REQUEST_MESSAGE =
+  'Jika username yang Anda masukkan benar, kode verifikasi telah dikirim ke alamat email yang dikaitkan dengan akun Anda.';
+const GENERIC_INVALID_OTP_MESSAGE =
+  'Kode verifikasi salah atau sudah kedaluwarsa';
+
+// 1. Request reset password (cari berdasarkan username, kirim kode ke email terkait)
 const requestPasswordReset = async (req, res) => {
   try {
-    const { email } = req.body || {};
+    const { username } = req.body || {};
 
-    if (!isNonEmptyString(email)) {
+    if (!isNonEmptyString(username)) {
       return res.status(400).json({
         success: false,
-        message: 'Email wajib diisi',
+        message: 'Username wajib diisi',
       });
     }
 
-    // Cari admin dengan email tersebut
+    // Cari admin/super_admin dengan username tersebut (termasuk akun nonaktif)
     const user = await User.findOne({
-      email: email.trim().toLowerCase(),
+      username: username.trim(),
       role: { $in: ADMIN_ROLES },
     });
 
-    if (!user) {
-      return res.status(404).json({
-        success: false,
-        message: 'Email tidak terdaftar sebagai admin',
+    // Anti-enumeration: jika username tidak ditemukan atau tidak memiliki email,
+    // tetap kembalikan respons sukses generik tanpa mengirim email atau mengubah DB.
+    if (!user || !isNonEmptyString(user.email)) {
+      return res.json({
+        success: true,
+        message: GENERIC_RESET_REQUEST_MESSAGE,
       });
     }
 
@@ -734,8 +741,7 @@ const requestPasswordReset = async (req, res) => {
 
     res.json({
       success: true,
-      message: 'Kode verifikasi telah dikirim ke email Anda',
-      email: user.email,
+      message: GENERIC_RESET_REQUEST_MESSAGE,
     });
   } catch (error) {
     console.error('Request password reset error:', error);
@@ -749,12 +755,12 @@ const requestPasswordReset = async (req, res) => {
 // 2. Reset password dengan kode verifikasi
 const resetPasswordWithCode = async (req, res) => {
   try {
-    const { email, code, newPassword } = req.body || {};
+    const { username, code, newPassword } = req.body || {};
 
-    if (!isNonEmptyString(email) || !isNonEmptyString(code) || !isNonEmptyString(newPassword)) {
+    if (!isNonEmptyString(username) || !isNonEmptyString(code) || !isNonEmptyString(newPassword)) {
       return res.status(400).json({
         success: false,
-        message: 'Email, kode, dan password baru wajib diisi',
+        message: 'Username, kode, dan password baru wajib diisi',
       });
     }
 
@@ -773,21 +779,15 @@ const resetPasswordWithCode = async (req, res) => {
     }
 
     const user = await User.findOne({
-      email: email.trim().toLowerCase(),
+      username: username.trim(),
       role: { $in: ADMIN_ROLES },
     });
 
-    if (!user) {
-      return res.status(404).json({
-        success: false,
-        message: 'Email tidak terdaftar sebagai admin',
-      });
-    }
-
-    if (!user.resetPasswordCode || !user.resetPasswordCodeExpiry) {
+    // Anti-enumeration: samakan pesan error saat username tidak ada maupun kode tidak tersedia
+    if (!user || !user.resetPasswordCode || !user.resetPasswordCodeExpiry) {
       return res.status(400).json({
         success: false,
-        message: 'Kode verifikasi tidak ditemukan. Silakan minta kode baru.',
+        message: GENERIC_INVALID_OTP_MESSAGE,
       });
     }
 
@@ -799,7 +799,7 @@ const resetPasswordWithCode = async (req, res) => {
 
       return res.status(400).json({
         success: false,
-        message: 'Kode sudah kedaluwarsa. Silakan minta kode baru.',
+        message: GENERIC_INVALID_OTP_MESSAGE,
       });
     }
 
@@ -822,7 +822,7 @@ const resetPasswordWithCode = async (req, res) => {
 
       return res.status(400).json({
         success: false,
-        message: 'Kode verifikasi salah',
+        message: GENERIC_INVALID_OTP_MESSAGE,
       });
     }
 
@@ -860,24 +860,26 @@ const resetPasswordWithCode = async (req, res) => {
 // 3. Kirim ulang kode
 const resendResetCode = async (req, res) => {
   try {
-    const { email } = req.body || {};
+    const { username } = req.body || {};
 
-    if (!isNonEmptyString(email)) {
+    if (!isNonEmptyString(username)) {
       return res.status(400).json({
         success: false,
-        message: 'Email wajib diisi',
+        message: 'Username wajib diisi',
       });
     }
 
     const user = await User.findOne({
-      email: email.trim().toLowerCase(),
+      username: username.trim(),
       role: { $in: ADMIN_ROLES },
     });
 
-    if (!user) {
-      return res.status(404).json({
-        success: false,
-        message: 'Email tidak terdaftar sebagai admin',
+    // Anti-enumeration: jika username tidak ditemukan atau belum memiliki email,
+    // tetap kembalikan respons sukses generik tanpa mengirim email atau mengubah DB.
+    if (!user || !isNonEmptyString(user.email)) {
+      return res.json({
+        success: true,
+        message: GENERIC_RESET_REQUEST_MESSAGE,
       });
     }
 
@@ -915,7 +917,7 @@ const resendResetCode = async (req, res) => {
 
     res.json({
       success: true,
-      message: 'Kode verifikasi baru telah dikirim ke email',
+      message: GENERIC_RESET_REQUEST_MESSAGE,
     });
   } catch (error) {
     console.error('Resend code error:', error);
