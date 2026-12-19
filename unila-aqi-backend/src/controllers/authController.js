@@ -188,7 +188,10 @@ const login = async (req, res) => {
         name: (user.name || '').trim(),
         username: user.username,
         role: user.role,
-        email: user.email
+        email: user.email,
+        hasChangedUsername: user.hasChangedUsername !== false,
+        hasChangedPassword: user.hasChangedPassword !== false,
+        hasChangedEmail: user.hasChangedEmail !== false
       }
     });
 
@@ -523,9 +526,13 @@ const updateProfile = async (req, res) => {
       user.name = trimmedName;
     }
     user.username = trimmedUsername;
+    if (usernameChanged) {
+      user.hasChangedUsername = true;
+    }
 
     if (emailChanged) {
       user.email = requestedEmail;
+      user.hasChangedEmail = true;
 
       // Bersihkan data verifikasi
       user.pendingEmail = undefined;
@@ -575,7 +582,10 @@ const updateProfile = async (req, res) => {
         name: (user.name || '').trim(),
         username: user.username,
         email: user.email,
-        role: user.role
+        role: user.role,
+        hasChangedUsername: user.hasChangedUsername !== false,
+        hasChangedPassword: user.hasChangedPassword !== false,
+        hasChangedEmail: user.hasChangedEmail !== false
       }
     });
   } catch (error) {
@@ -638,6 +648,7 @@ const changePassword = async (req, res) => {
 
     // Cabut semua token lama dan terbitkan token baru untuk perangkat ini
     user.password = await hashPassword(newPassword);
+    user.hasChangedPassword = true;
     user.tokenVersion = (user.tokenVersion ?? 0) + 1;
     await user.save();
 
@@ -828,6 +839,7 @@ const resetPasswordWithCode = async (req, res) => {
 
     // Update password & cabut seluruh sesi lama
     user.password = await hashPassword(newPassword);
+    user.hasChangedPassword = true;
     user.resetPasswordCode = undefined;
     user.resetPasswordCodeExpiry = undefined;
     user.resetPasswordAttempts = 0;
@@ -928,6 +940,39 @@ const resendResetCode = async (req, res) => {
   }
 };
 
+// Konfirmasi bahwa alamat email pada akun sudah sesuai milik admin
+const confirmEmail = async (req, res) => {
+  try {
+    const user = await User.findById(req.user.id);
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'User not found',
+      });
+    }
+
+    user.hasChangedEmail = true;
+    await user.save();
+
+    res.json({
+      success: true,
+      message: 'Alamat email berhasil dikonfirmasi',
+      user: {
+        id: user._id,
+        hasChangedUsername: user.hasChangedUsername !== false,
+        hasChangedPassword: user.hasChangedPassword !== false,
+        hasChangedEmail: true,
+      },
+    });
+  } catch (error) {
+    console.error('Confirm email error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Server error',
+    });
+  }
+};
+
 module.exports = {
   registerAdmin,
   login,
@@ -940,4 +985,5 @@ module.exports = {
   resetPasswordWithCode,
   resendResetCode,
   requestEmailChangeCode,
+  confirmEmail,
 };

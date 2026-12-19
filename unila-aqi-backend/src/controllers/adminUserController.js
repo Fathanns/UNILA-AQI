@@ -131,6 +131,9 @@ const createAdminUser = async (req, res) => {
       isActive: true,
       tokenVersion: 0,
       createdBy: req.user.id,
+      hasChangedUsername: false,
+      hasChangedPassword: false,
+      hasChangedEmail: false,
     });
 
     await newAdmin.save();
@@ -270,11 +273,21 @@ const updateAdminUser = async (req, res) => {
     }
 
     const oldDisplayName = (target.name || '').trim() || target.username;
+    const usernameChanged = trimmedUsername !== target.username;
+    const emailChanged = normalizedEmail !== (target.email || '').trim().toLowerCase();
+
     target.name = trimmedName;
     target.username = trimmedUsername;
     target.email = normalizedEmail;
+    if (usernameChanged) {
+      target.hasChangedUsername = false;
+    }
+    if (emailChanged) {
+      target.hasChangedEmail = false;
+    }
     if (hasNewPassword) {
       target.password = await hashPassword(password);
+      target.hasChangedPassword = false;
     }
     target.tokenVersion = (target.tokenVersion ?? 0) + 1;
     await target.save();
@@ -427,6 +440,7 @@ const resetAdminPassword = async (req, res) => {
     }
 
     target.password = await hashPassword(newPassword);
+    target.hasChangedPassword = false;
     target.tokenVersion = (target.tokenVersion ?? 0) + 1;
     await target.save();
 

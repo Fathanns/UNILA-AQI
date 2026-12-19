@@ -13,6 +13,7 @@ const {
   resetPasswordWithCode,
   resendResetCode,
   requestEmailChangeCode,
+  confirmEmail,
 } = require('../controllers/authController');
 
 const { authMiddleware } = require('../middleware/authMiddleware');
@@ -37,6 +38,7 @@ router.post('/logout', authMiddleware, logout);
 router.get('/profile', authMiddleware, getProfile);
 router.put('/profile', authMiddleware, updateProfile);
 router.put('/change-password', authMiddleware, changePassword);
+router.put('/confirm-email', authMiddleware, confirmEmail);
 
 // Verifikasi email baru (protected + rate limit pengiriman OTP)
 router.post('/request-email-change', authMiddleware, otpRequestLimiter, requestEmailChangeCode);

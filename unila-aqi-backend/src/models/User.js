@@ -70,6 +70,20 @@ const userSchema = new mongoose.Schema({
   resetPasswordAttempts: {
     type: Number,
     default: 0
+  },
+  // Pelacakan peringatan keamanan akun admin baru / pasca perubahan oleh Super Admin.
+  // Default true agar akun lama yang sudah terdaftar di database dianggap selesai.
+  hasChangedUsername: {
+    type: Boolean,
+    default: true
+  },
+  hasChangedPassword: {
+    type: Boolean,
+    default: true
+  },
+  hasChangedEmail: {
+    type: Boolean,
+    default: true
   }
 });
 
