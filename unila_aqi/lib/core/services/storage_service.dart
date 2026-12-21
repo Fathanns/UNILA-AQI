@@ -211,6 +211,8 @@ class StorageService {
     await _prefs.remove(key);
   }
 
+  static const String changeHistoryCachePrefix = 'cache_change_history_';
+
   static const List<String> adminSessionCacheKeys = [
     'cache_profile',
     'cache_admin_users',
@@ -220,12 +222,19 @@ class StorageService {
     'cache_dashboard_rooms',
   ];
 
-  /// Hapus seluruh cache sensitif/khusus sesi admin & dashboard agar tidak
-  /// bocor ke akun lain atau ke Mode Pengunjung saat perangkat offline.
+  /// Hapus seluruh cache sensitif/khusus sesi admin, dashboard, dan historis perubahan
+  /// agar tidak bocor ke akun lain atau ke Mode Pengunjung saat perangkat offline.
   Future<void> clearAdminSessionCaches() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       for (final key in adminSessionCacheKeys) {
+        await prefs.remove(key);
+      }
+      final historyKeys = prefs
+          .getKeys()
+          .where((key) => key.startsWith(changeHistoryCachePrefix))
+          .toList();
+      for (final key in historyKeys) {
         await prefs.remove(key);
       }
     } catch (_) {}

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../providers/room_provider.dart';
 import '../../../data/repositories/building_repository.dart';
@@ -10,6 +11,8 @@ import '../../../core/services/storage_service.dart';
 import '../../../core/services/socket_service.dart';
 import '../../../core/services/server_status_service.dart';
 import '../../widgets/common/server_status_indicator.dart';
+import '../../../data/models/change_history.dart';
+import 'change_history_screen.dart';
 
 class BuildingManagementScreen extends StatefulWidget {
   const BuildingManagementScreen({super.key});
@@ -620,6 +623,46 @@ class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
                 ),
               ],
             ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => ChangeHistoryScreen(
+                        entityType: ChangeHistoryEntityType.building,
+                        entityId: building.id,
+                        entityName: building.name,
+                      ),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.history_rounded, size: 16),
+                label: const Text(
+                  'Historis Perubahan',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    fontFamily: 'Inter',
+                  ),
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.primary,
+                  side: BorderSide(color: AppColors.primary.withOpacity(0.35)),
+                  backgroundColor: AppColors.primary.withOpacity(0.04),
+                  minimumSize: const Size(double.infinity, 44),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+              ),
+            ),
             const SizedBox(height: 12),
             const Divider(height: 1),
             Padding(
@@ -917,7 +960,9 @@ class _AddEditBuildingScreenState extends State<AddEditBuildingScreen> {
         await _buildingRepository.updateBuilding(
           id: widget.building!.id,
           name: _nameController.text.trim(),
-          code: _codeController.text.trim(),
+          code: _codeController.text.trim().isEmpty
+              ? null
+              : _codeController.text.trim(),
           description: _descriptionController.text.trim().isEmpty
               ? null
               : _descriptionController.text.trim(),
@@ -934,7 +979,9 @@ class _AddEditBuildingScreenState extends State<AddEditBuildingScreen> {
       } else {
         await _buildingRepository.createBuilding(
           name: _nameController.text.trim(),
-          code: _codeController.text.trim(),
+          code: _codeController.text.trim().isEmpty
+              ? null
+              : _codeController.text.trim(),
           description: _descriptionController.text.trim().isEmpty
               ? null
               : _descriptionController.text.trim(),
@@ -999,7 +1046,7 @@ class _AddEditBuildingScreenState extends State<AddEditBuildingScreen> {
                   border: OutlineInputBorder(),
                 ),
                 validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
+                  if (value == null || value.isEmpty) {
                     return 'Nama gedung wajib diisi';
                   }
                   return null;
@@ -1012,6 +1059,14 @@ class _AddEditBuildingScreenState extends State<AddEditBuildingScreen> {
               const SizedBox(height: 8),
               TextFormField(
                 controller: _codeController,
+                textCapitalization: TextCapitalization.characters,
+                inputFormatters: [
+                  TextInputFormatter.withFunction((oldValue, newValue) {
+                    return newValue.copyWith(
+                      text: newValue.text.toUpperCase(),
+                    );
+                  }),
+                ],
                 decoration: const InputDecoration(
                   hintText: 'Contoh: H, M, A',
                   border: OutlineInputBorder(),

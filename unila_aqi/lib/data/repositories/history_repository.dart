@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:unila_aqi/core/constants/app_constants.dart';
+import 'package:unila_aqi/core/services/session_guard_service.dart';
 import 'package:unila_aqi/core/services/storage_service.dart';
 import 'package:unila_aqi/data/models/sensor_data.dart';
 
@@ -94,6 +95,14 @@ class HistoryRepository {
           );
         }
       } else if (response.statusCode == 401) {
+        String? msg;
+        try {
+          final parsed = jsonDecode(response.body);
+          if (parsed is Map && parsed['message'] != null) {
+            msg = parsed['message'].toString();
+          }
+        } catch (_) {}
+        SessionGuardService().handleUnauthorizedResponse(message: msg);
         throw Exception('Sesi login Anda telah berakhir. Silakan login kembali.');
       } else if (response.statusCode >= 500) {
         throw Exception('Server unavailable (${response.statusCode})');
@@ -142,6 +151,16 @@ class HistoryRepository {
                 'Gagal memuat data sensor',
           );
         }
+      } else if (response.statusCode == 401) {
+        String? msg;
+        try {
+          final parsed = jsonDecode(response.body);
+          if (parsed is Map && parsed['message'] != null) {
+            msg = parsed['message'].toString();
+          }
+        } catch (_) {}
+        SessionGuardService().handleUnauthorizedResponse(message: msg);
+        throw Exception('Sesi login Anda telah berakhir. Silakan login kembali.');
       } else if (response.statusCode >= 500) {
         throw Exception('Server unavailable (${response.statusCode})');
       } else {

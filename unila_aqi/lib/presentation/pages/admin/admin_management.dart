@@ -123,7 +123,17 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> {
 
     if (_wasOffline || (_hasError && _users.isEmpty)) {
       _wasOffline = false;
-      _handleManualRefresh();
+      _handleAutoRecover();
+    }
+  }
+
+  Future<void> _handleAutoRecover() async {
+    if (!mounted || _isRefreshing) return;
+    setState(() => _isRefreshing = true);
+    try {
+      await _loadAdminUsers(silent: true);
+    } finally {
+      if (mounted) setState(() => _isRefreshing = false);
     }
   }
 
@@ -215,6 +225,7 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> {
     if (_isRefreshing) return;
     setState(() => _isRefreshing = true);
     try {
+      ServerStatusIndicator.checkNow();
       await _loadAdminUsers(silent: true);
     } finally {
       if (mounted) setState(() => _isRefreshing = false);
@@ -302,7 +313,7 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> {
               style: TextStyle(
                 color: nextActive
                     ? AppColors.success
-                    : const Color(0xFFD97706),
+                    :  AppColors.error,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -938,21 +949,14 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> {
             const SizedBox(height: 8),
             Text(
               isNetwork
-                  ? 'Periksa koneksi internet Anda atau pastikan server aktif.'
-                  : _errorMessage,
+                  ? 'Tidak dapat terhubung ke server.\nPeriksa koneksi internet Anda atau coba beberapa saat lagi.'
+                  : 'Terjadi kesalahan saat memuat data.\nSilakan coba lagi.',
               textAlign: TextAlign.center,
               style: const TextStyle(
-                fontSize: 13,
+                fontSize: 14,
                 color: AppColors.textSecondary,
                 height: 1.5,
-                fontFamily: 'Inter',
               ),
-            ),
-            const SizedBox(height: 16),
-            ElevatedButton.icon(
-              onPressed: _handleManualRefresh,
-              icon: const Icon(Icons.refresh, size: 18),
-              label: const Text('Coba Lagi'),
             ),
           ],
         ),
@@ -1032,12 +1036,7 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> {
                     size: 22,
                     color: AppColors.textSecondary,
                   ),
-            onPressed: _isRefreshing
-                ? null
-                : () {
-                    ServerStatusIndicator.checkNow();
-                    _handleManualRefresh();
-                  },
+            onPressed: _isRefreshing ? null : _handleManualRefresh,
             splashRadius: 20,
             tooltip: 'Refresh',
           ),
@@ -1050,14 +1049,14 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> {
             _buildHeaderCard(),
             _buildSummarySection(),
             _buildSearchCard(),
-            if (_isLoading && _filteredUsers.isEmpty)
+            if (_isLoading && _users.isEmpty)
               const Padding(
                 padding: EdgeInsets.all(48),
                 child: Center(child: CircularProgressIndicator()),
               )
-            else if (_hasError && _filteredUsers.isEmpty)
+            else if (_hasError && _users.isEmpty)
               SizedBox(
-                height: MediaQuery.of(context).size.height * 0.5,
+                height: MediaQuery.of(context).size.height * 0.6,
                 child: AnimatedOpacity(
                   opacity: _isRefreshing ? 0.55 : 1.0,
                   duration: const Duration(milliseconds: 150),
@@ -1181,20 +1180,31 @@ class _AddEditAdminScreenState extends State<AddEditAdminScreen> {
 
     try {
       if (widget.isEditing) {
+        final user = widget.user!;
+        final nameChanged = _nameController.text.trim() != user.name.trim();
+        final usernameChanged = _usernameController.text != user.username;
+        final emailChanged = _emailController.text.trim().toLowerCase() !=
+            user.email.trim().toLowerCase();
+        final passwordChanged = _passwordController.text.isNotEmpty;
+        final sessionRevoked =
+            nameChanged || usernameChanged || emailChanged || passwordChanged;
+
         final payload = <String, dynamic>{
           'name': _nameController.text.trim(),
           'adminId': _adminIdController.text,
           'username': _usernameController.text,
           'email': _emailController.text.trim().toLowerCase(),
         };
-        if (_passwordController.text.isNotEmpty) {
+        if (passwordChanged) {
           payload['password'] = _passwordController.text;
         }
-        await _apiService.updateAdminUser(widget.user!.id, payload);
+        await _apiService.updateAdminUser(user.id, payload);
         if (mounted) {
           Helpers.showSnackBar(
             context,
-            'Akun admin berhasil diperbarui dan sesi akun terkait telah di-logout',
+            sessionRevoked
+                ? 'Akun admin berhasil diperbarui dan sesi akun terkait telah di-logout'
+                : 'Akun admin telah berhasil diperbarui',
           );
         }
       } else {

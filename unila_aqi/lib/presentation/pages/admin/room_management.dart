@@ -17,6 +17,8 @@ import 'dart:async';
   import '../../../core/services/server_status_service.dart';
   import '../../widgets/common/server_status_indicator.dart';
   import '../../widgets/common/downward_dropdown.dart';
+  import '../../../data/models/change_history.dart';
+  import 'change_history_screen.dart';
 
   class RoomManagementScreen extends StatefulWidget {
     const RoomManagementScreen({super.key});
@@ -938,6 +940,46 @@ import 'dart:async';
                     ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ChangeHistoryScreen(
+                          entityType: ChangeHistoryEntityType.room,
+                          entityId: room.id,
+                          entityName: room.name,
+                        ),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.history_rounded, size: 16),
+                  label: const Text(
+                    'Historis Perubahan',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      fontFamily: 'Inter',
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.primary,
+                    side: BorderSide(color: AppColors.primary.withOpacity(0.35)),
+                    backgroundColor: AppColors.primary.withOpacity(0.04),
+                    minimumSize: const Size(double.infinity, 44),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                ),
               ),
 
               // Toggle tampilkan/sembunyikan ruangan di Dashboard (global)

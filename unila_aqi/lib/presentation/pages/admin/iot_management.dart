@@ -8,6 +8,8 @@ import '../../../core/services/storage_service.dart';
 import '../../../core/services/socket_service.dart';
 import '../../../core/services/server_status_service.dart';
 import '../../widgets/common/server_status_indicator.dart';
+import '../../../data/models/change_history.dart';
+import 'change_history_screen.dart';
 
 class IoTManagementScreen extends StatefulWidget {
   const IoTManagementScreen({super.key});
@@ -779,6 +781,46 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => ChangeHistoryScreen(
+                        entityType: ChangeHistoryEntityType.iotDevice,
+                        entityId: device.id,
+                        entityName: device.name,
+                      ),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.history_rounded, size: 16),
+                label: const Text(
+                  'Historis Perubahan',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    fontFamily: 'Inter',
+                  ),
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.primary,
+                  side: BorderSide(color: AppColors.primary.withOpacity(0.35)),
+                  backgroundColor: AppColors.primary.withOpacity(0.04),
+                  minimumSize: const Size(double.infinity, 44),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+              ),
             ),
             const SizedBox(height: 12),
             const Divider(height: 1),

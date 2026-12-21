@@ -571,4 +571,17 @@ class ApiService {
       };
     }
   }
+
+  // ==================== CHANGE HISTORY ENDPOINTS ====================
+  Future<dynamic> getBuildingChangeHistory(String buildingId) async {
+    return await get('buildings/$buildingId/history');
+  }
+
+  Future<dynamic> getRoomChangeHistory(String roomId) async {
+    return await get('rooms/$roomId/history');
+  }
+
+  Future<dynamic> getIoTDeviceChangeHistory(String deviceId) async {
+    return await get('iot-devices/$deviceId/history');
+  }
 }

@@ -532,6 +532,34 @@ class SocketService {
       });
     });
 
+    // Change history realtime handler (khusus room admins)
+    _socket!.on('change-history-updated', (data) {
+      final map = _asMap(data);
+      if (map == null) return;
+
+      if (kDebugMode) {
+        print('🕒 Change history updated: ${map['entityType']} (${map['entityId']}) - ${map['action']}');
+      }
+
+      if (_eventHandlers.containsKey('change-history-updated')) {
+        for (final handler in _eventHandlers['change-history-updated']!) {
+          try {
+            handler(map);
+          } catch (e) {
+            if (kDebugMode) {
+              print('❌ Error in change-history-updated handler: $e');
+            }
+          }
+        }
+      }
+
+      _dataController.add({
+        'type': 'change-history-updated',
+        'data': map,
+        'timestamp': DateTime.now()
+      });
+    });
+
     // Global notification handler
     // FIXED: guard data agar tidak TypeError saat payload rusak.
     _socket!.on('notification', (data) {

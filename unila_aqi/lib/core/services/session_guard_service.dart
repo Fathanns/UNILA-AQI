@@ -211,11 +211,20 @@ class SessionGuardService with WidgetsBindingObserver {
   }
 
   Future<void> _handlePasswordChangedEvent(Map<String, dynamic> data) async {
-    // Beri jeda singkat agar jika perangkat ini yang baru saja mengganti password,
-    // response HTTP sempat menyimpan token baru sebelum pengecekan tokenVersion.
-    await Future.delayed(const Duration(milliseconds: 600));
+    if (_isDialogOpen) return;
 
-    if (isChangingPassword || isLoggingOut || _isDialogOpen) return;
+    final reason = data['reason']?.toString() ?? 'change-password';
+    const selfInitiatedReasons = {'change-password', 'profile-updated'};
+
+    // Beri jeda singkat hanya untuk aksi yang berasal dari akun sendiri
+    // agar perangkat pengubah sempat menyimpan token baru / menyelesaikan logout.
+    if (selfInitiatedReasons.contains(reason) || reason == 'logout') {
+      await Future.delayed(const Duration(milliseconds: 600));
+    }
+
+    if (_isDialogOpen) return;
+    if (isLoggingOut && reason == 'logout') return;
+    if (isChangingPassword && selfInitiatedReasons.contains(reason)) return;
 
     final storage = StorageService();
     final token = await storage.getAuthToken();
@@ -248,7 +257,6 @@ class SessionGuardService with WidgetsBindingObserver {
     // Perangkat lain dengan sesi lama -> hapus kredensial lokal & tampilkan pop-up
     await _clearLocalSession();
 
-    final reason = data['reason']?.toString() ?? 'change-password';
     late final String title;
     late final String message;
 
@@ -330,12 +338,44 @@ class SessionGuardService with WidgetsBindingObserver {
     }
   }
 
+  void _resetToAdminDashboardBeforeDialog() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final navigator = navigatorKey.currentState;
+    if (navigator == null) return;
+
+    var firstRouteIsAdminDashboard = false;
+    navigator.popUntil((route) {
+      if (route.isFirst) {
+        firstRouteIsAdminDashboard =
+            route.settings.name == '/admin-dashboard';
+        return true;
+      }
+      return false;
+    });
+
+    if (!firstRouteIsAdminDashboard) {
+      navigator.pushNamedAndRemoveUntil(
+        '/admin-dashboard',
+        (route) => false,
+      );
+    }
+  }
+
   void _showSessionDialog({
     required String title,
     required String message,
   }) {
+    if (_isDialogOpen) return;
+    if (navigatorKey.currentState == null && navigatorKey.currentContext == null) {
+      return;
+    }
+
+    // Paksa tampilan langsung kembali ke Dashboard Admin sebelum pop-up muncul,
+    // sehingga halaman/form/dialog admin apa pun yang sedang terbuka langsung hilang.
+    _resetToAdminDashboardBeforeDialog();
+
     final context = navigatorKey.currentContext;
-    if (context == null || _isDialogOpen) return;
+    if (context == null) return;
 
     _isDialogOpen = true;
 
