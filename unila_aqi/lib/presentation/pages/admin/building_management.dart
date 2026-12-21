@@ -917,9 +917,7 @@ class _AddEditBuildingScreenState extends State<AddEditBuildingScreen> {
         await _buildingRepository.updateBuilding(
           id: widget.building!.id,
           name: _nameController.text.trim(),
-          code: _codeController.text.trim().isEmpty
-              ? null
-              : _codeController.text.trim(),
+          code: _codeController.text.trim(),
           description: _descriptionController.text.trim().isEmpty
               ? null
               : _descriptionController.text.trim(),
@@ -936,9 +934,7 @@ class _AddEditBuildingScreenState extends State<AddEditBuildingScreen> {
       } else {
         await _buildingRepository.createBuilding(
           name: _nameController.text.trim(),
-          code: _codeController.text.trim().isEmpty
-              ? null
-              : _codeController.text.trim(),
+          code: _codeController.text.trim(),
           description: _descriptionController.text.trim().isEmpty
               ? null
               : _descriptionController.text.trim(),
@@ -1003,23 +999,29 @@ class _AddEditBuildingScreenState extends State<AddEditBuildingScreen> {
                   border: OutlineInputBorder(),
                 ),
                 validator: (value) {
-                  if (value == null || value.isEmpty) {
+                  if (value == null || value.trim().isEmpty) {
                     return 'Nama gedung wajib diisi';
                   }
                   return null;
                 },
               ),
               const SizedBox(height: 16),
-              const Text('Kode Gedung',
+              const Text('Kode Gedung*',
                   style: TextStyle(
                       fontSize: 16, fontWeight: FontWeight.w500)),
               const SizedBox(height: 8),
               TextFormField(
                 controller: _codeController,
                 decoration: const InputDecoration(
-                  hintText: 'Contoh: H, M, A (opsional)',
+                  hintText: 'Contoh: H, M, A',
                   border: OutlineInputBorder(),
                 ),
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) {
+                    return 'Kode gedung wajib diisi';
+                  }
+                  return null;
+                },
               ),
               const SizedBox(height: 16),
               const Text('Deskripsi',

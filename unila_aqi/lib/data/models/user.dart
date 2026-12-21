@@ -1,6 +1,7 @@
 class User {
   final String id;
   final String name;
+  final String adminId;
   final String username;
   final String email;
   final String role;
@@ -11,6 +12,7 @@ class User {
   User({
     required this.id,
     this.name = '',
+    this.adminId = '',
     required this.username,
     required this.email,
     required this.role,
@@ -27,6 +29,7 @@ class User {
     return User(
       id: (json['_id'] ?? json['id'] ?? '').toString(),
       name: (json['name'] ?? '').toString().trim(),
+      adminId: (json['adminId'] ?? '').toString(),
       username: (json['username'] ?? '').toString(),
       email: (json['email'] ?? '').toString(),
       role: (json['role'] ?? 'user').toString(),
@@ -44,6 +47,7 @@ class User {
     return {
       'id': id,
       'name': name,
+      'adminId': adminId,
       'username': username,
       'email': email,
       'role': role,

@@ -985,7 +985,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     final nameChanged =
         _nameController.text.trim() != widget.currentName.trim();
     final usernameChanged =
-        _usernameController.text.trim() != widget.currentUsername.trim();
+        _usernameController.text != widget.currentUsername;
     return nameChanged || usernameChanged || _isEmailChanged;
   }
 
@@ -1074,7 +1074,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     try {
       await _profileRepository.updateProfile(
         name: _nameController.text.trim(),
-        username: _usernameController.text.trim(),
+        username: _usernameController.text,
         email: email.isEmpty ? null : email,
         emailChangeCode:
             emailChanged ? _codeController.text.trim() : null,
@@ -1082,8 +1082,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('name', _nameController.text.trim());
-      await prefs.setString(
-          'username', _usernameController.text.trim());
+      await prefs.setString('username', _usernameController.text);
 
       if (mounted) {
         final authProvider =
@@ -1181,12 +1180,23 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               TextFormField(
                 controller: _usernameController,
                 decoration: const InputDecoration(
-                  hintText: 'Masukkan username',
+                  hintText: 'Masukkan username (min. 3 karakter, tanpa spasi)',
                   border: OutlineInputBorder(),
                   prefixIcon: Icon(Icons.person_outline),
                 ),
-                validator: (value) =>
-                    Validators.validateRequired(value, 'Username'),
+                validator: (value) {
+                  final v = value ?? '';
+                  if (v.isEmpty) {
+                    return 'Username wajib diisi';
+                  }
+                  if (RegExp(r'\s').hasMatch(v)) {
+                    return 'Username tidak boleh mengandung spasi';
+                  }
+                  if (v.length < 3) {
+                    return 'Username minimal 3 karakter';
+                  }
+                  return null;
+                },
               ),
               const SizedBox(height: 16),
               const Text('Email',

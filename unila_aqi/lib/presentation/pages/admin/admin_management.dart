@@ -228,9 +228,11 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> {
       final search = query.trim().toLowerCase();
       filtered = filtered.where((user) {
         final name = user.name.toLowerCase();
+        final adminId = user.adminId.toLowerCase();
         final username = user.username.toLowerCase();
         final email = user.email.toLowerCase();
         return name.contains(search) ||
+            adminId.contains(search) ||
             username.contains(search) ||
             email.contains(search);
       }).toList();
@@ -300,7 +302,7 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> {
               style: TextStyle(
                 color: nextActive
                     ? AppColors.success
-                    : AppColors.error,
+                    : const Color(0xFFD97706),
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -641,7 +643,7 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Container(
                   width: 48,
@@ -660,6 +662,7 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> {
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Text(
                         user.displayName,
@@ -672,17 +675,19 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> {
                           height: 1.25,
                         ),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        user.email.isNotEmpty ? user.email : '-',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AppColors.textHint,
-                          fontFamily: 'Inter',
+                      if (!isSuper) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          user.adminId.isNotEmpty ? user.adminId : '-',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textHint,
+                            fontFamily: 'Inter',
+                          ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                 ),
@@ -798,7 +803,7 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> {
                 children: [
                   const Expanded(
                     child: Text(
-                      'Aktifasi Akun',
+                      'Aktifkan Akun',
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
@@ -1100,6 +1105,7 @@ class AddEditAdminScreen extends StatefulWidget {
 class _AddEditAdminScreenState extends State<AddEditAdminScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
+  final _adminIdController = TextEditingController();
   final _usernameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
@@ -1116,9 +1122,11 @@ class _AddEditAdminScreenState extends State<AddEditAdminScreen> {
     if (widget.isEditing) {
       final user = widget.user!;
       _nameController.text = user.name;
+      _adminIdController.text = user.adminId;
       _usernameController.text = user.username;
       _emailController.text = user.email;
       _nameController.addListener(_onFormChanged);
+      _adminIdController.addListener(_onFormChanged);
       _usernameController.addListener(_onFormChanged);
       _emailController.addListener(_onFormChanged);
       _passwordController.addListener(_onFormChanged);
@@ -1134,25 +1142,31 @@ class _AddEditAdminScreenState extends State<AddEditAdminScreen> {
     if (!widget.isEditing) return true;
     final user = widget.user!;
     final nameChanged = _nameController.text.trim() != user.name.trim();
-    final usernameChanged =
-        _usernameController.text.trim() != user.username.trim();
+    final adminIdChanged = _adminIdController.text != user.adminId;
+    final usernameChanged = _usernameController.text != user.username;
     final emailChanged = _emailController.text.trim().toLowerCase() !=
         user.email.trim().toLowerCase();
     final passwordFilled = _passwordController.text.isNotEmpty ||
         _confirmPasswordController.text.isNotEmpty;
-    return nameChanged || usernameChanged || emailChanged || passwordFilled;
+    return nameChanged ||
+        adminIdChanged ||
+        usernameChanged ||
+        emailChanged ||
+        passwordFilled;
   }
 
   @override
   void dispose() {
     if (widget.isEditing) {
       _nameController.removeListener(_onFormChanged);
+      _adminIdController.removeListener(_onFormChanged);
       _usernameController.removeListener(_onFormChanged);
       _emailController.removeListener(_onFormChanged);
       _passwordController.removeListener(_onFormChanged);
       _confirmPasswordController.removeListener(_onFormChanged);
     }
     _nameController.dispose();
+    _adminIdController.dispose();
     _usernameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
@@ -1169,7 +1183,8 @@ class _AddEditAdminScreenState extends State<AddEditAdminScreen> {
       if (widget.isEditing) {
         final payload = <String, dynamic>{
           'name': _nameController.text.trim(),
-          'username': _usernameController.text.trim(),
+          'adminId': _adminIdController.text,
+          'username': _usernameController.text,
           'email': _emailController.text.trim().toLowerCase(),
         };
         if (_passwordController.text.isNotEmpty) {
@@ -1185,7 +1200,8 @@ class _AddEditAdminScreenState extends State<AddEditAdminScreen> {
       } else {
         await _apiService.createAdminUser({
           'name': _nameController.text.trim(),
-          'username': _usernameController.text.trim(),
+          'adminId': _adminIdController.text,
+          'username': _usernameController.text,
           'email': _emailController.text.trim().toLowerCase(),
           'password': _passwordController.text,
         });
@@ -1256,7 +1272,7 @@ class _AddEditAdminScreenState extends State<AddEditAdminScreen> {
                 textCapitalization: TextCapitalization.words,
                 textInputAction: TextInputAction.next,
                 decoration: const InputDecoration(
-                  hintText: 'Masukan nama lengkap',
+                  hintText: 'Contoh: Budi Santoso',
                   border: OutlineInputBorder(),
                 ),
                 validator: (value) {
@@ -1266,6 +1282,38 @@ class _AddEditAdminScreenState extends State<AddEditAdminScreen> {
                   }
                   if (v.length < 2) {
                     return 'Nama minimal 2 karakter';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'ID Akun*',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                  fontFamily: 'Inter',
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextFormField(
+                controller: _adminIdController,
+                enabled: !_isLoading,
+                textInputAction: TextInputAction.next,
+                decoration: const InputDecoration(
+                  hintText: '3 karakter tanpa spasi',
+                  border: OutlineInputBorder(),
+                ),
+                validator: (value) {
+                  final v = value ?? '';
+                  if (v.isEmpty) {
+                    return 'ID akun wajib diisi';
+                  }
+                  if (RegExp(r'\s').hasMatch(v)) {
+                    return 'ID akun tidak boleh mengandung spasi';
+                  }
+                  if (v.length < 3) {
+                    return 'ID akun minimal 3 karakter';
                   }
                   return null;
                 },
@@ -1285,13 +1333,16 @@ class _AddEditAdminScreenState extends State<AddEditAdminScreen> {
                 enabled: !_isLoading,
                 textInputAction: TextInputAction.next,
                 decoration: const InputDecoration(
-                  hintText: 'Masukan username',
+                  hintText: 'Contoh: admin_lab (min. 3 karakter, tanpa spasi)',
                   border: OutlineInputBorder(),
                 ),
                 validator: (value) {
-                  final v = (value ?? '').trim();
+                  final v = value ?? '';
                   if (v.isEmpty) {
                     return 'Username wajib diisi';
+                  }
+                  if (RegExp(r'\s').hasMatch(v)) {
+                    return 'Username tidak boleh mengandung spasi';
                   }
                   if (v.length < 3) {
                     return 'Username minimal 3 karakter';
@@ -1337,7 +1388,7 @@ class _AddEditAdminScreenState extends State<AddEditAdminScreen> {
                 textInputAction: TextInputAction.next,
                 decoration: InputDecoration(
                   hintText: isEditing
-                      ? 'Boleh dikosongkan'
+                      ? 'Kosongkan jika tidak ingin mengubah password'
                       : 'Minimal 8 karakter, huruf dan angka',
                   border: const OutlineInputBorder(),
                   suffixIcon: IconButton(
@@ -1377,8 +1428,8 @@ class _AddEditAdminScreenState extends State<AddEditAdminScreen> {
                 textInputAction: TextInputAction.done,
                 decoration: InputDecoration(
                   hintText: isEditing
-                      ? 'ulangi password baru'
-                      : 'ulangi password awal',
+                      ? 'Ulangi password baru jika mengubah password'
+                      : 'Ulangi password awal',
                   border: const OutlineInputBorder(),
                   suffixIcon: IconButton(
                     onPressed: () {
@@ -1427,11 +1478,13 @@ class _AddEditAdminScreenState extends State<AddEditAdminScreen> {
                     const SizedBox(height: 4),
                     Text(
                       isEditing
-                          ? '• Username minimal 3 karakter dan belum digunakan\n'
+                          ? '• ID akun minimal 3 karakter tanpa spasi dan belum digunakan\n'
+                              '• Username minimal 3 karakter tanpa spasi dan belum digunakan\n'
                               '• Email valid dan belum terdaftar di akun lain\n'
-                              '• Password opsional; jika diisi minimal 8 karakter, kombinasi huruf dan angka\n'
+                              '• Password opsional. Jika diisi minimal 8 karakter, kombinasi huruf dan angka\n'
                               '• Menyimpan perubahan akan otomatis me-logout akun terkait dari semua perangkat'
-                          : '• Username minimal 3 karakter dan belum digunakan\n'
+                          : '• ID akun minimal 3 karakter tanpa spasi dan belum digunakan\n'
+                              '• Username minimal 3 karakter tanpa spasi dan belum digunakan\n'
                               '• Email valid dan belum terdaftar di akun lain\n'
                               '• Password minimal 8 karakter, kombinasi huruf dan angka',
                       style: const TextStyle(
