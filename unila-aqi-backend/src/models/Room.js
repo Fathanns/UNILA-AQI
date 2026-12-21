@@ -62,6 +62,10 @@ const roomSchema = new mongoose.Schema({
     type: String,
     default: null
   },
+  lastEditedByAdminId: {
+    type: String,
+    default: null
+  },
   createdAt: {
     type: Date,
     default: Date.now

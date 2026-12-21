@@ -2,18 +2,19 @@ const express = require('express');
 const router = express.Router();
 const Building = require('../models/Building');
 const Room = require('../models/Room');
-const { authMiddleware, adminMiddleware } = require('../middleware/authMiddleware');
-const { formatLastEdited } = require('../utils/editAudit');
+const { authMiddleware, adminMiddleware, optionalAdminMiddleware } = require('../middleware/authMiddleware');
+const { formatLastEdited, isSuperAdminReq } = require('../utils/editAudit');
 
 // GET all buildings (public)
-router.get('/', async (req, res) => {
+router.get('/', optionalAdminMiddleware, async (req, res) => {
   try {
-    const buildings = await Building.find().populate('lastEditedBy', 'name username').sort({ name: 1 });
+    const includeAdminId = isSuperAdminReq(req);
+    const buildings = await Building.find().populate('lastEditedBy', 'name username adminId').sort({ name: 1 });
 
     res.json({
       success: true,
       count: buildings.length,
-      data: buildings.map(formatLastEdited)
+      data: buildings.map((b) => formatLastEdited(b, { includeAdminId }))
     });
   } catch (error) {
     console.error('Error fetching buildings:', error);
@@ -25,9 +26,10 @@ router.get('/', async (req, res) => {
 });
 
 // GET single building (public)
-router.get('/:id', async (req, res) => {
+router.get('/:id', optionalAdminMiddleware, async (req, res) => {
   try {
-    const building = await Building.findById(req.params.id).populate('lastEditedBy', 'name username');
+    const includeAdminId = isSuperAdminReq(req);
+    const building = await Building.findById(req.params.id).populate('lastEditedBy', 'name username adminId');
 
     if (!building) {
       return res.status(404).json({
@@ -38,7 +40,7 @@ router.get('/:id', async (req, res) => {
 
     res.json({
       success: true,
-      data: formatLastEdited(building)
+      data: formatLastEdited(building, { includeAdminId })
     });
   } catch (error) {
     console.error('Error fetching building:', error);
@@ -61,34 +63,36 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
       });
     }
 
-    // Cek duplikat code HANYA jika code diisi
-    if (code && code.trim()) {
-      const existingCode = await Building.findOne({
-        code: code.toUpperCase().trim()
+    if (!code || !String(code).trim()) {
+      return res.status(400).json({
+        success: false,
+        message: 'Kode gedung wajib diisi'
       });
-      if (existingCode) {
-        return res.status(400).json({
-          success: false,
-          message: 'Kode gedung sudah digunakan. Gunakan kode lain atau kosongkan.'
-        });
-      }
     }
 
-    // ✅ FIX: jangan set field `code` sama sekali jika kosong
+    const normalizedCode = String(code).toUpperCase().trim();
+    const existingCode = await Building.findOne({
+      code: normalizedCode
+    });
+    if (existingCode) {
+      return res.status(400).json({
+        success: false,
+        message: 'Kode gedung sudah digunakan. Gunakan kode lain.'
+      });
+    }
+
     const now = new Date();
     const buildingData = {
       name: name.trim(),
+      code: normalizedCode,
       roomCount: 0,
       lastEditedAt: now,
       lastEditedBy: req.user?.id || null,
       lastEditedByName: req.user?.displayName || req.user?.username || null,
+      lastEditedByAdminId: req.user?.adminId || null,
       createdAt: now,
       updatedAt: now
     };
-
-    if (code && code.trim()) {
-      buildingData.code = code.toUpperCase().trim();
-    }
     if (description && description.trim()) {
       buildingData.description = description.trim();
     }
@@ -111,7 +115,7 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
     res.status(201).json({
       success: true,
       message: 'Gedung berhasil dibuat',
-      data: formatLastEdited(building)
+      data: formatLastEdited(building, { includeAdminId: isSuperAdminReq(req) })
     });
   } catch (error) {
     console.error('Error creating building:', error);
@@ -121,7 +125,7 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
       return res.status(400).json({
         success: false,
         message: dupField === 'code'
-          ? 'Kode gedung sudah digunakan. Gunakan kode lain atau kosongkan.'
+          ? 'Kode gedung sudah digunakan. Gunakan kode lain.'
           : 'Data gedung sudah ada'
       });
     }
@@ -148,30 +152,31 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
 
     const oldName = building.name;
 
+    if (!code || !String(code).trim()) {
+      return res.status(400).json({
+        success: false,
+        message: 'Kode gedung wajib diisi'
+      });
+    }
+
+    const normalizedCode = String(code).toUpperCase().trim();
+
     // Cek duplikat code jika berubah
-    if (code && code.trim() && code.toUpperCase().trim() !== building.code) {
+    if (normalizedCode !== building.code) {
       const existing = await Building.findOne({
-        code: code.toUpperCase().trim(),
+        code: normalizedCode,
         _id: { $ne: building._id }
       });
       if (existing) {
         return res.status(400).json({
           success: false,
-          message: 'Kode gedung sudah digunakan. Gunakan kode lain atau kosongkan.'
+          message: 'Kode gedung sudah digunakan. Gunakan kode lain.'
         });
       }
     }
 
     if (name && name.trim()) building.name = name.trim();
-
-    if (code !== undefined) {
-      if (code && code.trim()) {
-        building.code = code.toUpperCase().trim();
-      } else {
-        // ✅ FIX: benar-benar unset field agar tidak tersimpan sebagai `null`
-        building.set('code', undefined);
-      }
-    }
+    building.code = normalizedCode;
 
     if (description !== undefined) {
       building.description = description && description.trim()
@@ -183,6 +188,7 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
     building.lastEditedAt = now;
     building.lastEditedBy = req.user?.id || null;
     building.lastEditedByName = req.user?.displayName || req.user?.username || null;
+    building.lastEditedByAdminId = req.user?.adminId || null;
 
     await building.save();
 
@@ -212,7 +218,7 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
     res.json({
       success: true,
       message: 'Gedung berhasil diperbarui',
-      data: formatLastEdited(building)
+      data: formatLastEdited(building, { includeAdminId: isSuperAdminReq(req) })
     });
   } catch (error) {
     console.error('Error updating building:', error);
@@ -222,7 +228,7 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       return res.status(400).json({
         success: false,
         message: dupField === 'code'
-          ? 'Kode gedung sudah digunakan. Gunakan kode lain atau kosongkan.'
+          ? 'Kode gedung sudah digunakan. Gunakan kode lain.'
           : 'Data gedung sudah ada'
       });
     }

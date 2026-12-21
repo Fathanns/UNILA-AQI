@@ -5,7 +5,7 @@ const Room = require('../models/Room');
 const Building = require('../models/Building');
 const SensorData = require('../models/SensorData');
 const IoTDevice = require('../models/IoTDevice');
-const { formatLastEdited } = require('../utils/editAudit');
+const { formatLastEdited, isSuperAdminReq } = require('../utils/editAudit');
 const {
   authMiddleware,
   adminMiddleware,
@@ -156,7 +156,7 @@ router.get('/', optionalAdminMiddleware, async (req, res) => {
     const [rooms, devices] = await Promise.all([
       Room.find(getRoomVisibilityFilter(req.isAdmin))
         .populate('building', 'name code')
-        .populate('lastEditedBy', 'name username')
+        .populate('lastEditedBy', 'name username adminId')
         .sort({ name: 1 }),
       IoTDevice.find({}, 'name'),
     ]);
@@ -165,8 +165,9 @@ router.get('/', optionalAdminMiddleware, async (req, res) => {
       devices.map((device) => [device._id.toString(), device.name])
     );
 
+    const includeAdminId = isSuperAdminReq(req);
     const data = rooms.map((room) =>
-      withDeviceName(formatLastEdited(room), deviceNameById)
+      withDeviceName(formatLastEdited(room, { includeAdminId }), deviceNameById)
     );
 
     res.json({
@@ -404,7 +405,7 @@ router.get('/:id', optionalAdminMiddleware, async (req, res) => {
 
     const room = await Room.findById(req.params.id)
       .populate('building', 'name code')
-      .populate('lastEditedBy', 'name username');
+      .populate('lastEditedBy', 'name username adminId');
 
     if (!room || (!req.isAdmin && room.isVisibleOnDashboard === false)) {
       return res.status(404).json({
@@ -414,7 +415,7 @@ router.get('/:id', optionalAdminMiddleware, async (req, res) => {
     }
 
     // ✅ Konsisten dengan GET / — sertakan nama device.
-    const roomObj = formatLastEdited(room);
+    const roomObj = formatLastEdited(room, { includeAdminId: isSuperAdminReq(req) });
     roomObj.iotDeviceName = await resolveDeviceName(room.iotDeviceId);
 
     res.json({
@@ -478,6 +479,7 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
       lastEditedAt: new Date(),
       lastEditedBy: req.user?.id || null,
       lastEditedByName: req.user?.displayName || req.user?.username || null,
+      lastEditedByAdminId: req.user?.adminId || null,
       createdAt: new Date(),
       updatedAt: new Date()
     });
@@ -492,7 +494,7 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
     res.status(201).json({
       success: true,
       message: 'Room created successfully',
-      data: formatLastEdited(room)
+      data: formatLastEdited(room, { includeAdminId: isSuperAdminReq(req) })
     });
   } catch (error) {
     res.status(500).json({
@@ -608,6 +610,7 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
     room.lastEditedAt = editNow;
     room.lastEditedBy = req.user?.id || null;
     room.lastEditedByName = req.user?.displayName || req.user?.username || null;
+    room.lastEditedByAdminId = req.user?.adminId || null;
     room.updatedAt = editNow;
 
     await room.save();
@@ -721,7 +724,7 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
     res.json({
       success: true,
       message: responseMessage,
-      data: formatLastEdited(room),
+      data: formatLastEdited(room, { includeAdminId: isSuperAdminReq(req) }),
       changes: changes
     });
   } catch (error) {
@@ -755,7 +758,7 @@ router.put('/:id/visibility', authMiddleware, adminMiddleware, async (req, res) 
       { new: true }
     )
       .populate('building', 'name code')
-      .populate('lastEditedBy', 'name username');
+      .populate('lastEditedBy', 'name username adminId');
 
     if (!room) {
       return res.status(404).json({
@@ -765,7 +768,7 @@ router.put('/:id/visibility', authMiddleware, adminMiddleware, async (req, res) 
     }
 
     const iotDeviceName = await resolveDeviceName(room.iotDeviceId);
-    const roomObj = formatLastEdited(room);
+    const roomObj = formatLastEdited(room, { includeAdminId: isSuperAdminReq(req) });
     roomObj.iotDeviceName = iotDeviceName;
 
     res.json({
@@ -886,7 +889,7 @@ router.post('/:id/force-refresh', optionalAdminMiddleware, async (req, res) => {
 
     const room = await Room.findById(roomId)
       .populate('building', 'name code')
-      .populate('lastEditedBy', 'name username');
+      .populate('lastEditedBy', 'name username adminId');
 
     if (!room || (!req.isAdmin && room.isVisibleOnDashboard === false)) {
       return res.status(404).json({ success: false, message: 'Room not found' });
@@ -906,8 +909,8 @@ router.post('/:id/force-refresh', optionalAdminMiddleware, async (req, res) => {
 
     const freshRoom = await Room.findById(roomId)
       .populate('building', 'name code')
-      .populate('lastEditedBy', 'name username');
-    const roomObj = formatLastEdited(freshRoom || room);
+      .populate('lastEditedBy', 'name username adminId');
+    const roomObj = formatLastEdited(freshRoom || room, { includeAdminId: isSuperAdminReq(req) });
     roomObj.iotDeviceName = await resolveDeviceName(roomObj.iotDeviceId);
 
     res.json({

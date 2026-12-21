@@ -3,7 +3,7 @@ const net = require('net');
 const router = express.Router();
 const IoTDevice = require('../models/IoTDevice');
 const { authMiddleware, adminMiddleware } = require('../middleware/authMiddleware');
-const { formatLastEdited } = require('../utils/editAudit');
+const { formatLastEdited, isSuperAdminReq } = require('../utils/editAudit');
 
 function isPrivateHost(hostname) {
   const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
@@ -84,7 +84,7 @@ router.get('/', authMiddleware, async (req, res) => {
   try {
     const live = req.query.live === 'true';
 
-    let devices = await IoTDevice.find().populate('lastEditedBy', 'name username').sort({ name: 1 });
+    let devices = await IoTDevice.find().populate('lastEditedBy', 'name username adminId').sort({ name: 1 });
 
     // ✅ Bila ?live=true → lakukan probe HTTP cepat ke setiap device
     // sebelum mengembalikan data, sehingga status di frontend langsung akurat.
@@ -94,17 +94,18 @@ router.get('/', authMiddleware, async (req, res) => {
         await iotService.checkDeviceStatus(devices);
 
         // Re-fetch untuk dapat status yang sudah di-update
-        devices = await IoTDevice.find().populate('lastEditedBy', 'name username').sort({ name: 1 });
+        devices = await IoTDevice.find().populate('lastEditedBy', 'name username adminId').sort({ name: 1 });
       } catch (checkErr) {
         console.warn('⚠️ Live status check failed:', checkErr.message);
         // Tetap lanjut dengan data cached bila check gagal
       }
     }
 
+    const includeAdminId = isSuperAdminReq(req);
     res.json({
       success: true,
       count: devices.length,
-      data: devices.map(formatLastEdited)
+      data: devices.map((d) => formatLastEdited(d, { includeAdminId }))
     });
   } catch (error) {
     res.status(500).json({
@@ -117,7 +118,7 @@ router.get('/', authMiddleware, async (req, res) => {
 // GET single IoT device
 router.get('/:id', authMiddleware, async (req, res) => {
   try {
-    const device = await IoTDevice.findById(req.params.id).populate('lastEditedBy', 'name username');
+    const device = await IoTDevice.findById(req.params.id).populate('lastEditedBy', 'name username adminId');
 
     if (!device) {
       return res.status(404).json({
@@ -128,7 +129,7 @@ router.get('/:id', authMiddleware, async (req, res) => {
 
     res.json({
       success: true,
-      data: formatLastEdited(device)
+      data: formatLastEdited(device, { includeAdminId: isSuperAdminReq(req) })
     });
   } catch (error) {
     res.status(500).json({
@@ -182,6 +183,7 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
       lastEditedAt: now,
       lastEditedBy: req.user?.id || null,
       lastEditedByName: req.user?.displayName || req.user?.username || null,
+      lastEditedByAdminId: req.user?.adminId || null,
       createdAt: now,
       updatedAt: now
     });
@@ -200,7 +202,7 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
     res.status(201).json({
       success: true,
       message: 'Device iot berhasil dibuat',
-      data: formatLastEdited(device)
+      data: formatLastEdited(device, { includeAdminId: isSuperAdminReq(req) })
     });
   } catch (error) {
     res.status(500).json({
@@ -269,6 +271,7 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
     device.lastEditedAt = now;
     device.lastEditedBy = req.user?.id || null;
     device.lastEditedByName = req.user?.displayName || req.user?.username || null;
+    device.lastEditedByAdminId = req.user?.adminId || null;
 
     await device.save();
 
@@ -290,7 +293,7 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
     res.json({
       success: true,
       message: 'Device iot berhasil diupdate',
-      data: formatLastEdited(device)
+      data: formatLastEdited(device, { includeAdminId: isSuperAdminReq(req) })
     });
   } catch (error) {
     res.status(500).json({
@@ -378,7 +381,7 @@ router.patch('/:id/status', authMiddleware, adminMiddleware, async (req, res) =>
     res.json({
       success: true,
       message: 'Status device berhasil diupdate',
-      data: device
+      data: formatLastEdited(device, { includeAdminId: isSuperAdminReq(req) })
     });
   } catch (error) {
     res.status(500).json({

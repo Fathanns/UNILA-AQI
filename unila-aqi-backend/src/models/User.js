@@ -6,6 +6,12 @@ const userSchema = new mongoose.Schema({
     trim: true,
     default: ''
   },
+  adminId: {
+    type: String,
+    unique: true,
+    sparse: true,
+    default: undefined
+  },
   username: {
     type: String,
     required: true,

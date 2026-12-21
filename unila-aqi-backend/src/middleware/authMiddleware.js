@@ -28,7 +28,7 @@ const authMiddleware = async (req, res, next) => {
     }
 
     // Cek status akun & tokenVersion di database agar token yang dicabut langsung ditolak
-    const user = await User.findById(decoded.id).select('name username role isActive tokenVersion');
+    const user = await User.findById(decoded.id).select('name username adminId role isActive tokenVersion');
 
     if (!user || !user.isActive) {
       return res.status(401).json({
@@ -54,6 +54,7 @@ const authMiddleware = async (req, res, next) => {
       name: trimmedName,
       displayName: trimmedName || user.username,
       username: user.username,
+      adminId: typeof user.adminId === 'string' && user.adminId.trim() ? user.adminId : null,
       role: user.role,
       tokenVersion: currentVersion
     };

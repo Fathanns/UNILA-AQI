@@ -16,6 +16,7 @@ const {
 const MAX_OTP_ATTEMPTS = 5;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PASSWORD_COMPLEXITY_REGEX = /^(?=.*[a-zA-Z])(?=.*\d)/;
+const WHITESPACE_REGEX = /\s/;
 const ADMIN_ROLES = ['admin', 'super_admin'];
 
 // Register admin (untuk pertama kali)
@@ -27,6 +28,20 @@ const registerAdmin = async (req, res) => {
       return res.status(400).json({
         success: false,
         message: 'Username and password are required'
+      });
+    }
+
+    if (WHITESPACE_REGEX.test(username)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Username tidak boleh mengandung spasi'
+      });
+    }
+
+    if (username.length < 3) {
+      return res.status(400).json({
+        success: false,
+        message: 'Username minimal 3 karakter'
       });
     }
 
@@ -241,7 +256,7 @@ const logout = async (req, res) => {
 const getProfile = async (req, res) => {
   try {
     const user = await User.findById(req.user.id).select(
-      '-password -resetPasswordCode -resetPasswordCodeExpiry -resetPasswordAttempts -emailChangeCode -emailChangeCodeExpiry -emailChangeAttempts'
+      '-password -adminId -resetPasswordCode -resetPasswordCodeExpiry -resetPasswordAttempts -emailChangeCode -emailChangeCodeExpiry -emailChangeAttempts'
     );
 
     if (!user) {
@@ -390,6 +405,20 @@ const updateProfile = async (req, res) => {
       return res.status(400).json({
         success: false,
         message: 'Username is required'
+      });
+    }
+
+    if (WHITESPACE_REGEX.test(username)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Username tidak boleh mengandung spasi'
+      });
+    }
+
+    if (username.length < 3) {
+      return res.status(400).json({
+        success: false,
+        message: 'Username minimal 3 karakter'
       });
     }
 

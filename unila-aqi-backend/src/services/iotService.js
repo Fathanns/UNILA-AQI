@@ -495,18 +495,33 @@ class IoTService {
       updatedAt: device.updatedAt || timestamp,
     };
 
-    const formatted = formatLastEdited(device);
+    const formattedForSuperAdmin = formatLastEdited(device, { includeAdminId: true });
+    const formattedForAdmin = formatLastEdited(device, { includeAdminId: false });
 
-    // Kirim apiEndpoint, description, & audit edit hanya ke socket admin yang terverifikasi.
-    this.io.to('admins').emit('iot-device-updated', {
+    // Super Admin menerima audit edit beserta ID akun pengedit (jika ada).
+    this.io.to('super_admins').emit('iot-device-updated', {
       action,
       deviceId,
       device: {
         ...baseDevice,
         description: device.description ?? null,
         apiEndpoint: device.apiEndpoint,
-        lastEditedAt: formatted.lastEditedAt || null,
-        lastEditedBy: formatted.lastEditedBy || null,
+        lastEditedAt: formattedForSuperAdmin.lastEditedAt || null,
+        lastEditedBy: formattedForSuperAdmin.lastEditedBy || null,
+      },
+      timestamp,
+    });
+
+    // Admin biasa menerima audit edit tanpa ID akun.
+    this.io.to('admins').except('super_admins').emit('iot-device-updated', {
+      action,
+      deviceId,
+      device: {
+        ...baseDevice,
+        description: device.description ?? null,
+        apiEndpoint: device.apiEndpoint,
+        lastEditedAt: formattedForAdmin.lastEditedAt || null,
+        lastEditedBy: formattedForAdmin.lastEditedBy || null,
       },
       timestamp,
     });

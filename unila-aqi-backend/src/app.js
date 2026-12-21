@@ -14,7 +14,7 @@ const {
   optionalAdminMiddleware,
 } = require('./middleware/authMiddleware');
 const { verifyToken } = require('./utils/auth');
-const { formatLastEdited } = require('./utils/editAudit');
+const { formatLastEdited, isSuperAdminReq } = require('./utils/editAudit');
 const { forceRefreshLimiter } = require('./middleware/rateLimiters');
 const seedRoutes = require('./routes/seedRoutes');
 const testRoutes = require('./routes/testRoutes');
@@ -204,6 +204,9 @@ io.use(async (socket, next) => {
 io.on('connection', (socket) => {
   if (socket.data.isAdmin) {
     socket.join('admins');
+    if (socket.data.user?.role === 'super_admin') {
+      socket.join('super_admins');
+    }
     console.log(
       `🔌 Admin connected: ${socket.id} (${socket.data.user?.username || 'admin'}, role: ${socket.data.user?.role})`
     );
@@ -417,12 +420,12 @@ const seedInitialAdmin = async () => {
 let _lastForceRefreshAt = 0;
 const FORCE_REFRESH_COOLDOWN_MS = 2000;
 
-async function _fetchEnrichedRooms(includeHidden = false) {
+async function _fetchEnrichedRooms(includeHidden = false, includeAdminId = false) {
   const filter = includeHidden ? {} : { isVisibleOnDashboard: { $ne: false } };
   const [rooms, devices] = await Promise.all([
     Room.find(filter)
       .populate('building', 'name code')
-      .populate('lastEditedBy', 'name username')
+      .populate('lastEditedBy', 'name username adminId')
       .sort({ name: 1 }),
     IoTDevice.find({}, 'name').lean(),
   ]);
@@ -430,7 +433,7 @@ async function _fetchEnrichedRooms(includeHidden = false) {
     devices.map((d) => [d._id.toString(), d.name])
   );
   return rooms.map((room) => {
-    const obj = formatLastEdited(room);
+    const obj = formatLastEdited(room, { includeAdminId });
     const deviceId = obj.iotDeviceId ? obj.iotDeviceId.toString() : null;
     obj.iotDeviceName = deviceId ? (deviceNameById.get(deviceId) ?? null) : null;
     return obj;
@@ -440,9 +443,10 @@ async function _fetchEnrichedRooms(includeHidden = false) {
 app.post('/api/force-refresh', forceRefreshLimiter, optionalAdminMiddleware, async (req, res) => {
   try {
     const includeHidden = Boolean(req.isAdmin);
+    const includeAdminId = isSuperAdminReq(req);
     const now = Date.now();
     if (now - _lastForceRefreshAt < FORCE_REFRESH_COOLDOWN_MS) {
-      const rooms = await _fetchEnrichedRooms(includeHidden);
+      const rooms = await _fetchEnrichedRooms(includeHidden, includeAdminId);
       return res.json({
         success: true,
         throttled: true,
@@ -454,7 +458,7 @@ app.post('/api/force-refresh', forceRefreshLimiter, optionalAdminMiddleware, asy
     _lastForceRefreshAt = now;
 
     const result = await iotService.forcePollAll();
-    const rooms = await _fetchEnrichedRooms(includeHidden);
+    const rooms = await _fetchEnrichedRooms(includeHidden, includeAdminId);
 
     res.json({
       success: true,
@@ -503,6 +507,7 @@ mongoose
   .connect(process.env.MONGODB_URI, {
     dbName: DB_NAME,
     serverSelectionTimeoutMS: 15000, // toleransi cold start Atlas
+    family: 4, // Paksa IPv4 agar tidak terjebak DNS64/NAT64 (64:ff9b::)
   })
   .then(async () => {
     console.log('✅ Connected to MongoDB Atlas');
@@ -515,6 +520,13 @@ mongoose
       console.log('✅ Building indexes synced (code sparse)');
     } catch (syncErr) {
       console.error('⚠️  Building index sync warning:', syncErr.message);
+    }
+
+    try {
+      await User.syncIndexes();
+      console.log('✅ User indexes synced (adminId sparse)');
+    } catch (syncErr) {
+      console.error('⚠️  User index sync warning:', syncErr.message);
     }
 
     // Seed admin awal (jika belum ada) & sync nama gedung pada ruangan
