@@ -28,7 +28,9 @@ const authMiddleware = async (req, res, next) => {
     }
 
     // Cek status akun & tokenVersion di database agar token yang dicabut langsung ditolak
-    const user = await User.findById(decoded.id).select('name username adminId role isActive tokenVersion');
+    const user = await User.findById(decoded.id).select(
+      'name adminId username role isActive tokenVersion'
+    );
 
     if (!user || !user.isActive) {
       return res.status(401).json({
@@ -49,12 +51,13 @@ const authMiddleware = async (req, res, next) => {
 
     // Gunakan role & username terbaru dari database
     const trimmedName = (user.name || '').trim();
+    const trimmedAdminId = typeof user.adminId === 'string' ? user.adminId.trim() : '';
     req.user = {
       id: user._id.toString(),
       name: trimmedName,
+      adminId: trimmedAdminId || null,
       displayName: trimmedName || user.username,
       username: user.username,
-      adminId: typeof user.adminId === 'string' && user.adminId.trim() ? user.adminId : null,
       role: user.role,
       tokenVersion: currentVersion
     };
@@ -109,7 +112,9 @@ const optionalAdminMiddleware = async (req, res, next) => {
       return next();
     }
 
-    const user = await User.findById(decoded.id).select('username role isActive tokenVersion');
+    const user = await User.findById(decoded.id).select(
+      'name adminId username role isActive tokenVersion'
+    );
     if (!user || !user.isActive) {
       return next();
     }
@@ -121,9 +126,14 @@ const optionalAdminMiddleware = async (req, res, next) => {
     }
 
     if (ADMIN_ROLES.includes(user.role)) {
+      const trimmedName = (user.name || '').trim();
+      const trimmedAdminId = typeof user.adminId === 'string' ? user.adminId.trim() : '';
       req.isAdmin = true;
       req.user = {
         id: user._id.toString(),
+        name: trimmedName,
+        adminId: trimmedAdminId || null,
+        displayName: trimmedName || user.username,
         username: user.username,
         role: user.role,
         tokenVersion: currentVersion

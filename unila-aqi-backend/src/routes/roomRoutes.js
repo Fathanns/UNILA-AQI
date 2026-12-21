@@ -7,6 +7,13 @@ const SensorData = require('../models/SensorData');
 const IoTDevice = require('../models/IoTDevice');
 const { formatLastEdited, isSuperAdminReq } = require('../utils/editAudit');
 const {
+  buildRoomSnapshot,
+  ensureInitialHistory,
+  recordChangeHistory,
+  getFormattedChangeHistory,
+  deleteEntityChangeHistory,
+} = require('../utils/changeHistory');
+const {
   authMiddleware,
   adminMiddleware,
   optionalAdminMiddleware,
@@ -61,35 +68,70 @@ const broadcastRoomUpdate = async (
         ? preResolvedDeviceName
         : await resolveDeviceName(room.iotDeviceId);
 
+    const adminFormatted = formatLastEdited(room, { includeAdminId: false });
+    const superAdminFormatted = formatLastEdited(room, { includeAdminId: true });
+
+    const baseRoomPayload = {
+      id: room._id,
+      name: room.name,
+      buildingId: room.building,
+      buildingName: room.buildingName,
+      iotDeviceId: room.iotDeviceId,
+      iotDeviceName: iotDeviceName,
+      isVisibleOnDashboard: room.isVisibleOnDashboard !== false,
+      currentAQI: room.currentAQI,
+      currentData: room.currentData,
+      createdAt: room.createdAt,
+      updatedAt: room.updatedAt
+    };
+
+    const nowTs = new Date();
     const updateData = {
       action: action,
+      room: baseRoomPayload,
+      oldData: oldData,
+      timestamp: nowTs
+    };
+    const adminUpdateData = {
+      action: action,
       room: {
-        id: room._id,
-        name: room.name,
-        buildingId: room.building,
-        buildingName: room.buildingName,
-        iotDeviceId: room.iotDeviceId,
-        iotDeviceName: iotDeviceName,
-        isVisibleOnDashboard: room.isVisibleOnDashboard !== false,
-        currentAQI: room.currentAQI,
-        currentData: room.currentData,
-        createdAt: room.createdAt,
-        updatedAt: room.updatedAt
+        ...baseRoomPayload,
+        lastEditedAt: room.lastEditedAt || null,
+        lastEditedBy: adminFormatted.lastEditedBy || null,
       },
       oldData: oldData,
-      timestamp: new Date()
+      timestamp: nowTs
+    };
+    const superAdminUpdateData = {
+      action: action,
+      room: {
+        ...baseRoomPayload,
+        lastEditedAt: room.lastEditedAt || null,
+        lastEditedBy: superAdminFormatted.lastEditedBy || null,
+      },
+      oldData: oldData,
+      timestamp: nowTs
     };
 
     const isVisible = room.isVisibleOnDashboard !== false;
     const roomIdStr = room._id.toString();
 
     if (isVisible) {
-      io.to(roomIdStr).emit('room-updated', updateData);
-      io.emit('dashboard-room-updated', updateData);
+      io.to(roomIdStr).except('admins').emit('room-updated', updateData);
+      io.except('admins').emit('dashboard-room-updated', updateData);
+
+      io.to('admins').except('super_admins').emit('room-updated', adminUpdateData);
+      io.to('admins').except('super_admins').emit('dashboard-room-updated', adminUpdateData);
+
+      io.to('super_admins').emit('room-updated', superAdminUpdateData);
+      io.to('super_admins').emit('dashboard-room-updated', superAdminUpdateData);
     } else {
       // Data lengkap ruangan tersembunyi hanya dikirim ke socket admin terverifikasi.
-      io.to('admins').emit('room-updated', updateData);
-      io.to('admins').emit('dashboard-room-updated', updateData);
+      io.to('admins').except('super_admins').emit('room-updated', adminUpdateData);
+      io.to('admins').except('super_admins').emit('dashboard-room-updated', adminUpdateData);
+
+      io.to('super_admins').emit('room-updated', superAdminUpdateData);
+      io.to('super_admins').emit('dashboard-room-updated', superAdminUpdateData);
 
       // Saat ruangan baru saja disembunyikan, kirim sinyal minimal tanpa angka sensor
       // agar dashboard pengunjung langsung menyembunyikan kartu & melepas topik FCM.
@@ -153,6 +195,7 @@ const broadcastRoomUpdate = async (
 // Hanya 2 query paralel, jadi tidak menambah latency berarti.
 router.get('/', optionalAdminMiddleware, async (req, res) => {
   try {
+    const includeAdminId = isSuperAdminReq(req);
     const [rooms, devices] = await Promise.all([
       Room.find(getRoomVisibilityFilter(req.isAdmin))
         .populate('building', 'name code')
@@ -165,7 +208,6 @@ router.get('/', optionalAdminMiddleware, async (req, res) => {
       devices.map((device) => [device._id.toString(), device.name])
     );
 
-    const includeAdminId = isSuperAdminReq(req);
     const data = rooms.map((room) =>
       withDeviceName(formatLastEdited(room, { includeAdminId }), deviceNameById)
     );
@@ -393,6 +435,63 @@ router.post('/:id/reset-demo', authMiddleware, adminMiddleware, async (req, res)
 // ROUTE UMUM
 // ============================================================
 
+// GET change history of a room (admin only)
+router.get('/:id/history', authMiddleware, adminMiddleware, async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Format ID ruangan tidak valid'
+      });
+    }
+
+    const room = await Room.findById(req.params.id).populate(
+      'lastEditedBy',
+      'name username adminId'
+    );
+
+    if (!room) {
+      return res.status(404).json({
+        success: false,
+        message: 'Ruangan tidak ditemukan'
+      });
+    }
+
+    const iotDeviceName = await resolveDeviceName(room.iotDeviceId);
+    await ensureInitialHistory({
+      entityType: 'room',
+      entityId: room._id,
+      snapshot: buildRoomSnapshot(room, iotDeviceName),
+      createdAt: room.createdAt,
+      editedBy: room.lastEditedBy,
+      editedByName: room.lastEditedByName,
+      editedByAdminId:
+        room.lastEditedBy?.adminId || room.lastEditedByAdminId || null,
+    });
+
+    const history = await getFormattedChangeHistory({
+      entityType: 'room',
+      entityId: room._id,
+      includeAdminId: isSuperAdminReq(req),
+    });
+
+    res.json({
+      success: true,
+      entityType: 'room',
+      entityId: room._id.toString(),
+      entityName: room.name,
+      count: history.length,
+      data: history,
+    });
+  } catch (error) {
+    console.error('Error fetching room history:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Gagal memuat historis perubahan ruangan'
+    });
+  }
+});
+
 // GET single room
 router.get('/:id', optionalAdminMiddleware, async (req, res) => {
   try {
@@ -403,6 +502,7 @@ router.get('/:id', optionalAdminMiddleware, async (req, res) => {
       });
     }
 
+    const includeAdminId = isSuperAdminReq(req);
     const room = await Room.findById(req.params.id)
       .populate('building', 'name code')
       .populate('lastEditedBy', 'name username adminId');
@@ -415,7 +515,7 @@ router.get('/:id', optionalAdminMiddleware, async (req, res) => {
     }
 
     // ✅ Konsisten dengan GET / — sertakan nama device.
-    const roomObj = formatLastEdited(room, { includeAdminId: isSuperAdminReq(req) });
+    const roomObj = formatLastEdited(room, { includeAdminId });
     roomObj.iotDeviceName = await resolveDeviceName(room.iotDeviceId);
 
     res.json({
@@ -486,11 +586,23 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
 
     await room.save();
 
+    const createdDeviceName = await resolveDeviceName(room.iotDeviceId);
+    await recordChangeHistory({
+      io,
+      entityType: 'room',
+      entityId: room._id,
+      action: 'create',
+      isInitial: true,
+      snapshot: buildRoomSnapshot(room, createdDeviceName),
+      editedAt: room.createdAt,
+      user: req.user,
+    });
+
     building.roomCount = await Room.countDocuments({ building: buildingId });
     await building.save();
 
-    if (io) broadcastRoomUpdate(io, room, 'created');
-
+    await room.populate('lastEditedBy', 'name username adminId');
+    if (io) broadcastRoomUpdate(io, room, 'created', null, createdDeviceName);
     res.status(201).json({
       success: true,
       message: 'Room created successfully',
@@ -510,10 +622,18 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
     const { name, buildingId, iotDeviceId } = req.body;
     const io = req.app.get('socketio');
 
-    const room = await Room.findById(req.params.id).populate('building', 'name');
+    const room = await Room.findById(req.params.id)
+      .populate('building', 'name')
+      .populate('lastEditedBy', 'name username adminId');
     if (!room) {
       return res.status(404).json({ success: false, message: 'Room not found' });
     }
+
+    const preEditDeviceName = await resolveDeviceName(room.iotDeviceId);
+    const preEditSnapshot = buildRoomSnapshot(room, preEditDeviceName);
+    const preEditLastEditedBy = room.lastEditedBy;
+    const preEditLastEditedByName = room.lastEditedByName;
+    const preEditLastEditedByAdminId = room.lastEditedByAdminId || null;
 
     const oldData = {
       name: room.name,
@@ -613,7 +733,29 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
     room.lastEditedByAdminId = req.user?.adminId || null;
     room.updatedAt = editNow;
 
+    await ensureInitialHistory({
+      entityType: 'room',
+      entityId: room._id,
+      snapshot: preEditSnapshot,
+      createdAt: room.createdAt,
+      editedBy: preEditLastEditedBy,
+      editedByName: preEditLastEditedByName,
+      editedByAdminId:
+        preEditLastEditedBy?.adminId || preEditLastEditedByAdminId || null,
+    });
+
     await room.save();
+
+    const updatedDeviceName = await resolveDeviceName(room.iotDeviceId);
+    await recordChangeHistory({
+      io,
+      entityType: 'room',
+      entityId: room._id,
+      action: 'update',
+      snapshot: buildRoomSnapshot(room, updatedDeviceName),
+      editedAt: editNow,
+      user: req.user,
+    });
 
     let deviceFetchStatus = null;
 
@@ -688,8 +830,9 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       }
     }
 
+    await room.populate('lastEditedBy', 'name username adminId');
     if (io) {
-      broadcastRoomUpdate(io, room, 'updated', oldData);
+      broadcastRoomUpdate(io, room, 'updated', oldData, updatedDeviceName);
 
       if (name && name !== oldData.name) {
         const targetIo = room.isVisibleOnDashboard === false ? io.to('admins') : io;
@@ -721,6 +864,7 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       }
     }
 
+    await room.populate('lastEditedBy', 'name username adminId');
     res.json({
       success: true,
       message: responseMessage,
@@ -747,12 +891,44 @@ router.put('/:id/visibility', authMiddleware, adminMiddleware, async (req, res) 
       });
     }
 
+    const existingRoom = await Room.findById(req.params.id).populate(
+      'lastEditedBy',
+      'name username adminId'
+    );
+    if (!existingRoom) {
+      return res.status(404).json({
+        success: false,
+        message: 'Room not found'
+      });
+    }
+
+    const iotDeviceName = await resolveDeviceName(existingRoom.iotDeviceId);
+    const preToggleSnapshot = buildRoomSnapshot(existingRoom, iotDeviceName);
+    const visibilityChanged =
+      (existingRoom.isVisibleOnDashboard !== false) !== isVisibleOnDashboard;
+
+    await ensureInitialHistory({
+      entityType: 'room',
+      entityId: existingRoom._id,
+      snapshot: preToggleSnapshot,
+      createdAt: existingRoom.createdAt,
+      editedBy: existingRoom.lastEditedBy,
+      editedByName: existingRoom.lastEditedByName,
+      editedByAdminId:
+        existingRoom.lastEditedBy?.adminId || existingRoom.lastEditedByAdminId || null,
+    });
+
+    const editNow = new Date();
     const room = await Room.findByIdAndUpdate(
       req.params.id,
       {
         $set: {
           isVisibleOnDashboard,
-          updatedAt: new Date(),
+          lastEditedAt: editNow,
+          lastEditedBy: req.user?.id || null,
+          lastEditedByName: req.user?.displayName || req.user?.username || null,
+          lastEditedByAdminId: req.user?.adminId || null,
+          updatedAt: editNow,
         },
       },
       { new: true }
@@ -760,14 +936,19 @@ router.put('/:id/visibility', authMiddleware, adminMiddleware, async (req, res) 
       .populate('building', 'name code')
       .populate('lastEditedBy', 'name username adminId');
 
-    if (!room) {
-      return res.status(404).json({
-        success: false,
-        message: 'Room not found'
+    const io = req.app.get('socketio');
+    if (visibilityChanged) {
+      await recordChangeHistory({
+        io,
+        entityType: 'room',
+        entityId: room._id,
+        action: 'update',
+        snapshot: buildRoomSnapshot(room, iotDeviceName),
+        editedAt: editNow,
+        user: req.user,
       });
     }
 
-    const iotDeviceName = await resolveDeviceName(room.iotDeviceId);
     const roomObj = formatLastEdited(room, { includeAdminId: isSuperAdminReq(req) });
     roomObj.iotDeviceName = iotDeviceName;
 
@@ -780,7 +961,6 @@ router.put('/:id/visibility', authMiddleware, adminMiddleware, async (req, res) 
     });
 
     // Broadcast secara non-blocking agar respons HTTP ke pengirim langsung kembali
-    const io = req.app.get('socketio');
     if (io) {
       broadcastRoomUpdate(
         io,
@@ -823,7 +1003,14 @@ router.delete('/:id', authMiddleware, adminMiddleware, async (req, res) => {
     // saat proses penghapusan riwayat SensorData sedang berlangsung.
     await room.deleteOne();
 
-    const sensorDeleteResult = await SensorData.deleteMany({ roomId: room._id });
+    const [sensorDeleteResult] = await Promise.all([
+      SensorData.deleteMany({ roomId: room._id }),
+      deleteEntityChangeHistory({
+        io,
+        entityType: 'room',
+        entityId: room._id,
+      }),
+    ]);
     console.log(
       `🗑️ Deleted room ${room.name} (${room._id}) + ${sensorDeleteResult.deletedCount} SensorData records`
     );
@@ -889,7 +1076,7 @@ router.post('/:id/force-refresh', optionalAdminMiddleware, async (req, res) => {
 
     const room = await Room.findById(roomId)
       .populate('building', 'name code')
-      .populate('lastEditedBy', 'name username adminId');
+      .populate('lastEditedBy', 'name username');
 
     if (!room || (!req.isAdmin && room.isVisibleOnDashboard === false)) {
       return res.status(404).json({ success: false, message: 'Room not found' });
@@ -909,8 +1096,8 @@ router.post('/:id/force-refresh', optionalAdminMiddleware, async (req, res) => {
 
     const freshRoom = await Room.findById(roomId)
       .populate('building', 'name code')
-      .populate('lastEditedBy', 'name username adminId');
-    const roomObj = formatLastEdited(freshRoom || room, { includeAdminId: isSuperAdminReq(req) });
+      .populate('lastEditedBy', 'name username');
+    const roomObj = formatLastEdited(freshRoom || room);
     roomObj.iotDeviceName = await resolveDeviceName(roomObj.iotDeviceId);
 
     res.json({

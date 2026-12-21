@@ -3,25 +3,13 @@ const User = require('../models/User');
 const Building = require('../models/Building');
 const Room = require('../models/Room');
 const IoTDevice = require('../models/IoTDevice');
+const ChangeHistory = require('../models/ChangeHistory');
 const { hashPassword, isNonEmptyString } = require('../utils/auth');
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PASSWORD_COMPLEXITY_REGEX = /^(?=.*[a-zA-Z])(?=.*\d)/;
 const WHITESPACE_REGEX = /\s/;
 const ADMIN_ROLES = ['super_admin', 'admin'];
-
-function validateAdminId(rawAdminId) {
-  if (typeof rawAdminId !== 'string' || rawAdminId.length === 0) {
-    return { valid: false, message: 'ID akun wajib diisi' };
-  }
-  if (WHITESPACE_REGEX.test(rawAdminId)) {
-    return { valid: false, message: 'ID akun tidak boleh mengandung spasi' };
-  }
-  if (rawAdminId.length < 3) {
-    return { valid: false, message: 'ID akun minimal 3 karakter' };
-  }
-  return { valid: true, value: rawAdminId };
-}
 
 const SAFE_USER_SELECT =
   '-password -resetPasswordCode -resetPasswordCodeExpiry -resetPasswordAttempts -emailChangeCode -emailChangeCodeExpiry -emailChangeAttempts';
@@ -80,23 +68,35 @@ const createAdminUser = async (req, res) => {
   try {
     const { name, adminId, username, email, password } = req.body || {};
 
-    if (!isNonEmptyString(name) || !isNonEmptyString(username) || !isNonEmptyString(email) || !isNonEmptyString(password)) {
+    if (
+      !isNonEmptyString(name) ||
+      !isNonEmptyString(adminId) ||
+      !isNonEmptyString(username) ||
+      !isNonEmptyString(email) ||
+      !isNonEmptyString(password)
+    ) {
       return res.status(400).json({
         success: false,
         message: 'Nama, ID akun, username, email, dan password wajib diisi',
       });
     }
 
-    const adminIdCheck = validateAdminId(adminId);
-    if (!adminIdCheck.valid) {
+    if (WHITESPACE_REGEX.test(adminId)) {
       return res.status(400).json({
         success: false,
-        message: adminIdCheck.message,
+        message: 'ID akun tidak boleh mengandung spasi',
       });
     }
-    const exactAdminId = adminIdCheck.value;
+
+    if (WHITESPACE_REGEX.test(username)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Username tidak boleh mengandung spasi',
+      });
+    }
 
     const trimmedName = name.trim();
+    const trimmedAdminId = adminId.trim();
     const trimmedUsername = username.trim();
     const normalizedEmail = email.trim().toLowerCase();
 
@@ -107,17 +107,10 @@ const createAdminUser = async (req, res) => {
       });
     }
 
-    if (WHITESPACE_REGEX.test(username)) {
+    if (trimmedAdminId.length < 3) {
       return res.status(400).json({
         success: false,
-        message: 'Username tidak boleh mengandung spasi',
-      });
-    }
-
-    if (WHITESPACE_REGEX.test(username)) {
-      return res.status(400).json({
-        success: false,
-        message: 'Username tidak boleh mengandung spasi',
+        message: 'ID akun minimal 3 karakter',
       });
     }
 
@@ -142,7 +135,7 @@ const createAdminUser = async (req, res) => {
       });
     }
 
-    const existingAdminId = await User.findOne({ adminId: exactAdminId });
+    const existingAdminId = await User.findOne({ adminId: trimmedAdminId });
     if (existingAdminId) {
       return res.status(409).json({
         success: false,
@@ -169,7 +162,7 @@ const createAdminUser = async (req, res) => {
     const hashedPassword = await hashPassword(password);
     const newAdmin = new User({
       name: trimmedName,
-      adminId: exactAdminId,
+      adminId: trimmedAdminId,
       username: trimmedUsername,
       email: normalizedEmail,
       password: hashedPassword,
@@ -213,9 +206,10 @@ const createAdminUser = async (req, res) => {
       const dupField = Object.keys(error.keyPattern || {})[0];
       return res.status(409).json({
         success: false,
-        message: dupField === 'adminId'
-          ? 'ID akun sudah digunakan'
-          : 'Username atau email sudah terdaftar',
+        message:
+          dupField === 'adminId'
+            ? 'ID akun sudah digunakan'
+            : 'ID akun, username, atau email sudah terdaftar',
       });
     }
     res.status(500).json({
@@ -254,23 +248,34 @@ const updateAdminUser = async (req, res) => {
       });
     }
 
-    if (!isNonEmptyString(name) || !isNonEmptyString(username) || !isNonEmptyString(email)) {
+    if (
+      !isNonEmptyString(name) ||
+      !isNonEmptyString(adminId) ||
+      !isNonEmptyString(username) ||
+      !isNonEmptyString(email)
+    ) {
       return res.status(400).json({
         success: false,
         message: 'Nama, ID akun, username, dan email wajib diisi',
       });
     }
 
-    const adminIdCheck = validateAdminId(adminId);
-    if (!adminIdCheck.valid) {
+    if (WHITESPACE_REGEX.test(adminId)) {
       return res.status(400).json({
         success: false,
-        message: adminIdCheck.message,
+        message: 'ID akun tidak boleh mengandung spasi',
       });
     }
-    const exactAdminId = adminIdCheck.value;
+
+    if (WHITESPACE_REGEX.test(username)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Username tidak boleh mengandung spasi',
+      });
+    }
 
     const trimmedName = name.trim();
+    const trimmedAdminId = adminId.trim();
     const trimmedUsername = username.trim();
     const normalizedEmail = email.trim().toLowerCase();
 
@@ -278,6 +283,13 @@ const updateAdminUser = async (req, res) => {
       return res.status(400).json({
         success: false,
         message: 'Nama minimal 2 karakter',
+      });
+    }
+
+    if (trimmedAdminId.length < 3) {
+      return res.status(400).json({
+        success: false,
+        message: 'ID akun minimal 3 karakter',
       });
     }
 
@@ -305,11 +317,9 @@ const updateAdminUser = async (req, res) => {
       }
     }
 
-    const oldAdminId = typeof target.adminId === 'string' ? target.adminId : '';
-    const adminIdChanged = exactAdminId !== oldAdminId;
-    if (adminIdChanged) {
+    if (trimmedAdminId !== (target.adminId || '').trim()) {
       const existingAdminId = await User.findOne({
-        adminId: exactAdminId,
+        adminId: trimmedAdminId,
         _id: { $ne: target._id },
       });
       if (existingAdminId) {
@@ -346,12 +356,19 @@ const updateAdminUser = async (req, res) => {
       }
     }
 
-    const oldDisplayName = (target.name || '').trim() || target.username;
+    const oldName = (target.name || '').trim();
+    const oldDisplayName = oldName || target.username;
+    const oldAdminId = (target.adminId || '').trim();
+    const nameChanged = trimmedName !== oldName;
     const usernameChanged = trimmedUsername !== target.username;
     const emailChanged = normalizedEmail !== (target.email || '').trim().toLowerCase();
+    // Jika Super Admin hanya mengubah ID akun (adminId), jangan cabut sesi / force logout
+    // karena ID akun tidak ditampilkan di sisi admin biasa.
+    const shouldRevokeSession =
+      nameChanged || usernameChanged || emailChanged || hasNewPassword;
 
     target.name = trimmedName;
-    target.adminId = exactAdminId;
+    target.adminId = trimmedAdminId;
     target.username = trimmedUsername;
     target.email = normalizedEmail;
     if (usernameChanged) {
@@ -364,32 +381,21 @@ const updateAdminUser = async (req, res) => {
       target.password = await hashPassword(password);
       target.hasChangedPassword = false;
     }
-    target.tokenVersion = (target.tokenVersion ?? 0) + 1;
+    if (shouldRevokeSession) {
+      target.tokenVersion = (target.tokenVersion ?? 0) + 1;
+    }
     await target.save();
 
     const newDisplayName = (target.name || '').trim() || target.username;
-    if (adminIdChanged) {
-      await Promise.all([
-        Building.updateMany(
-          { lastEditedBy: target._id },
-          { $set: { lastEditedByAdminId: exactAdminId } }
-        ),
-        Room.updateMany(
-          { lastEditedBy: target._id },
-          { $set: { lastEditedByAdminId: exactAdminId } }
-        ),
-        IoTDevice.updateMany(
-          { lastEditedBy: target._id },
-          { $set: { lastEditedByAdminId: exactAdminId } }
-        ),
-      ]);
+    if (shouldRevokeSession) {
+      emitSessionRevoked(req, target._id, target.tokenVersion, 'admin-updated');
     }
-    emitSessionRevoked(req, target._id, target.tokenVersion, 'admin-updated');
     emitAdminUsersUpdated(req, {
       action: 'updated',
       userId: target._id.toString(),
       name: newDisplayName,
-      nameChanged: oldDisplayName !== newDisplayName || adminIdChanged,
+      adminId: target.adminId || '',
+      nameChanged: oldDisplayName !== newDisplayName || oldAdminId !== trimmedAdminId,
     });
 
     res.json({
@@ -414,9 +420,10 @@ const updateAdminUser = async (req, res) => {
       const dupField = Object.keys(error.keyPattern || {})[0];
       return res.status(409).json({
         success: false,
-        message: dupField === 'adminId'
-          ? 'ID akun sudah digunakan'
-          : 'Username atau email sudah terdaftar',
+        message:
+          dupField === 'adminId'
+            ? 'ID akun sudah digunakan'
+            : 'ID akun, username, atau email sudah terdaftar',
       });
     }
     res.status(500).json({
@@ -626,39 +633,35 @@ const deleteAdminUser = async (req, res) => {
     const deletedDisplayName = (target.name || '').trim() || target.username;
     const deletedAdminId =
       typeof target.adminId === 'string' && target.adminId.trim()
-        ? target.adminId
+        ? target.adminId.trim()
         : null;
     const deletedId = target._id;
 
-    // Sinkronkan snapshot nama & ID akun terakhir sebelum akun dihapus agar
-    // riwayat "Diedit oleh" tetap menampilkan nama (serta ID untuk Super Admin).
+    // Sinkronkan snapshot nama terakhir (dan adminId jika ada) sebelum akun dihapus agar
+    // riwayat "Diedit oleh" dan Historis Perubahan tetap menampilkan identitas terakhir akun tersebut.
+    const entitySnapshotSet = { lastEditedByName: deletedDisplayName };
+    const historySnapshotSet = { editedByName: deletedDisplayName };
+    if (deletedAdminId) {
+      entitySnapshotSet.lastEditedByAdminId = deletedAdminId;
+      historySnapshotSet.editedByAdminId = deletedAdminId;
+    }
+
     await Promise.all([
       Building.updateMany(
         { lastEditedBy: deletedId },
-        {
-          $set: {
-            lastEditedByName: deletedDisplayName,
-            lastEditedByAdminId: deletedAdminId,
-          },
-        }
+        { $set: entitySnapshotSet }
       ),
       Room.updateMany(
         { lastEditedBy: deletedId },
-        {
-          $set: {
-            lastEditedByName: deletedDisplayName,
-            lastEditedByAdminId: deletedAdminId,
-          },
-        }
+        { $set: entitySnapshotSet }
       ),
       IoTDevice.updateMany(
         { lastEditedBy: deletedId },
-        {
-          $set: {
-            lastEditedByName: deletedDisplayName,
-            lastEditedByAdminId: deletedAdminId,
-          },
-        }
+        { $set: entitySnapshotSet }
+      ),
+      ChangeHistory.updateMany(
+        { editedBy: deletedId },
+        { $set: historySnapshotSet }
       ),
     ]);
 

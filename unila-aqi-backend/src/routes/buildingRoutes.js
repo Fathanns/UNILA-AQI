@@ -1,20 +1,34 @@
 const express = require('express');
+const mongoose = require('mongoose');
 const router = express.Router();
 const Building = require('../models/Building');
 const Room = require('../models/Room');
-const { authMiddleware, adminMiddleware, optionalAdminMiddleware } = require('../middleware/authMiddleware');
+const {
+  authMiddleware,
+  adminMiddleware,
+  optionalAdminMiddleware,
+} = require('../middleware/authMiddleware');
 const { formatLastEdited, isSuperAdminReq } = require('../utils/editAudit');
+const {
+  buildBuildingSnapshot,
+  ensureInitialHistory,
+  recordChangeHistory,
+  getFormattedChangeHistory,
+  deleteEntityChangeHistory,
+} = require('../utils/changeHistory');
 
 // GET all buildings (public)
 router.get('/', optionalAdminMiddleware, async (req, res) => {
   try {
     const includeAdminId = isSuperAdminReq(req);
-    const buildings = await Building.find().populate('lastEditedBy', 'name username adminId').sort({ name: 1 });
+    const buildings = await Building.find()
+      .populate('lastEditedBy', 'name username adminId')
+      .sort({ name: 1 });
 
     res.json({
       success: true,
       count: buildings.length,
-      data: buildings.map((b) => formatLastEdited(b, { includeAdminId }))
+      data: buildings.map((item) => formatLastEdited(item, { includeAdminId }))
     });
   } catch (error) {
     console.error('Error fetching buildings:', error);
@@ -25,11 +39,70 @@ router.get('/', optionalAdminMiddleware, async (req, res) => {
   }
 });
 
+// GET change history of a building (admin only)
+router.get('/:id/history', authMiddleware, adminMiddleware, async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Format ID gedung tidak valid'
+      });
+    }
+
+    const building = await Building.findById(req.params.id).populate(
+      'lastEditedBy',
+      'name username adminId'
+    );
+
+    if (!building) {
+      return res.status(404).json({
+        success: false,
+        message: 'Gedung tidak ditemukan'
+      });
+    }
+
+    await ensureInitialHistory({
+      entityType: 'building',
+      entityId: building._id,
+      snapshot: buildBuildingSnapshot(building),
+      createdAt: building.createdAt,
+      editedBy: building.lastEditedBy,
+      editedByName: building.lastEditedByName,
+      editedByAdminId:
+        building.lastEditedBy?.adminId || building.lastEditedByAdminId || null,
+    });
+
+    const history = await getFormattedChangeHistory({
+      entityType: 'building',
+      entityId: building._id,
+      includeAdminId: isSuperAdminReq(req),
+    });
+
+    res.json({
+      success: true,
+      entityType: 'building',
+      entityId: building._id.toString(),
+      entityName: building.name,
+      count: history.length,
+      data: history,
+    });
+  } catch (error) {
+    console.error('Error fetching building history:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Gagal memuat historis perubahan gedung'
+    });
+  }
+});
+
 // GET single building (public)
 router.get('/:id', optionalAdminMiddleware, async (req, res) => {
   try {
     const includeAdminId = isSuperAdminReq(req);
-    const building = await Building.findById(req.params.id).populate('lastEditedBy', 'name username adminId');
+    const building = await Building.findById(req.params.id).populate(
+      'lastEditedBy',
+      'name username adminId'
+    );
 
     if (!building) {
       return res.status(404).json({
@@ -71,9 +144,7 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
     }
 
     const normalizedCode = String(code).toUpperCase().trim();
-    const existingCode = await Building.findOne({
-      code: normalizedCode
-    });
+    const existingCode = await Building.findOne({ code: normalizedCode });
     if (existingCode) {
       return res.status(400).json({
         success: false,
@@ -101,6 +172,17 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
     await building.save();
 
     const io = req.app.get('socketio');
+    await recordChangeHistory({
+      io,
+      entityType: 'building',
+      entityId: building._id,
+      action: 'create',
+      isInitial: true,
+      snapshot: buildBuildingSnapshot(building),
+      editedAt: now,
+      user: req.user,
+    });
+
     if (io) {
       io.emit('building-updated', {
         action: 'created',
@@ -112,6 +194,7 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
       });
     }
 
+    await building.populate('lastEditedBy', 'name username adminId');
     res.status(201).json({
       success: true,
       message: 'Gedung berhasil dibuat',
@@ -142,7 +225,10 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
   try {
     const { name, code, description } = req.body;
 
-    const building = await Building.findById(req.params.id);
+    const building = await Building.findById(req.params.id).populate(
+      'lastEditedBy',
+      'name username adminId'
+    );
     if (!building) {
       return res.status(404).json({
         success: false,
@@ -151,18 +237,28 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
     }
 
     const oldName = building.name;
+    const preEditSnapshot = buildBuildingSnapshot(building);
+    const preEditLastEditedBy = building.lastEditedBy;
+    const preEditLastEditedByName = building.lastEditedByName;
+    const preEditLastEditedByAdminId = building.lastEditedByAdminId || null;
 
-    if (!code || !String(code).trim()) {
+    if (code !== undefined && !String(code).trim()) {
+      return res.status(400).json({
+        success: false,
+        message: 'Kode gedung wajib diisi'
+      });
+    }
+    if (code === undefined && !building.code) {
       return res.status(400).json({
         success: false,
         message: 'Kode gedung wajib diisi'
       });
     }
 
-    const normalizedCode = String(code).toUpperCase().trim();
+    const normalizedCode = code !== undefined ? String(code).toUpperCase().trim() : null;
 
     // Cek duplikat code jika berubah
-    if (normalizedCode !== building.code) {
+    if (normalizedCode && normalizedCode !== building.code) {
       const existing = await Building.findOne({
         code: normalizedCode,
         _id: { $ne: building._id }
@@ -176,7 +272,7 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
     }
 
     if (name && name.trim()) building.name = name.trim();
-    building.code = normalizedCode;
+    if (normalizedCode) building.code = normalizedCode;
 
     if (description !== undefined) {
       building.description = description && description.trim()
@@ -190,7 +286,28 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
     building.lastEditedByName = req.user?.displayName || req.user?.username || null;
     building.lastEditedByAdminId = req.user?.adminId || null;
 
+    await ensureInitialHistory({
+      entityType: 'building',
+      entityId: building._id,
+      snapshot: preEditSnapshot,
+      createdAt: building.createdAt,
+      editedBy: preEditLastEditedBy,
+      editedByName: preEditLastEditedByName,
+      editedByAdminId:
+        preEditLastEditedBy?.adminId || preEditLastEditedByAdminId || null,
+    });
+
     await building.save();
+
+    await recordChangeHistory({
+      io: req.app.get('socketio'),
+      entityType: 'building',
+      entityId: building._id,
+      action: 'update',
+      snapshot: buildBuildingSnapshot(building),
+      editedAt: now,
+      user: req.user,
+    });
 
     // Sinkronkan buildingName di semua Room terkait saat nama berubah
     if (oldName !== building.name) {
@@ -215,6 +332,7 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       });
     }
 
+    await building.populate('lastEditedBy', 'name username adminId');
     res.json({
       success: true,
       message: 'Gedung berhasil diperbarui',
@@ -265,6 +383,11 @@ router.delete('/:id', authMiddleware, adminMiddleware, async (req, res) => {
     await building.deleteOne();
 
     const io = req.app.get('socketio');
+    await deleteEntityChangeHistory({
+      io,
+      entityType: 'building',
+      entityId: building._id,
+    });
     if (io) {
       io.emit('building-updated', {
         action: 'deleted',
