@@ -14,7 +14,7 @@ const {
   optionalAdminMiddleware,
 } = require('./middleware/authMiddleware');
 const { verifyToken } = require('./utils/auth');
-const { formatLastEdited } = require('./utils/editAudit');
+const { formatLastEdited, isSuperAdminReq } = require('./utils/editAudit');
 const { forceRefreshLimiter } = require('./middleware/rateLimiters');
 const seedRoutes = require('./routes/seedRoutes');
 const testRoutes = require('./routes/testRoutes');
@@ -420,12 +420,12 @@ const seedInitialAdmin = async () => {
 let _lastForceRefreshAt = 0;
 const FORCE_REFRESH_COOLDOWN_MS = 2000;
 
-async function _fetchEnrichedRooms(includeHidden = false) {
+async function _fetchEnrichedRooms(includeHidden = false, { includeAdminId = false } = {}) {
   const filter = includeHidden ? {} : { isVisibleOnDashboard: { $ne: false } };
   const [rooms, devices] = await Promise.all([
     Room.find(filter)
       .populate('building', 'name code')
-      .populate('lastEditedBy', 'name username')
+      .populate('lastEditedBy', 'name username adminId')
       .sort({ name: 1 }),
     IoTDevice.find({}, 'name').lean(),
   ]);
@@ -433,7 +433,7 @@ async function _fetchEnrichedRooms(includeHidden = false) {
     devices.map((d) => [d._id.toString(), d.name])
   );
   return rooms.map((room) => {
-    const obj = formatLastEdited(room);
+    const obj = formatLastEdited(room, { includeAdminId });
     const deviceId = obj.iotDeviceId ? obj.iotDeviceId.toString() : null;
     obj.iotDeviceName = deviceId ? (deviceNameById.get(deviceId) ?? null) : null;
     return obj;
@@ -443,9 +443,10 @@ async function _fetchEnrichedRooms(includeHidden = false) {
 app.post('/api/force-refresh', forceRefreshLimiter, optionalAdminMiddleware, async (req, res) => {
   try {
     const includeHidden = Boolean(req.isAdmin);
+    const includeAdminId = isSuperAdminReq(req);
     const now = Date.now();
     if (now - _lastForceRefreshAt < FORCE_REFRESH_COOLDOWN_MS) {
-      const rooms = await _fetchEnrichedRooms(includeHidden);
+      const rooms = await _fetchEnrichedRooms(includeHidden, { includeAdminId });
       return res.json({
         success: true,
         throttled: true,
@@ -457,7 +458,7 @@ app.post('/api/force-refresh', forceRefreshLimiter, optionalAdminMiddleware, asy
     _lastForceRefreshAt = now;
 
     const result = await iotService.forcePollAll();
-    const rooms = await _fetchEnrichedRooms(includeHidden);
+    const rooms = await _fetchEnrichedRooms(includeHidden, { includeAdminId });
 
     res.json({
       success: true,

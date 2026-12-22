@@ -1076,7 +1076,7 @@ router.post('/:id/force-refresh', optionalAdminMiddleware, async (req, res) => {
 
     const room = await Room.findById(roomId)
       .populate('building', 'name code')
-      .populate('lastEditedBy', 'name username');
+      .populate('lastEditedBy', 'name username adminId');
 
     if (!room || (!req.isAdmin && room.isVisibleOnDashboard === false)) {
       return res.status(404).json({ success: false, message: 'Room not found' });
@@ -1096,8 +1096,10 @@ router.post('/:id/force-refresh', optionalAdminMiddleware, async (req, res) => {
 
     const freshRoom = await Room.findById(roomId)
       .populate('building', 'name code')
-      .populate('lastEditedBy', 'name username');
-    const roomObj = formatLastEdited(freshRoom || room);
+      .populate('lastEditedBy', 'name username adminId');
+    const roomObj = formatLastEdited(freshRoom || room, {
+      includeAdminId: isSuperAdminReq(req),
+    });
     roomObj.iotDeviceName = await resolveDeviceName(roomObj.iotDeviceId);
 
     res.json({
