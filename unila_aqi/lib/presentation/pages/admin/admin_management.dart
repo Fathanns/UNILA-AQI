@@ -1492,7 +1492,7 @@ class _AddEditAdminScreenState extends State<AddEditAdminScreen> {
                               '• Username minimal 3 karakter tanpa spasi dan belum digunakan\n'
                               '• Email valid dan belum terdaftar di akun lain\n'
                               '• Password opsional. Jika diisi minimal 8 karakter, kombinasi huruf dan angka\n'
-                              '• Menyimpan perubahan akan otomatis me-logout akun terkait dari semua perangkat'
+                              '• Menyimpan perubahan selain ID akun akan otomatis me-logout akun terkait dari semua perangkat'
                           : '• ID akun minimal 3 karakter tanpa spasi dan belum digunakan\n'
                               '• Username minimal 3 karakter tanpa spasi dan belum digunakan\n'
                               '• Email valid dan belum terdaftar di akun lain\n'
