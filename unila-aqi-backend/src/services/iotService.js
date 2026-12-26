@@ -6,6 +6,7 @@ const { formatLastEdited } = require('../utils/editAudit');
 const SensorData = require('../models/SensorData');
 const { calculateAQI } = require('../utils/aqiCalculator');
 const notificationService = require('./notificationService');
+const memoryCache = require('../utils/memoryCache');
 
 // Helper border — dipakai konsisten di semua log blok
 const BORDER_TOP = '┌────────────────────────────────────────────────────────────────────────────────────';
@@ -397,6 +398,7 @@ class IoTService {
           },
         }
       );
+      memoryCache.invalidate('rooms:public');
 
       // Broadcast lebih dulu agar layar terbarui secepat mungkin
       this.broadcastRoomUpdate(room, 'iot', deviceName);
@@ -419,6 +421,7 @@ class IoTService {
         isAnomaly: iotData.isAnomaly === true,
         anomalyType: iotData.anomalyType || null,
       });
+      memoryCache.invalidate(`sensor:${room._id.toString()}:24h`);
 
       if (aqiResult.aqi == null) {
         logs.push(

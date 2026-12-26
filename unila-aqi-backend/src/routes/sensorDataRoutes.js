@@ -4,6 +4,14 @@ const mongoose = require('mongoose');
 const SensorData = require('../models/SensorData');
 const Room = require('../models/Room');
 const { optionalAdminMiddleware } = require('../middleware/authMiddleware');
+const memoryCache = require('../utils/memoryCache');
+
+// TTL cache singkat per endpoint grafik agar akses serentak tidak membebani MongoDB
+const SENSOR_24H_TTL_MS = 15 * 1000;
+const SENSOR_HISTORY_TODAY_TTL_MS = 20 * 1000;
+const SENSOR_HISTORY_PAST_TTL_MS = 10 * 60 * 1000;
+const SENSOR_MONTH_CURRENT_TTL_MS = 30 * 1000;
+const SENSOR_MONTH_PAST_TTL_MS = 15 * 60 * 1000;
 
 /**
  * Tolak akses riwayat sensor ruangan yang disembunyikan (`isVisibleOnDashboard: false`)
@@ -84,21 +92,31 @@ router.get('/:roomId', optionalAdminMiddleware, requireRoomAccess, async (req, r
       });
     }
 
-    // Ambil data 24 jam terakhir
-    const now = new Date();
-    const dateFilter = { timestamp: { $gte: new Date(now - 24 * 60 * 60 * 1000) } };
+    const payload = await memoryCache.getOrSet(
+      `sensor:${roomId}:24h`,
+      SENSOR_24H_TTL_MS,
+      async () => {
+        // Ambil data 24 jam terakhir
+        const now = new Date();
+        const dateFilter = { timestamp: { $gte: new Date(now - 24 * 60 * 60 * 1000) } };
 
-    const sensorData = await SensorData.find({
-      roomId: toObjectId(roomId),
-      ...dateFilter
-    }).sort({ timestamp: 1 });
+        const sensorData = await SensorData.find({
+          roomId: toObjectId(roomId),
+          ...dateFilter,
+        })
+          .sort({ timestamp: 1 })
+          .lean();
 
-    res.json({
-      success: true,
-      data: sensorData,
-      count: sensorData.length,
-      message: '24 hours data loaded'
-    });
+        return {
+          success: true,
+          data: sensorData,
+          count: sensorData.length,
+          message: '24 hours data loaded',
+        };
+      }
+    );
+
+    res.json(payload);
   } catch (error) {
     console.error('Error fetching sensor data:', error);
     res.status(500).json({
@@ -143,14 +161,16 @@ router.get('/:roomId/history', optionalAdminMiddleware, requireRoomAccess, async
     }
 
     // ✅ FIX: Waktu WIB (UTC+7)
-    let startDate, endDate;
-    if (date) {
-      startDate = new Date(`${date}T00:00:00.000+07:00`);
-      endDate = new Date(`${date}T23:59:59.999+07:00`);
-    } else {
-      const wibDate = getTodayWIBDateStr();
-      startDate = new Date(`${wibDate}T00:00:00.000+07:00`);
-      endDate = new Date(`${wibDate}T23:59:59.999+07:00`);
+    const todayWib = getTodayWIBDateStr();
+    const effectiveDate = typeof date === 'string' && date.trim() ? date.trim() : todayWib;
+    const startDate = new Date(`${effectiveDate}T00:00:00.000+07:00`);
+    const endDate = new Date(`${effectiveDate}T23:59:59.999+07:00`);
+
+    if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {
+      return res.status(400).json({
+        success: false,
+        message: 'Parameter date tidak valid (gunakan YYYY-MM-DD)',
+      });
     }
 
     const intervalNum = parseInt(interval, 10);
@@ -161,133 +181,141 @@ router.get('/:roomId/history', optionalAdminMiddleware, requireRoomAccess, async
       });
     }
 
-    // Bucket nearest-neighbor (±interval/2, misal ±15 menit untuk interval 30 menit):
-    // - Slot 16:00 mencakup 15:45:00 s/d 16:14:59 (diambil data terdekat ke 16:00)
-    // - Slot 16:30 mencakup 16:15:00 s/d 16:44:59 (diambil data terdekat ke 16:30)
-    // - Slot yang waktunya > jam sekarang tidak ditampilkan
-    const intervalMs = intervalNum * 60 * 1000;
-    const halfIntervalMs = Math.floor(intervalMs / 2);
-    const startDateMs = startDate.getTime();
-    const queryStartDate = new Date(startDateMs - halfIntervalMs);
-    const now = new Date();
-    const maxSlotDate = endDate < now ? endDate : now;
+    const cacheTtlMs =
+      effectiveDate < todayWib ? SENSOR_HISTORY_PAST_TTL_MS : SENSOR_HISTORY_TODAY_TTL_MS;
+    const cacheKey = `sensor:${roomId}:history:${effectiveDate}:${intervalNum}`;
 
-    console.log(
-      `📊 Fetching history data for room ${roomId} from ${queryStartDate.toISOString()} to ${endDate.toISOString()} (interval: ±${intervalNum / 2}m, maxSlot: ${maxSlotDate.toISOString()})`
-    );
+    const payload = await memoryCache.getOrSet(cacheKey, cacheTtlMs, async () => {
+      // Bucket nearest-neighbor (±interval/2, misal ±15 menit untuk interval 30 menit):
+      // - Slot 16:00 mencakup 15:45:00 s/d 16:14:59 (diambil data terdekat ke 16:00)
+      // - Slot 16:30 mencakup 16:15:00 s/d 16:44:59 (diambil data terdekat ke 16:30)
+      // - Slot yang waktunya > jam sekarang tidak ditampilkan
+      const intervalMs = intervalNum * 60 * 1000;
+      const halfIntervalMs = Math.floor(intervalMs / 2);
+      const startDateMs = startDate.getTime();
+      const queryStartDate = new Date(startDateMs - halfIntervalMs);
+      const now = new Date();
+      const maxSlotDate = endDate < now ? endDate : now;
 
-    const aggregationPipeline = [
-      {
-        $match: {
-          roomId: toObjectId(roomId),
-          timestamp: { $gte: queryStartDate, $lte: endDate }
-        }
-      },
-      {
-        $addFields: {
-          slotTimestamp: {
-            $toDate: {
-              $add: [
-                startDateMs,
-                {
-                  $multiply: [
-                    {
-                      $floor: {
-                        $divide: [
-                          {
-                            $add: [
-                              { $subtract: [{ $toLong: '$timestamp' }, startDateMs] },
-                              halfIntervalMs
-                            ]
-                          },
-                          intervalMs
-                        ]
-                      }
-                    },
-                    intervalMs
-                  ]
-                }
-              ]
+      console.log(
+        `📊 Fetching history data for room ${roomId} from ${queryStartDate.toISOString()} to ${endDate.toISOString()} (interval: ±${intervalNum / 2}m, maxSlot: ${maxSlotDate.toISOString()})`
+      );
+
+      const aggregationPipeline = [
+        {
+          $match: {
+            roomId: toObjectId(roomId),
+            timestamp: { $gte: queryStartDate, $lte: endDate }
+          }
+        },
+        {
+          $addFields: {
+            slotTimestamp: {
+              $toDate: {
+                $add: [
+                  startDateMs,
+                  {
+                    $multiply: [
+                      {
+                        $floor: {
+                          $divide: [
+                            {
+                              $add: [
+                                { $subtract: [{ $toLong: '$timestamp' }, startDateMs] },
+                                halfIntervalMs
+                              ]
+                            },
+                            intervalMs
+                          ]
+                        }
+                      },
+                      intervalMs
+                    ]
+                  }
+                ]
+              }
             }
           }
-        }
-      },
-      {
-        // Hanya tampilkan slot pada tanggal yang dipilih & waktunya <= jam sekarang
-        $match: {
-          slotTimestamp: { $gte: startDate, $lte: maxSlotDate }
-        }
-      },
-      {
-        // Hitung jarak absolut dari timestamp data ke waktu slot target
-        $addFields: {
-          distanceMs: {
-            $abs: {
-              $subtract: [{ $toLong: '$timestamp' }, { $toLong: '$slotTimestamp' }]
+        },
+        {
+          // Hanya tampilkan slot pada tanggal yang dipilih & waktunya <= jam sekarang
+          $match: {
+            slotTimestamp: { $gte: startDate, $lte: maxSlotDate }
+          }
+        },
+        {
+          // Hitung jarak absolut dari timestamp data ke waktu slot target
+          $addFields: {
+            distanceMs: {
+              $abs: {
+                $subtract: [{ $toLong: '$timestamp' }, { $toLong: '$slotTimestamp' }]
+              }
             }
           }
+        },
+        {
+          // Urutkan per slot berdasarkan jarak terdekat (jika seri, pilih yang lebih awal)
+          $sort: { slotTimestamp: 1, distanceMs: 1, timestamp: 1 }
+        },
+        {
+          $group: {
+            _id: '$slotTimestamp',
+            aqi: { $first: '$aqi' },
+            pm25: { $first: '$pm25' },
+            pm10: { $first: '$pm10' },
+            co: { $first: '$co' },
+            so2: { $first: '$so2' },
+            o3: { $first: '$o3' },
+            no2: { $first: '$no2' },
+            temperature: { $first: '$temperature' },
+            humidity: { $first: '$humidity' },
+            category: { $first: '$category' }
+          }
+        },
+        {
+          $sort: { _id: 1 }
+        },
+        {
+          $project: {
+            _id: 0,
+            timestamp: '$_id',
+            hour: { $hour: { date: '$_id', timezone: '+07:00' } },
+            interval: { $minute: { date: '$_id', timezone: '+07:00' } },
+            timeLabel: {
+              $dateToString: {
+                date: '$_id',
+                format: '%H:%M',
+                timezone: '+07:00'
+              }
+            },
+            aqi: 1,
+            pm25: 1,
+            pm10: 1,
+            co: 1,
+            so2: 1,
+            o3: 1,
+            no2: 1,
+            temperature: 1,
+            humidity: 1,
+            category: 1
+          }
         }
-      },
-      {
-        // Urutkan per slot berdasarkan jarak terdekat (jika seri, pilih yang lebih awal)
-        $sort: { slotTimestamp: 1, distanceMs: 1, timestamp: 1 }
-      },
-      {
-        $group: {
-          _id: '$slotTimestamp',
-          aqi: { $first: '$aqi' },
-          pm25: { $first: '$pm25' },
-          pm10: { $first: '$pm10' },
-          co: { $first: '$co' },
-          so2: { $first: '$so2' },
-          o3: { $first: '$o3' },
-          no2: { $first: '$no2' },
-          temperature: { $first: '$temperature' },
-          humidity: { $first: '$humidity' },
-          category: { $first: '$category' }
-        }
-      },
-      {
-        $sort: { _id: 1 }
-      },
-      {
-        $project: {
-          _id: 0,
-          timestamp: '$_id',
-          hour: { $hour: { date: '$_id', timezone: '+07:00' } },
-          interval: { $minute: { date: '$_id', timezone: '+07:00' } },
-          timeLabel: {
-            $dateToString: {
-              date: '$_id',
-              format: '%H:%M',
-              timezone: '+07:00'
-            }
-          },
-          aqi: 1,
-          pm25: 1,
-          pm10: 1,
-          co: 1,
-          so2: 1,
-          o3: 1,
-          no2: 1,
-          temperature: 1,
-          humidity: 1,
-          category: 1
-        }
-      }
-    ];
+      ];
 
-    const aggregatedData = await SensorData.aggregate(aggregationPipeline);
+      const aggregatedData = await SensorData.aggregate(aggregationPipeline);
 
-    res.json({
-      success: true,
-      data: aggregatedData,
-      aggregated: true,
-      count: aggregatedData.length,
-      startDate,
-      endDate,
-      message: 'Aggregated history data loaded'
+      return {
+        success: true,
+        data: aggregatedData,
+        aggregated: true,
+        count: aggregatedData.length,
+        startDate,
+        endDate,
+        message: 'Aggregated history data loaded'
+      };
     });
+
+    res.json(payload);
   } catch (error) {
     console.error('Error fetching history data:', error);
     res.status(500).json({
@@ -327,128 +355,142 @@ router.get('/:roomId/monthly', optionalAdminMiddleware, requireRoomAccess, async
       });
     }
 
-    // ✅ FIX: gunakan zona WIB agar cut-off tanggal akurat
-    const startOfMonth = new Date(
-      `${year}-${String(month).padStart(2, '0')}-01T00:00:00.000+07:00`
-    );
-    // Hari terakhir bulan: tanggal 0 dari bulan berikutnya
-    const lastDay = new Date(year, month, 0).getDate();
-    const endOfMonth = new Date(
-      `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}T23:59:59.999+07:00`
-    );
+    const nowWib = new Date(Date.now() + WIB_OFFSET_MS);
+    const currentYear = nowWib.getUTCFullYear();
+    const currentMonth = nowWib.getUTCMonth() + 1;
+    const isPastMonth =
+      year < currentYear || (year === currentYear && month < currentMonth);
+    const cacheTtlMs = isPastMonth
+      ? SENSOR_MONTH_PAST_TTL_MS
+      : SENSOR_MONTH_CURRENT_TTL_MS;
+    const cacheKey = `sensor:${roomId}:monthly:${year}-${month}`;
 
-    console.log(
-      `📊 Monthly trend → room ${roomId} | ${year}-${String(month).padStart(2, '0')} | ` +
-      `${startOfMonth.toISOString()} → ${endOfMonth.toISOString()}`
-    );
+    const payload = await memoryCache.getOrSet(cacheKey, cacheTtlMs, async () => {
+      // ✅ FIX: gunakan zona WIB agar cut-off tanggal akurat
+      const startOfMonth = new Date(
+        `${year}-${String(month).padStart(2, '0')}-01T00:00:00.000+07:00`
+      );
+      // Hari terakhir bulan: tanggal 0 dari bulan berikutnya
+      const lastDay = new Date(year, month, 0).getDate();
+      const endOfMonth = new Date(
+        `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}T23:59:59.999+07:00`
+      );
 
-    const allParams = [
-      'aqi', 'pm25', 'pm10', 'co', 'so2', 'o3', 'no2',
-      'temperature', 'humidity',
-    ];
+      console.log(
+        `📊 Monthly trend → room ${roomId} | ${year}-${String(month).padStart(2, '0')} | ` +
+        `${startOfMonth.toISOString()} → ${endOfMonth.toISOString()}`
+      );
 
-    // Accumulator 1 tahap langsung dari seluruh record mentah per hari-dalam-minggu
-    const monthlyAcc = {
-      distinctDays: {
-        $addToSet: { $dayOfMonth: { date: '$timestamp', timezone: '+07:00' } },
-      },
-    };
-    allParams.forEach((p) => {
-      monthlyAcc[`max_${p}`] = { $max: `$${p}` };
-      monthlyAcc[`avg_${p}`] = { $avg: `$${p}` };
-      monthlyAcc[`min_${p}`] = { $min: `$${p}` };
-    });
+      const allParams = [
+        'aqi', 'pm25', 'pm10', 'co', 'so2', 'o3', 'no2',
+        'temperature', 'humidity',
+      ];
 
-    const pipeline = [
-      // 1. Filter: room + rentang bulan + BUKAN anomali + BUKAN error (-1)
-      {
-        $match: {
-          roomId: toObjectId(roomId),
-          timestamp: { $gte: startOfMonth, $lte: endOfMonth },
-          isAnomaly: { $ne: true },
-          aqi: { $gte: 0 },
+      // Accumulator 1 tahap langsung dari seluruh record mentah per hari-dalam-minggu
+      const monthlyAcc = {
+        distinctDays: {
+          $addToSet: { $dayOfMonth: { date: '$timestamp', timezone: '+07:00' } },
         },
-      },
-      // 2. Hitung index hari dalam minggu (Senin=1 .. Minggu=7) — WIB
-      {
-        $addFields: {
-          dayOfWeekMonSun: {
-            $add: [
-              {
-                $mod: [
-                  {
-                    $add: [
-                      { $dayOfWeek: { date: '$timestamp', timezone: '+07:00' } },
-                      5,
-                    ],
-                  },
-                  7,
-                ],
-              },
-              1,
-            ],
+      };
+      allParams.forEach((p) => {
+        monthlyAcc[`max_${p}`] = { $max: `$${p}` };
+        monthlyAcc[`avg_${p}`] = { $avg: `$${p}` };
+        monthlyAcc[`min_${p}`] = { $min: `$${p}` };
+      });
+
+      const pipeline = [
+        // 1. Filter: room + rentang bulan + BUKAN anomali + BUKAN error (-1)
+        {
+          $match: {
+            roomId: toObjectId(roomId),
+            timestamp: { $gte: startOfMonth, $lte: endOfMonth },
+            isAnomaly: { $ne: true },
+            aqi: { $gte: 0 },
           },
         },
-      },
-      // 3. Group langsung per hari-dalam-minggu dari seluruh record mentah
-      {
-        $group: {
-          _id: '$dayOfWeekMonSun',
-          ...monthlyAcc,
+        // 2. Hitung index hari dalam minggu (Senin=1 .. Minggu=7) — WIB
+        {
+          $addFields: {
+            dayOfWeekMonSun: {
+              $add: [
+                {
+                  $mod: [
+                    {
+                      $add: [
+                        { $dayOfWeek: { date: '$timestamp', timezone: '+07:00' } },
+                        5,
+                      ],
+                    },
+                    7,
+                  ],
+                },
+                1,
+              ],
+            },
+          },
         },
-      },
-      // 4. Urutkan Senin..Minggu
-      { $sort: { _id: 1 } },
-    ];
+        // 3. Group langsung per hari-dalam-minggu dari seluruh record mentah
+        {
+          $group: {
+            _id: '$dayOfWeekMonSun',
+            ...monthlyAcc,
+          },
+        },
+        // 4. Urutkan Senin..Minggu
+        { $sort: { _id: 1 } },
+      ];
 
-    const rawResult = await SensorData.aggregate(pipeline);
+      const rawResult = await SensorData.aggregate(pipeline);
 
-    const dayNames = [
-      'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu',
-    ];
+      const dayNames = [
+        'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu',
+      ];
 
-    const rawNum = (v) =>
-      typeof v === 'number' && Number.isFinite(v) ? v : null;
+      const rawNum = (v) =>
+        typeof v === 'number' && Number.isFinite(v) ? v : null;
 
-    const round2 = (v) =>
-      typeof v === 'number' && Number.isFinite(v)
-        ? Math.round(v * 100) / 100
-        : null;
+      const round2 = (v) =>
+        typeof v === 'number' && Number.isFinite(v)
+          ? Math.round(v * 100) / 100
+          : null;
 
-    const days = [];
-    for (let i = 1; i <= 7; i++) {
-      const found = rawResult.find((r) => r._id === i);
+      const days = [];
+      for (let i = 1; i <= 7; i++) {
+        const found = rawResult.find((r) => r._id === i);
 
-      const values = {};
-      allParams.forEach((p) => {
-        values[p] = {
-          max: found ? rawNum(found[`max_${p}`]) : null,
-          avg: found ? round2(found[`avg_${p}`]) : null,
-          min: found ? rawNum(found[`min_${p}`]) : null,
-        };
-      });
+        const values = {};
+        allParams.forEach((p) => {
+          values[p] = {
+            max: found ? rawNum(found[`max_${p}`]) : null,
+            avg: found ? round2(found[`avg_${p}`]) : null,
+            min: found ? rawNum(found[`min_${p}`]) : null,
+          };
+        });
 
-      const hasData = values.aqi.max !== null;
+        const hasData = values.aqi.max !== null;
 
-      days.push({
-        day: i,
-        dayName: dayNames[i - 1],
-        hasData,
-        weekCount: found?.distinctDays?.length ?? 0,
-        values,
-      });
-    }
+        days.push({
+          day: i,
+          dayName: dayNames[i - 1],
+          hasData,
+          weekCount: found?.distinctDays?.length ?? 0,
+          values,
+        });
+      }
 
-    res.json({
-      success: true,
-      year,
-      month,
-      roomId,
-      startDate: startOfMonth,
-      endDate: endOfMonth,
-      days,
-      message: 'Monthly trend data loaded',
+      return {
+        success: true,
+        year,
+        month,
+        roomId,
+        startDate: startOfMonth,
+        endDate: endOfMonth,
+        days,
+        message: 'Monthly trend data loaded',
+      };
     });
+
+    res.json(payload);
   } catch (error) {
     console.error('Error fetching monthly trend:', error);
     res.status(500).json({
@@ -524,102 +566,113 @@ router.get('/:roomId/daily', optionalAdminMiddleware, requireRoomAccess, async (
       });
     }
 
-    console.log(
-      `📊 Daily history → room ${roomId} | ${year}-${monthPadded} (1..${maxDay}) | ` +
-      `${startOfMonth.toISOString()} → ${endOfRange.toISOString()}`
-    );
+    const isPastMonth =
+      year < currentYear || (year === currentYear && month < currentMonth);
+    const cacheTtlMs = isPastMonth
+      ? SENSOR_MONTH_PAST_TTL_MS
+      : SENSOR_MONTH_CURRENT_TTL_MS;
+    const cacheKey = `sensor:${roomId}:daily:${year}-${month}:${maxDay}`;
 
-    const allParams = [
-      'aqi', 'pm25', 'pm10', 'co', 'so2', 'o3', 'no2',
-      'temperature', 'humidity',
-    ];
+    const payload = await memoryCache.getOrSet(cacheKey, cacheTtlMs, async () => {
+      console.log(
+        `📊 Daily history → room ${roomId} | ${year}-${monthPadded} (1..${maxDay}) | ` +
+        `${startOfMonth.toISOString()} → ${endOfRange.toISOString()}`
+      );
 
-    const dailyAcc = { count: { $sum: 1 } };
-    allParams.forEach((p) => {
-      dailyAcc[`max_${p}`] = { $max: `$${p}` };
-      dailyAcc[`avg_${p}`] = { $avg: `$${p}` };
-      dailyAcc[`min_${p}`] = { $min: `$${p}` };
-    });
+      const allParams = [
+        'aqi', 'pm25', 'pm10', 'co', 'so2', 'o3', 'no2',
+        'temperature', 'humidity',
+      ];
 
-    const pipeline = [
-      // 1. Filter: room + rentang tanggal + BUKAN anomali + BUKAN error (-1)
-      {
-        $match: {
-          roomId: toObjectId(roomId),
-          timestamp: { $gte: startOfMonth, $lte: endOfRange },
-          isAnomaly: { $ne: true },
-          aqi: { $gte: 0 },
-        },
-      },
-      // 2. Group per tanggal kalender (WIB)
-      {
-        $group: {
-          _id: { $dayOfMonth: { date: '$timestamp', timezone: '+07:00' } },
-          ...dailyAcc,
-        },
-      },
-      // 3. Urutkan dari tanggal 1 ke tanggal terbaru
-      { $sort: { _id: 1 } },
-    ];
-
-    const rawResult = await SensorData.aggregate(pipeline);
-    const resultByDate = new Map(rawResult.map((r) => [r._id, r]));
-
-    const dayNames = [
-      'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu',
-    ];
-    const shortDayNames = [
-      'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min',
-    ];
-
-    const rawNum = (v) =>
-      typeof v === 'number' && Number.isFinite(v) ? v : null;
-
-    const round2 = (v) =>
-      typeof v === 'number' && Number.isFinite(v)
-        ? Math.round(v * 100) / 100
-        : null;
-
-    const days = [];
-    for (let d = 1; d <= maxDay; d++) {
-      const found = resultByDate.get(d);
-      const jsDow = new Date(Date.UTC(year, month - 1, d)).getUTCDay(); // 0=Min..6=Sab
-      const dowMonSun = jsDow === 0 ? 7 : jsDow; // 1=Sen..7=Min
-      const dd = String(d).padStart(2, '0');
-
-      const values = {};
+      const dailyAcc = { count: { $sum: 1 } };
       allParams.forEach((p) => {
-        values[p] = {
-          max: found ? rawNum(found[`max_${p}`]) : null,
-          avg: found ? round2(found[`avg_${p}`]) : null,
-          min: found ? rawNum(found[`min_${p}`]) : null,
-        };
+        dailyAcc[`max_${p}`] = { $max: `$${p}` };
+        dailyAcc[`avg_${p}`] = { $avg: `$${p}` };
+        dailyAcc[`min_${p}`] = { $min: `$${p}` };
       });
 
-      const hasData = allParams.some((p) => values[p].max !== null);
+      const pipeline = [
+        // 1. Filter: room + rentang tanggal + BUKAN anomali + BUKAN error (-1)
+        {
+          $match: {
+            roomId: toObjectId(roomId),
+            timestamp: { $gte: startOfMonth, $lte: endOfRange },
+            isAnomaly: { $ne: true },
+            aqi: { $gte: 0 },
+          },
+        },
+        // 2. Group per tanggal kalender (WIB)
+        {
+          $group: {
+            _id: { $dayOfMonth: { date: '$timestamp', timezone: '+07:00' } },
+            ...dailyAcc,
+          },
+        },
+        // 3. Urutkan dari tanggal 1 ke tanggal terbaru
+        { $sort: { _id: 1 } },
+      ];
 
-      days.push({
-        date: d,
-        dateStr: `${year}-${monthPadded}-${dd}`,
-        dayOfWeek: dowMonSun,
-        dayName: dayNames[dowMonSun - 1],
-        label: `${shortDayNames[dowMonSun - 1]}, ${dd}`,
-        hasData,
-        count: found?.count ?? 0,
-        values,
-      });
-    }
+      const rawResult = await SensorData.aggregate(pipeline);
+      const resultByDate = new Map(rawResult.map((r) => [r._id, r]));
 
-    res.json({
-      success: true,
-      year,
-      month,
-      roomId,
-      startDate: startOfMonth,
-      endDate: endOfRange,
-      days,
-      message: 'Daily history data loaded',
+      const dayNames = [
+        'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu',
+      ];
+      const shortDayNames = [
+        'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min',
+      ];
+
+      const rawNum = (v) =>
+        typeof v === 'number' && Number.isFinite(v) ? v : null;
+
+      const round2 = (v) =>
+        typeof v === 'number' && Number.isFinite(v)
+          ? Math.round(v * 100) / 100
+          : null;
+
+      const days = [];
+      for (let d = 1; d <= maxDay; d++) {
+        const found = resultByDate.get(d);
+        const jsDow = new Date(Date.UTC(year, month - 1, d)).getUTCDay(); // 0=Min..6=Sab
+        const dowMonSun = jsDow === 0 ? 7 : jsDow; // 1=Sen..7=Min
+        const dd = String(d).padStart(2, '0');
+
+        const values = {};
+        allParams.forEach((p) => {
+          values[p] = {
+            max: found ? rawNum(found[`max_${p}`]) : null,
+            avg: found ? round2(found[`avg_${p}`]) : null,
+            min: found ? rawNum(found[`min_${p}`]) : null,
+          };
+        });
+
+        const hasData = allParams.some((p) => values[p].max !== null);
+
+        days.push({
+          date: d,
+          dateStr: `${year}-${monthPadded}-${dd}`,
+          dayOfWeek: dowMonSun,
+          dayName: dayNames[dowMonSun - 1],
+          label: `${shortDayNames[dowMonSun - 1]}, ${dd}`,
+          hasData,
+          count: found?.count ?? 0,
+          values,
+        });
+      }
+
+      return {
+        success: true,
+        year,
+        month,
+        roomId,
+        startDate: startOfMonth,
+        endDate: endOfRange,
+        days,
+        message: 'Daily history data loaded',
+      };
     });
+
+    res.json(payload);
   } catch (error) {
     console.error('Error fetching daily history:', error);
     res.status(500).json({

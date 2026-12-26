@@ -5,6 +5,7 @@ const router = express.Router();
 const IoTDevice = require('../models/IoTDevice');
 const { authMiddleware, adminMiddleware } = require('../middleware/authMiddleware');
 const { formatLastEdited, isSuperAdminReq } = require('../utils/editAudit');
+const memoryCache = require('../utils/memoryCache');
 const {
   buildIoTDeviceSnapshot,
   ensureInitialHistory,
@@ -403,6 +404,7 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       console.warn('⚠️ Updated device status probe failed:', checkErr.message);
     }
 
+    memoryCache.invalidate('rooms:public');
     await device.populate('lastEditedBy', 'name username adminId');
     res.json({
       success: true,
@@ -452,6 +454,8 @@ router.delete('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       const iotService = require('../services/iotService');
       iotService.broadcastDeviceEvent('deleted', device);
     } catch (_) {}
+
+    memoryCache.invalidate('rooms:public');
 
     res.json({
       success: true,
@@ -515,6 +519,7 @@ router.post('/force-poll', authMiddleware, adminMiddleware, async (req, res) => 
   try {
     const iotService = require('../services/iotService');
     const result = await iotService.forcePollAll();
+    memoryCache.invalidate('rooms:public');
 
     res.json({
       success: true,

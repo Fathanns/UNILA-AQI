@@ -6,6 +6,7 @@ const Building = require('../models/Building');
 const SensorData = require('../models/SensorData');
 const IoTDevice = require('../models/IoTDevice');
 const { formatLastEdited, isSuperAdminReq } = require('../utils/editAudit');
+const memoryCache = require('../utils/memoryCache');
 const {
   buildRoomSnapshot,
   ensureInitialHistory,
@@ -189,28 +190,40 @@ const broadcastRoomUpdate = async (
   }
 };
 
+const ROOMS_PUBLIC_CACHE_KEY = 'rooms:public';
+const ROOMS_PUBLIC_TTL_MS = 5000;
+
+async function fetchRoomsList({ isAdmin, includeAdminId }) {
+  const [rooms, devices] = await Promise.all([
+    Room.find(getRoomVisibilityFilter(isAdmin))
+      .populate('building', 'name code')
+      .populate('lastEditedBy', 'name username adminId')
+      .sort({ name: 1 })
+      .lean(),
+    IoTDevice.find({}, 'name').lean(),
+  ]);
+
+  const deviceNameById = new Map(
+    devices.map((device) => [device._id.toString(), device.name])
+  );
+
+  return rooms.map((room) =>
+    withDeviceName(formatLastEdited(room, { includeAdminId }), deviceNameById)
+  );
+}
+
 // GET all rooms
 // ✅ FIXED: sertakan `iotDeviceName` agar halaman Kelola Ruangan bisa
 // menampilkan NAMA device yang dikaitkan (bukan label generik "Device IoT").
-// Hanya 2 query paralel, jadi tidak menambah latency berarti.
+// Publik dicache singkat (5 detik) + .lean() agar lonjakan akses serentak dijawab dari RAM.
 router.get('/', optionalAdminMiddleware, async (req, res) => {
   try {
     const includeAdminId = isSuperAdminReq(req);
-    const [rooms, devices] = await Promise.all([
-      Room.find(getRoomVisibilityFilter(req.isAdmin))
-        .populate('building', 'name code')
-        .populate('lastEditedBy', 'name username adminId')
-        .sort({ name: 1 }),
-      IoTDevice.find({}, 'name'),
-    ]);
-
-    const deviceNameById = new Map(
-      devices.map((device) => [device._id.toString(), device.name])
-    );
-
-    const data = rooms.map((room) =>
-      withDeviceName(formatLastEdited(room, { includeAdminId }), deviceNameById)
-    );
+    const data = req.isAdmin
+      ? await fetchRoomsList({ isAdmin: true, includeAdminId })
+      : await memoryCache.getOrSet(ROOMS_PUBLIC_CACHE_KEY, ROOMS_PUBLIC_TTL_MS, () =>
+          fetchRoomsList({ isAdmin: false, includeAdminId: false })
+        );
 
     res.json({
       success: true,
@@ -314,6 +327,9 @@ router.post('/demo-cycle', authMiddleware, adminMiddleware, async (req, res) => 
       });
     }
 
+    memoryCache.invalidate(ROOMS_PUBLIC_CACHE_KEY);
+    memoryCache.invalidatePrefix('sensor:');
+
     res.json({
       success: true,
       message: `Demo cycle diterapkan ke ${results.length} ruangan`,
@@ -390,6 +406,9 @@ router.post('/:id/demo-aqi', authMiddleware, adminMiddleware, async (req, res) =
       .evaluateAndNotify(room, { aqi: target, dominant: 'pm25' }, { bypassCooldown: true })
       .catch(() => {});
 
+    memoryCache.invalidate(ROOMS_PUBLIC_CACHE_KEY);
+    memoryCache.invalidatePrefix(`sensor:${room._id.toString()}:`);
+
     res.json({
       success: true,
       message: `Demo AQI diset ke ${target} untuk ${room.name}`,
@@ -420,6 +439,8 @@ router.post('/:id/reset-demo', authMiddleware, adminMiddleware, async (req, res)
     room.demoMode = false;
     room.updatedAt = new Date();
     await room.save();
+
+    memoryCache.invalidate(ROOMS_PUBLIC_CACHE_KEY);
 
     res.json({
       success: true,
@@ -602,6 +623,7 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
     await building.save();
 
     await room.populate('lastEditedBy', 'name username adminId');
+    memoryCache.invalidate(ROOMS_PUBLIC_CACHE_KEY);
     if (io) broadcastRoomUpdate(io, room, 'created', null, createdDeviceName);
     res.status(201).json({
       success: true,
@@ -864,6 +886,7 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       }
     }
 
+    memoryCache.invalidate(ROOMS_PUBLIC_CACHE_KEY);
     await room.populate('lastEditedBy', 'name username adminId');
     res.json({
       success: true,
@@ -949,6 +972,7 @@ router.put('/:id/visibility', authMiddleware, adminMiddleware, async (req, res) 
       });
     }
 
+    memoryCache.invalidate(ROOMS_PUBLIC_CACHE_KEY);
     const roomObj = formatLastEdited(room, { includeAdminId: isSuperAdminReq(req) });
     roomObj.iotDeviceName = iotDeviceName;
 
@@ -1049,6 +1073,9 @@ router.delete('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       });
     }
 
+    memoryCache.invalidate(ROOMS_PUBLIC_CACHE_KEY);
+    memoryCache.invalidatePrefix(`sensor:${room._id.toString()}:`);
+
     res.json({
       success: true,
       message: 'Room deleted successfully',
@@ -1062,10 +1089,11 @@ router.delete('/:id', authMiddleware, adminMiddleware, async (req, res) => {
   }
 });
 
-// Force refresh 1 ruangan (publik + throttle ringan 2 detik per ruangan)
+// Force refresh 1 ruangan (request coalescing + cooldown 8 detik per ruangan)
 // Menarik data terbaru langsung dari device IoT ruangan tanpa menunggu push.
 const _lastRoomRefreshAt = new Map();
-const ROOM_REFRESH_COOLDOWN_MS = 2000;
+const _inFlightRoomRefresh = new Map();
+const ROOM_REFRESH_COOLDOWN_MS = 8000;
 
 router.post('/:id/force-refresh', optionalAdminMiddleware, async (req, res) => {
   try {
@@ -1075,28 +1103,50 @@ router.post('/:id/force-refresh', optionalAdminMiddleware, async (req, res) => {
     }
 
     const room = await Room.findById(roomId)
-      .populate('building', 'name code')
-      .populate('lastEditedBy', 'name username adminId');
+      .select('name isVisibleOnDashboard iotDeviceId')
+      .lean();
 
     if (!room || (!req.isAdmin && room.isVisibleOnDashboard === false)) {
       return res.status(404).json({ success: false, message: 'Room not found' });
     }
 
-    const now = Date.now();
-    const lastAt = _lastRoomRefreshAt.get(roomId) || 0;
     let pollResult = null;
+    let coalesced = false;
+    let throttled = false;
 
-    if (now - lastAt >= ROOM_REFRESH_COOLDOWN_MS) {
-      _lastRoomRefreshAt.set(roomId, now);
-      if (room.iotDeviceId) {
-        const iotService = require('../services/iotService');
-        pollResult = await iotService.forceUpdateRoom(room._id.toString());
+    const existingRefresh = _inFlightRoomRefresh.get(roomId);
+    if (existingRefresh) {
+      coalesced = true;
+      pollResult = await existingRefresh;
+    } else {
+      const now = Date.now();
+      const lastAt = _lastRoomRefreshAt.get(roomId) || 0;
+
+      if (now - lastAt >= ROOM_REFRESH_COOLDOWN_MS) {
+        _lastRoomRefreshAt.set(roomId, now);
+        if (room.iotDeviceId) {
+          const iotService = require('../services/iotService');
+          const refreshPromise = (async () => {
+            try {
+              return await iotService.forceUpdateRoom(room._id.toString());
+            } finally {
+              memoryCache.invalidate(ROOMS_PUBLIC_CACHE_KEY);
+              memoryCache.invalidate(`sensor:${roomId}:24h`);
+              _inFlightRoomRefresh.delete(roomId);
+            }
+          })();
+          _inFlightRoomRefresh.set(roomId, refreshPromise);
+          pollResult = await refreshPromise;
+        }
+      } else {
+        throttled = true;
       }
     }
 
     const freshRoom = await Room.findById(roomId)
       .populate('building', 'name code')
-      .populate('lastEditedBy', 'name username adminId');
+      .populate('lastEditedBy', 'name username adminId')
+      .lean();
     const roomObj = formatLastEdited(freshRoom || room, {
       includeAdminId: isSuperAdminReq(req),
     });
@@ -1104,7 +1154,11 @@ router.post('/:id/force-refresh', optionalAdminMiddleware, async (req, res) => {
 
     res.json({
       success: true,
-      message: 'Force refresh ruangan selesai',
+      ...(coalesced ? { coalesced: true } : {}),
+      ...(throttled ? { throttled: true } : {}),
+      message: throttled
+        ? 'Data ruangan baru saja diperbarui'
+        : 'Force refresh ruangan selesai',
       roomId: roomObj._id,
       roomName: roomObj.name,
       data: roomObj,
@@ -1145,6 +1199,8 @@ router.post('/:id/sync-building', authMiddleware, adminMiddleware, async (req, r
           timestamp: new Date()
         });
       }
+
+      memoryCache.invalidate(ROOMS_PUBLIC_CACHE_KEY);
 
       res.json({
         success: true,

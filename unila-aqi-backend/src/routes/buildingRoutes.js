@@ -9,6 +9,7 @@ const {
   optionalAdminMiddleware,
 } = require('../middleware/authMiddleware');
 const { formatLastEdited, isSuperAdminReq } = require('../utils/editAudit');
+const memoryCache = require('../utils/memoryCache');
 const {
   buildBuildingSnapshot,
   ensureInitialHistory,
@@ -332,6 +333,7 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       });
     }
 
+    memoryCache.invalidate('rooms:public');
     await building.populate('lastEditedBy', 'name username adminId');
     res.json({
       success: true,
@@ -396,6 +398,8 @@ router.delete('/:id', authMiddleware, adminMiddleware, async (req, res) => {
         timestamp: new Date(),
       });
     }
+
+    memoryCache.invalidate('rooms:public');
 
     res.json({
       success: true,

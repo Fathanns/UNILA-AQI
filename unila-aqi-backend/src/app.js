@@ -2,6 +2,7 @@ require('dotenv').config();
 
 const mongoose = require('mongoose');
 const express = require('express');
+const compression = require('compression');
 const cors = require('cors');
 const helmet = require('helmet');
 const http = require('http');
@@ -16,6 +17,7 @@ const {
 const { verifyToken } = require('./utils/auth');
 const { formatLastEdited, isSuperAdminReq } = require('./utils/editAudit');
 const { forceRefreshLimiter } = require('./middleware/rateLimiters');
+const memoryCache = require('./utils/memoryCache');
 const seedRoutes = require('./routes/seedRoutes');
 const testRoutes = require('./routes/testRoutes');
 const buildingRoutes = require('./routes/buildingRoutes');
@@ -108,6 +110,7 @@ app.set('trust proxy', 1);
 
 app.use(helmet({ crossOriginResourcePolicy: false }));
 app.use(cors(corsOptions));
+app.use(compression()); // kompresi gzip/deflate untuk mengecilkan payload JSON
 app.use(express.json({ limit: '1mb' })); // batasi payload agar tidak disalahgunakan
 app.set('socketio', io);
 
@@ -415,10 +418,13 @@ const seedInitialAdmin = async () => {
 };
 
 // ============================================================
-// 8) ENDPOINT FORCE-REFRESH (publik + throttle ringan 2 detik)
+// 8) ENDPOINT FORCE-REFRESH (request coalescing + cooldown 8 detik)
 // ============================================================
 let _lastForceRefreshAt = 0;
-const FORCE_REFRESH_COOLDOWN_MS = 2000;
+let _inFlightForceRefresh = null;
+const FORCE_REFRESH_COOLDOWN_MS = 8000;
+const ROOMS_PUBLIC_CACHE_KEY = 'rooms:public';
+const ROOMS_PUBLIC_TTL_MS = 5000;
 
 async function _fetchEnrichedRooms(includeHidden = false, { includeAdminId = false } = {}) {
   const filter = includeHidden ? {} : { isVisibleOnDashboard: { $ne: false } };
@@ -426,7 +432,8 @@ async function _fetchEnrichedRooms(includeHidden = false, { includeAdminId = fal
     Room.find(filter)
       .populate('building', 'name code')
       .populate('lastEditedBy', 'name username adminId')
-      .sort({ name: 1 }),
+      .sort({ name: 1 })
+      .lean(),
     IoTDevice.find({}, 'name').lean(),
   ]);
   const deviceNameById = new Map(
@@ -440,13 +447,38 @@ async function _fetchEnrichedRooms(includeHidden = false, { includeAdminId = fal
   });
 }
 
+async function _getRoomsForCaller(includeHidden, { includeAdminId = false } = {}) {
+  if (!includeHidden) {
+    return memoryCache.getOrSet(ROOMS_PUBLIC_CACHE_KEY, ROOMS_PUBLIC_TTL_MS, () =>
+      _fetchEnrichedRooms(false, { includeAdminId: false })
+    );
+  }
+  return _fetchEnrichedRooms(true, { includeAdminId });
+}
+
 app.post('/api/force-refresh', forceRefreshLimiter, optionalAdminMiddleware, async (req, res) => {
   try {
     const includeHidden = Boolean(req.isAdmin);
     const includeAdminId = isSuperAdminReq(req);
+
+    // Jika sudah ada proses force-refresh yang sedang berjalan, gabungkan (coalesce)
+    // agar tidak menembak perangkat IoT berulang kali secara bersamaan.
+    if (_inFlightForceRefresh) {
+      const result = await _inFlightForceRefresh;
+      const rooms = await _getRoomsForCaller(includeHidden, { includeAdminId });
+      return res.json({
+        success: true,
+        coalesced: true,
+        message: 'Data diperbarui bersama proses refresh aktif',
+        timestamp: new Date(),
+        result,
+        rooms,
+      });
+    }
+
     const now = Date.now();
     if (now - _lastForceRefreshAt < FORCE_REFRESH_COOLDOWN_MS) {
-      const rooms = await _fetchEnrichedRooms(includeHidden, { includeAdminId });
+      const rooms = await _getRoomsForCaller(includeHidden, { includeAdminId });
       return res.json({
         success: true,
         throttled: true,
@@ -457,8 +489,17 @@ app.post('/api/force-refresh', forceRefreshLimiter, optionalAdminMiddleware, asy
     }
     _lastForceRefreshAt = now;
 
-    const result = await iotService.forcePollAll();
-    const rooms = await _fetchEnrichedRooms(includeHidden, { includeAdminId });
+    _inFlightForceRefresh = (async () => {
+      try {
+        return await iotService.forcePollAll();
+      } finally {
+        memoryCache.invalidate(ROOMS_PUBLIC_CACHE_KEY);
+        _inFlightForceRefresh = null;
+      }
+    })();
+
+    const result = await _inFlightForceRefresh;
+    const rooms = await _getRoomsForCaller(includeHidden, { includeAdminId });
 
     res.json({
       success: true,
