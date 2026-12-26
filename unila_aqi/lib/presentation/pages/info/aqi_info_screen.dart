@@ -474,7 +474,7 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
             'Asap rokok, uap memasak, printer, lilin, debu furnitur, VOC '
             'dari cat/furnitur baru, partikel dari ventilasi.',
         safeRange: '0 – 15,5 μg/m³ (ISPU ≤ 50)',
-        icon: '🏗️',
+        icon: '',
       ),
       AQIParameter(
         name: 'PM10',
@@ -492,7 +492,7 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
             'Debu lantai dan meja, serat kain, spora jamur, partikel '
             'masuk dari ventilasi.',
         safeRange: '0 – 50 μg/m³ (ISPU ≤ 50)',
-        icon: '🏗️',
+        icon: '',
       ),
       AQIParameter(
         name: 'Karbon Monoksida',
@@ -506,7 +506,7 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
         source:
             'Kompor gas, asap kendaraan masuk, sistem ventilasi yang buruk.',
         safeRange: '0 – 4.000 µg/m³ (ISPU ≤ 50)',
-        icon: '☁️',
+        icon: '',
       ),
       AQIParameter(
         name: 'Sulfur Dioksida',
@@ -524,7 +524,7 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
             'Pembakaran bahan bakar fosil, asap kendaraan, kompor gas, '
             'pembakaran lilin, ventilasi dari luar.',
         safeRange: '0 – 52 μg/m³ (ISPU ≤ 50)',
-        icon: '🏭',
+        icon: '',
       ),
       AQIParameter(
         name: 'Nitrogen Dioksida',
@@ -543,7 +543,7 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
             'Kompor gas, pemanas ruangan berbahan bakar, asap rokok, '
             'asap kendaraan, sistem ventilasi yang buruk.',
         safeRange: '0 – 80 μg/m³ (ISPU ≤ 50)',
-        icon: '🚗',
+        icon: '',
       ),
       AQIParameter(
         name: 'Ozon',
@@ -562,7 +562,7 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
             'Reaksi fotokimia di luar ruangan, peralatan elektronik '
             '(printer, fotokopi), air purifier tipe ozon, ventilasi dari luar.',
         safeRange: '0 – 120 μg/m³ (ISPU ≤ 50)',
-        icon: '⚡',
+        icon: '',
       ),
       AQIParameter(
         name: 'Suhu',
@@ -578,7 +578,7 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
             'Cuaca eksternal, peralatan elektronik, jumlah orang dalam ruangan, '
             'AC / kipas / pemanas.',
         safeRange: '22,8 – <25,8 °C (Nyaman Optimal)',
-        icon: '🌡️',
+        icon: '',
       ),
       AQIParameter(
         name: 'Kelembaban',
@@ -593,14 +593,14 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
         source:
             'Aktivitas manusia (bernafas, berkeringat), AC, ventilasi, cuaca.',
         safeRange: '40 – 60 % (Baik)',
-        icon: '💧',
+        icon: '',
       ),
     ];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-                ...indoorParams.map(_buildParameterCard),
+        ...indoorParams.map(_buildParameterCard),
       ],
     );
   }
@@ -617,34 +617,21 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Text(p.icon, style: const TextStyle(fontSize: 22)),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      p.name,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        fontFamily: 'Inter',
-                      ),
-                    ),
-                    Text(
-                      '${p.abbreviation} • ${p.unit}',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppColors.textHint,
-                        fontFamily: 'Inter',
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+          Text(
+            p.name,
+            style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              fontFamily: 'Inter',
+            ),
+          ),
+          Text(
+            '${p.abbreviation} • ${p.unit}',
+            style: const TextStyle(
+              fontSize: 12,
+              color: AppColors.textHint,
+              fontFamily: 'Inter',
+            ),
           ),
           const SizedBox(height: 10),
           Text(
@@ -658,9 +645,9 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
             ),
           ),
           const SizedBox(height: 10),
-          _infoRow('🏥 Dampak', p.impact),
-          _infoRow('📊 Sumber', p.source),
-          _infoRow('✅ Aman', p.safeRange),
+          _infoRow('Dampak', p.impact),
+          _infoRow('Sumber', p.source),
+          _infoRow('Aman', p.safeRange),
         ],
       ),
     );
@@ -958,7 +945,6 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        
         _subheading('Dampak ISPU pada Ruangan'),
         const SizedBox(height: 16),
         ...info.categories.map(
@@ -1002,8 +988,8 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
                   ],
                 ),
                 const SizedBox(height: 8),
-                _infoRow('👥 Efek', c.healthEffect),
-                _infoRow('💡 Saran', _indoorAqiRecommendation(c.min, c.max)),
+                _infoRow('Efek', c.healthEffect),
+                _infoRow('Saran', _indoorAqiRecommendation(c.min, c.max)),
               ],
             ),
           ),
@@ -1081,7 +1067,7 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
             },
           ],
         ),
-       _buildParameterRecommendationCard(
+        _buildParameterRecommendationCard(
           title: 'CO (µg/m³)',
           rows: const [
             {
@@ -1417,11 +1403,11 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
               const SizedBox(height: 16),
               _paragraph(
                 'Tiap ruangan menampilkan informasi nama ruangan, gedung, kategori ISPU, nilai ISPU, '
-                'partikel atau gas pencemar udara, suhu, dan waktu update terakhir.'
+                'partikel atau gas pencemar udara, suhu, dan waktu update terakhir.',
               ),
               const SizedBox(height: 8),
-               _paragraph(
-                'Parameter atau gas yang ditampilkan adalah parameter dominan atau penghasil ISPU tertinggi di ruangan terkait pada saat itu.'
+              _paragraph(
+                'Parameter atau gas yang ditampilkan adalah parameter dominan atau penghasil ISPU tertinggi di ruangan terkait pada saat itu.',
               ),
               const SizedBox(height: 8),
               _paragraph(
@@ -1492,12 +1478,12 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
             ],
           ),
         ),
-          _ExpandableSubSection(
-            title: 'Detail Ruangan',
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-               _guideImage(
+        _ExpandableSubSection(
+          title: 'Detail Ruangan',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _guideImage(
                 'assets/images/room_detail.jpeg',
                 caption: 'ketuk gambar untuk memperbesar',
               ),
@@ -1507,16 +1493,15 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
                 'Di halaman ini, semua parameter partikel dan gas serta kelembaban ditampilkan.',
               ),
               const SizedBox(height: 8),
-
               _paragraph(
                 'Parameter partikel atau gas yang memiliki tanda seru merupakan parameter kritis atau parameter dengan nilai konversi ISPU tertinggi '
                 'yang menentukan nilai ISPU di ruangan tersebut',
               ),
               const SizedBox(height: 8),
-              
               _paragraph(
                 'Selain informasi parameter, di halaman detail ruangan terdapat rekomendasi '
-                'kesehatan dan grafik historis yang dapat ''membantu memantau kualitas udara di ruangan tersebut.',
+                'kesehatan dan grafik historis yang dapat '
+                'membantu memantau kualitas udara di ruangan tersebut.',
               ),
               const SizedBox(height: 24),
               _guideImagePair(
@@ -1531,21 +1516,21 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
               _paragraph(
                 'Warning kuning menandakan bahwa kualitas udara di ruangan tersebut sudah memasuki kategori sedang, sedangkan warning merah menandakan bahwa kualitas udara di ruangan tersebut sudah memasuki kategori tidak sehat hingga berbahaya',
               ),
-              ],
-            ),
+            ],
           ),
-          _ExpandableSubSection(
-            title: 'Grafik Historis',
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _paragraph(
+        ),
+        _ExpandableSubSection(
+          title: 'Grafik Historis',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _paragraph(
                 'Grafik historis terdapat pada halaman detail ruangan yang menampilkan data kualitas udara di ruangan dalam kurun waktu tertentu. Terdapat 3 pilihan kurun waktu yang dapat dipilih, grafiks historis 24 jam, harian, dan trend bulanan.',
               ),
               const SizedBox(height: 16),
-                _subheading('Grafik Historis 24 Jam'),
-                const SizedBox(height: 16),
-                _guideImage(
+              _subheading('Grafik Historis 24 Jam'),
+              const SizedBox(height: 16),
+              _guideImage(
                 'assets/images/grafik24jam.jpeg',
                 caption: 'ketuk gambar untuk memperbesar',
               ),
@@ -1562,9 +1547,9 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
                 'Untuk mengganti parameter yang ditampilkan, geser dan ketuk tombol parameter di bagian atas grafik dan pilih parameter yang ingin ditampilkan.',
               ),
               const SizedBox(height: 16),
-                _subheading('Grafik Historis Hariian'),
-                const SizedBox(height: 16),
-                _guideImage(
+              _subheading('Grafik Historis Hariian'),
+              const SizedBox(height: 16),
+              _guideImage(
                 'assets/images/grafikharian.jpg',
                 caption: 'ketuk gambar untuk memperbesar',
               ),
@@ -1589,9 +1574,9 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
                 'Untuk mengganti parameter yang ditampilkan, geser dan ketuk tombol parameter di bagian atas grafik dan pilih parameter yang ingin ditampilkan.',
               ),
               const SizedBox(height: 16),
-                _subheading('Grafik Trend Bulanan'),
-                const SizedBox(height: 16),
-                _guideImage(
+              _subheading('Grafik Trend Bulanan'),
+              const SizedBox(height: 16),
+              _guideImage(
                 'assets/images/grafiktrend.png',
                 caption: 'ketuk gambar untuk memperbesar',
               ),
@@ -1611,15 +1596,15 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
               _paragraph(
                 'Untuk mengganti parameter yang ditampilkan, geser dan ketuk tombol parameter di bagian atas grafik dan pilih parameter yang ingin ditampilkan.',
               ),
-              ],
-            ),
+            ],
           ),
-          _ExpandableSubSection(
-            title: 'Notifikasi',
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _guideImage(
+        ),
+        _ExpandableSubSection(
+          title: 'Notifikasi',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _guideImage(
                 'assets/images/notifikasi.jpeg',
                 caption: 'ketuk gambar untuk memperbesar',
               ),
@@ -1627,15 +1612,15 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
               _paragraph(
                 'Ketika suatu ruangan memiliki ISPU tidak sehat, aplikasi akan mengirimkan notifikasi ke perangkat Anda. Informasi terdiri dari rentang batas nilai ISPU nya (mulai dari tidak sehat hingga berbahaya), nama ruangan, gedung, waktu, tanggal, nilai ISPU dan parameter dominan, serta rekomendasi tindakan yang dapat dilakukan',
               ),
-              ],
-            ),
+            ],
           ),
-          _ExpandableSubSection(
-            title: 'Preferensi',
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _guideImage(
+        ),
+        _ExpandableSubSection(
+          title: 'Preferensi',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _guideImage(
                 'assets/images/prefrensi.png',
                 caption: 'ketuk gambar untuk memperbesar',
               ),
@@ -1682,9 +1667,9 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
               _paragraph(
                 'Ruangan yang disembunyikan tidak akan muncul di dashboard dan tidak akan mengirimkan notifikasi ke perangkat Anda.',
               ),
-              ],
-            ),
+            ],
           ),
+        ),
       ],
     );
   }
@@ -1844,18 +1829,17 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
                 padding: EdgeInsets.symmetric(vertical: 12),
                 child: Divider(height: 1),
               ),
+              _aboutRow('Nama Aplikasi', 'JTE Air Quality Index'),
+              _aboutRow('Versi', '1.0.0'),
               _aboutRow(
-                  Icons.apps_rounded, 'Nama Aplikasi', 'JTE Air Quality Index'),
-              _aboutRow(Icons.tag_rounded, 'Versi', '1.0.0'),
-              _aboutRow(
-                Icons.school_rounded,
                 'Institusi',
                 'Jurusan Teknik Elektro, Fakultas Teknik, Universitas Lampung',
               ),
-              _aboutRow(Icons.gavel_rounded, 'Acuan Standar',
-                  'Permen LHK No. P.14/MENLHK/SETJEN/KUM.1/7/2020'),
               _aboutRow(
-                Icons.email_outlined,
+                'Acuan Standar',
+                'Permen LHK No. P.14/MENLHK/SETJEN/KUM.1/7/2020',
+              ),
+              _aboutRow(
                 'Email',
                 'jte@eng.unila.ac.id',
                 isLast: true,
@@ -1879,7 +1863,6 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
   }
 
   Widget _aboutRow(
-    IconData icon,
     String label,
     String value, {
     bool isLast = false,
@@ -1889,8 +1872,6 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 18, color: AppColors.textHint),
-          const SizedBox(width: 10),
           SizedBox(
             width: 110,
             child: Text(
@@ -2136,7 +2117,6 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
     );
   }
 
-
   Widget _codeBox(String code) {
     return Container(
       width: double.infinity,
@@ -2166,7 +2146,7 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 90,
+            width: 68,
             child: Text(
               label,
               style: const TextStyle(
@@ -2328,7 +2308,8 @@ class _ExpandableSubSection extends StatefulWidget {
   const _ExpandableSubSection({
     required this.title,
     required this.child,
-  }) : color = Colors.black, initiallyExpanded = false;
+  }) : color = Colors.black,
+       initiallyExpanded = false;
 
   @override
   State<_ExpandableSubSection> createState() => _ExpandableSubSectionState();

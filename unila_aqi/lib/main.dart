@@ -33,6 +33,8 @@ void main() async {
   );
   final initialNotificationRoom = NotificationService().takeInitialRoom();
   final hasValidAdminSession = await AuthService().hasValidAdminSession();
+  final hasVisitorSession =
+      !hasValidAdminSession && StorageService().isVisitorMode();
 
   runApp(
     MultiProvider(
@@ -44,6 +46,7 @@ void main() async {
       child: MyApp(
         initialNotificationRoom: initialNotificationRoom,
         hasValidAdminSession: hasValidAdminSession,
+        hasVisitorSession: hasVisitorSession,
       ),
     ),
   );
@@ -52,11 +55,13 @@ void main() async {
 class MyApp extends StatelessWidget {
   final Room? initialNotificationRoom;
   final bool hasValidAdminSession;
+  final bool hasVisitorSession;
 
   const MyApp({
     super.key,
     this.initialNotificationRoom,
     this.hasValidAdminSession = false,
+    this.hasVisitorSession = false,
   });
 
   @override
@@ -75,7 +80,9 @@ class MyApp extends StatelessWidget {
       NotificationService().consumePendingNavigation();
     });
 
-    final defaultRoute = hasValidAdminSession ? '/admin-dashboard' : '/';
+    final defaultRoute = hasValidAdminSession
+        ? '/admin-dashboard'
+        : (hasVisitorSession ? '/dashboard' : '/');
 
     return MaterialApp(
       navigatorKey: SessionGuardService.navigatorKey,
@@ -109,6 +116,15 @@ class MyApp extends StatelessWidget {
             MaterialPageRoute(
               settings: const RouteSettings(name: '/admin-dashboard'),
               builder: (_) => const DashboardScreen(isAdminMode: true),
+            ),
+          ];
+        }
+
+        if (hasVisitorSession) {
+          return [
+            MaterialPageRoute(
+              settings: const RouteSettings(name: '/dashboard'),
+              builder: (_) => const DashboardScreen(isAdminMode: false),
             ),
           ];
         }

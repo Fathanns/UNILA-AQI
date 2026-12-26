@@ -9,6 +9,7 @@ class StorageService {
   StorageService._internal();
 
   static const String _authTokenKey = 'auth_token';
+  static const String _visitorModeKey = 'visitor_mode_active';
 
   final FlutterSecureStorage _secureStorage = const FlutterSecureStorage(
     aOptions: AndroidOptions(encryptedSharedPreferences: true),
@@ -94,6 +95,18 @@ class StorageService {
     if (_prefs.containsKey(_authTokenKey)) {
       await _prefs.remove(_authTokenKey);
     }
+  }
+
+  // ============ VISITOR MODE SESSION ============
+
+  Future<void> setVisitorMode(bool active) async {
+    await _ensureInitialized();
+    await _prefs.setBool(_visitorModeKey, active);
+  }
+
+  bool isVisitorMode() {
+    if (!_initialized) return false;
+    return _prefs.getBool(_visitorModeKey) ?? false;
   }
 
   // Socket.io connection settings

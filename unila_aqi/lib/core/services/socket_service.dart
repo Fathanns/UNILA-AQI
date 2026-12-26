@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:socket_io_client/socket_io_client.dart' as IO;
 import 'package:flutter/foundation.dart';
@@ -17,7 +18,9 @@ class SocketService {
   Timer? _connectTimeoutTimer;
   int _reconnectAttempts = 0;
   final int _maxReconnectAttempts = 5;
-  final Duration _reconnectInterval = Duration(seconds: 3);
+  final Random _random = Random();
+  static const int _minReconnectDelayMs = 3000;
+  static const int _maxReconnectDelayMs = 8000;
   bool _isConnecting = false;
   String? _connectedToken;
   
@@ -614,12 +617,18 @@ class SocketService {
 
     if (_reconnectTimer == null || !_reconnectTimer!.isActive) {
       _reconnectAttempts++;
-      
+      final jitterMs = _minReconnectDelayMs +
+          _random.nextInt(_maxReconnectDelayMs - _minReconnectDelayMs + 1);
+      final reconnectDelay = Duration(milliseconds: jitterMs);
+
       if (kDebugMode) {
-        print('🔄 Scheduling reconnect attempt $_reconnectAttempts in ${_reconnectInterval.inSeconds}s');
+        print(
+          '🔄 Scheduling reconnect attempt $_reconnectAttempts in '
+          '${(jitterMs / 1000).toStringAsFixed(1)}s',
+        );
       }
 
-      _reconnectTimer = Timer(_reconnectInterval, () async {
+      _reconnectTimer = Timer(reconnectDelay, () async {
         if (!_isConnected && !_isConnecting) {
           if (kDebugMode) {
             print('🔄 Attempting to reconnect...');

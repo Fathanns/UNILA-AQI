@@ -77,6 +77,7 @@ class AuthService {
       response['user']['hasChangedEmail'] != false,
     );
     await prefs.setBool('is_logged_in', true);
+    await _storage.setVisitorMode(false);
   }
 
   /// Perbarui flag peringatan keamanan akun yang tersimpan lokal.
@@ -121,6 +122,7 @@ class AuthService {
     await prefs.remove('has_changed_password');
     await prefs.remove('has_changed_email');
     await prefs.setBool('is_logged_in', false);
+    await _storage.setVisitorMode(false);
   }
 
   /// Cek apakah payload JWT sudah melewati waktu kedaluwarsa (`exp`).
@@ -244,7 +246,10 @@ class AuthService {
   Future<void> logout() async {
     SessionGuardService.isLoggingOut = true;
     try {
-      await _apiService.logout();
+      final token = await _storage.getAuthToken();
+      if (token != null && token.isNotEmpty) {
+        await _apiService.logout();
+      }
     } catch (e) {
       // Tetap lanjutkan logout lokal meskipun perangkat sedang offline
       debugPrint('⚠️ Server logout skipped: $e');

@@ -3,6 +3,7 @@ import 'package:unila_aqi/presentation/pages/auth/admin_login_screen.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/constants/colors.dart';
 import '../../../core/services/auth_service.dart';
+import '../../../core/services/storage_service.dart';
 
 class ModeSelectionScreen extends StatefulWidget {
   const ModeSelectionScreen({super.key});
@@ -13,6 +14,12 @@ class ModeSelectionScreen extends StatefulWidget {
 
 class _ModeSelectionScreenState extends State<ModeSelectionScreen> {
   bool _isCheckingAdminSession = false;
+
+  Future<void> _handleVisitorModeTap() async {
+    await StorageService().setVisitorMode(true);
+    if (!mounted) return;
+    Navigator.pushReplacementNamed(context, '/dashboard');
+  }
 
   Future<void> _handleAdminModeTap() async {
     if (_isCheckingAdminSession) return;
@@ -110,9 +117,7 @@ class _ModeSelectionScreenState extends State<ModeSelectionScreen> {
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
-                  onPressed: () {
-                    Navigator.pushReplacementNamed(context, '/dashboard');
-                  },
+                  onPressed: _handleVisitorModeTap,
                   style: ElevatedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     shape: RoundedRectangleBorder(
