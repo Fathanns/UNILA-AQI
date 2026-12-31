@@ -407,6 +407,17 @@ class _ChangeHistoryScreenState extends State<ChangeHistoryScreen> {
     }
   }
 
+  String _createdBadgeLabel() {
+    switch (widget.entityType) {
+      case ChangeHistoryEntityType.building:
+        return 'Gedung Dibuat';
+      case ChangeHistoryEntityType.room:
+        return 'Ruangan Dibuat';
+      case ChangeHistoryEntityType.iotDevice:
+        return 'Device Dibuat';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -538,7 +549,7 @@ class _ChangeHistoryScreenState extends State<ChangeHistoryScreen> {
   ) {
     final isCreate = entry.isInitialCreate || entryIndex == 0;
     final badgeColor = isCreate ? AppColors.success : AppColors.primary;
-    final badgeLabel = isCreate ? 'Data Dibuat' : 'Perubahan #$entryIndex';
+    final badgeLabel = isCreate ? _createdBadgeLabel() : 'Perubahan #$entryIndex';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -626,7 +637,7 @@ class _ChangeHistoryScreenState extends State<ChangeHistoryScreen> {
             const SizedBox(height: 4),
             _buildDetailRow(
               icon: Icons.person_outline_rounded,
-              label: 'Diedit oleh',
+              label: isCreate ? 'Dibuat oleh' : 'Diedit oleh',
               value: entry.displayEditedBy,
               highlightValue: true,
             ),

@@ -591,30 +591,12 @@ class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
             const SizedBox(height: 4),
             Row(
               children: [
-                const Icon(Icons.edit_calendar_outlined,
-                    size: 12, color: AppColors.textHint),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    'Diedit Terakhir: ${building.lastEditedAt != null ? Helpers.formatDateTime(building.lastEditedAt!.toLocal()) : '-'}',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: AppColors.textHint,
-                      fontFamily: 'Inter',
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Row(
-              children: [
                 const Icon(Icons.person_outline,
                     size: 12, color: AppColors.textHint),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    'Diedit oleh: ${(building.lastEditedBy != null && building.lastEditedBy!.trim().isNotEmpty) ? building.lastEditedBy : '-'}',
+                    'Dibuat oleh: ${(building.createdBy != null && building.createdBy!.trim().isNotEmpty) ? building.createdBy : '-'}',
                     style: const TextStyle(
                       fontSize: 12,
                       color: AppColors.textHint,
@@ -624,6 +606,44 @@ class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
                 ),
               ],
             ),
+            if (building.hasBeenEdited) ...[
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  const Icon(Icons.edit_calendar_outlined,
+                      size: 12, color: AppColors.textHint),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Diedit Terakhir: ${building.lastEditedAt != null ? Helpers.formatDateTime(building.lastEditedAt!.toLocal()) : '-'}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textHint,
+                        fontFamily: 'Inter',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  const Icon(Icons.person_outline,
+                      size: 12, color: AppColors.textHint),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Diedit oleh: ${(building.lastEditedBy != null && building.lastEditedBy!.trim().isNotEmpty) ? building.lastEditedBy : '-'}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textHint,
+                        fontFamily: 'Inter',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: 10),
             SizedBox(
               width: double.infinity,

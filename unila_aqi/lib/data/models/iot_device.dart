@@ -9,6 +9,8 @@ class IoTDevice {
   final String status;
   final DateTime createdAt;
   final DateTime updatedAt;
+  final String? createdBy;
+  final bool hasBeenEdited;
   final DateTime? lastEditedAt;
   final String? lastEditedBy;
 
@@ -21,6 +23,8 @@ class IoTDevice {
     required this.status,
     required this.createdAt,
     required this.updatedAt,
+    this.createdBy,
+    this.hasBeenEdited = false,
     this.lastEditedAt,
     this.lastEditedBy,
   });
@@ -31,6 +35,19 @@ class IoTDevice {
       return DateTime.tryParse(raw.toString());
     }
 
+    final createdAt = parseDate(json['createdAt']) ?? DateTime.now();
+    final lastEditedAt = parseDate(json['lastEditedAt']);
+    final lastEditedBy = json['lastEditedBy'] is Map
+        ? json['lastEditedBy']['username']?.toString()
+        : json['lastEditedBy']?.toString();
+    final createdBy = json['createdBy'] is Map
+        ? json['createdBy']['username']?.toString()
+        : json['createdBy']?.toString();
+    final hasBeenEdited = json['hasBeenEdited'] is bool
+        ? json['hasBeenEdited'] as bool
+        : (lastEditedAt != null &&
+            lastEditedAt.difference(createdAt).inSeconds.abs() > 2);
+
     return IoTDevice(
       id: (json['_id'] ?? json['id']).toString(),
       name: json['name']?.toString() ?? '',
@@ -38,12 +55,12 @@ class IoTDevice {
       apiEndpoint: json['apiEndpoint']?.toString() ?? '',
       lastUpdate: parseDate(json['lastUpdate']),
       status: json['status']?.toString() ?? 'offline',
-      createdAt: parseDate(json['createdAt']) ?? DateTime.now(),
+      createdAt: createdAt,
       updatedAt: parseDate(json['updatedAt']) ?? DateTime.now(),
-      lastEditedAt: parseDate(json['lastEditedAt']),
-      lastEditedBy: json['lastEditedBy'] is Map
-          ? json['lastEditedBy']['username']?.toString()
-          : json['lastEditedBy']?.toString(),
+      createdBy: createdBy,
+      hasBeenEdited: hasBeenEdited,
+      lastEditedAt: lastEditedAt,
+      lastEditedBy: lastEditedBy,
     );
   }
 
@@ -54,6 +71,8 @@ class IoTDevice {
     DateTime? lastUpdate,
     String? status,
     DateTime? updatedAt,
+    String? createdBy,
+    bool? hasBeenEdited,
     DateTime? lastEditedAt,
     String? lastEditedBy,
   }) {
@@ -66,6 +85,8 @@ class IoTDevice {
       status: status ?? this.status,
       createdAt: createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      createdBy: createdBy ?? this.createdBy,
+      hasBeenEdited: hasBeenEdited ?? this.hasBeenEdited,
       lastEditedAt: lastEditedAt ?? this.lastEditedAt,
       lastEditedBy: lastEditedBy ?? this.lastEditedBy,
     );
@@ -81,6 +102,8 @@ class IoTDevice {
       'status': status,
       'createdAt': createdAt.toIso8601String(),
       'updatedAt': updatedAt.toIso8601String(),
+      'createdBy': createdBy,
+      'hasBeenEdited': hasBeenEdited,
       'lastEditedAt': lastEditedAt?.toIso8601String(),
       'lastEditedBy': lastEditedBy,
     };

@@ -13,6 +13,8 @@ class Room {
   final RoomData currentData;
   final DateTime createdAt;
   final DateTime updatedAt;
+  final String? createdBy;
+  final bool hasBeenEdited;
   final DateTime? lastEditedAt;
   final String? lastEditedBy;
 
@@ -28,11 +30,28 @@ class Room {
     required this.currentData,
     required this.createdAt,
     required this.updatedAt,
+    this.createdBy,
+    this.hasBeenEdited = false,
     this.lastEditedAt,
     this.lastEditedBy,
   });
 
   factory Room.fromJson(Map<String, dynamic> json) {
+    final createdAt = DateTime.parse(json['createdAt']);
+    final lastEditedAt = json['lastEditedAt'] != null
+        ? DateTime.tryParse(json['lastEditedAt'].toString())
+        : null;
+    final lastEditedBy = json['lastEditedBy'] is Map
+        ? json['lastEditedBy']['username']?.toString()
+        : json['lastEditedBy']?.toString();
+    final createdBy = json['createdBy'] is Map
+        ? json['createdBy']['username']?.toString()
+        : json['createdBy']?.toString();
+    final hasBeenEdited = json['hasBeenEdited'] is bool
+        ? json['hasBeenEdited'] as bool
+        : (lastEditedAt != null &&
+            lastEditedAt.difference(createdAt).inSeconds.abs() > 2);
+
     return Room(
       id: json['_id'] ?? json['id'],
       name: json['name'],
@@ -50,14 +69,12 @@ class Room {
           ? null
           : (json['currentAQI'] as num).toDouble(),
       currentData: RoomData.fromJson(json['currentData'] ?? {}),
-      createdAt: DateTime.parse(json['createdAt']),
+      createdAt: createdAt,
       updatedAt: DateTime.parse(json['updatedAt']),
-      lastEditedAt: json['lastEditedAt'] != null
-          ? DateTime.tryParse(json['lastEditedAt'].toString())
-          : null,
-      lastEditedBy: json['lastEditedBy'] is Map
-          ? json['lastEditedBy']['username']?.toString()
-          : json['lastEditedBy']?.toString(),
+      createdBy: createdBy,
+      hasBeenEdited: hasBeenEdited,
+      lastEditedAt: lastEditedAt,
+      lastEditedBy: lastEditedBy,
     );
   }
 
@@ -74,6 +91,8 @@ class Room {
       'currentData': currentData.toJson(),
       'createdAt': createdAt.toIso8601String(),
       'updatedAt': updatedAt.toIso8601String(),
+      'createdBy': createdBy,
+      'hasBeenEdited': hasBeenEdited,
       'lastEditedAt': lastEditedAt?.toIso8601String(),
       'lastEditedBy': lastEditedBy,
     };

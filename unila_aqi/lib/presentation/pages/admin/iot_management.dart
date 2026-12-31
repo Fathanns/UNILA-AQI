@@ -147,6 +147,10 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
         } else {
           final existing = _devices[idx];
           _devices[idx] = parsed.copyWith(
+            createdBy: parsed.createdBy ?? existing.createdBy,
+            hasBeenEdited: rawDevice.containsKey('hasBeenEdited')
+                ? parsed.hasBeenEdited
+                : (action == 'updated' ? true : existing.hasBeenEdited),
             lastEditedAt: parsed.lastEditedAt ?? existing.lastEditedAt,
             lastEditedBy: parsed.lastEditedBy ?? existing.lastEditedBy,
           );
@@ -750,30 +754,12 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
             const SizedBox(height: 4),
             Row(
               children: [
-                const Icon(Icons.edit_calendar_outlined,
-                    size: 12, color: AppColors.textHint),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    'Diedit Terakhir: ${device.lastEditedAt != null ? Helpers.formatDateTime(device.lastEditedAt!.toLocal()) : '-'}',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: AppColors.textHint,
-                      fontFamily: 'Inter',
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Row(
-              children: [
                 const Icon(Icons.person_outline,
                     size: 12, color: AppColors.textHint),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    'Diedit oleh: ${(device.lastEditedBy != null && device.lastEditedBy!.trim().isNotEmpty) ? device.lastEditedBy : '-'}',
+                    'Dibuat oleh: ${(device.createdBy != null && device.createdBy!.trim().isNotEmpty) ? device.createdBy : '-'}',
                     style: const TextStyle(
                       fontSize: 12,
                       color: AppColors.textHint,
@@ -783,6 +769,44 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
                 ),
               ],
             ),
+            if (device.hasBeenEdited) ...[
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  const Icon(Icons.edit_calendar_outlined,
+                      size: 12, color: AppColors.textHint),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Diedit Terakhir: ${device.lastEditedAt != null ? Helpers.formatDateTime(device.lastEditedAt!.toLocal()) : '-'}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textHint,
+                        fontFamily: 'Inter',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  const Icon(Icons.person_outline,
+                      size: 12, color: AppColors.textHint),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Diedit oleh: ${(device.lastEditedBy != null && device.lastEditedBy!.trim().isNotEmpty) ? device.lastEditedBy : '-'}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textHint,
+                        fontFamily: 'Inter',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: 10),
             SizedBox(
               width: double.infinity,

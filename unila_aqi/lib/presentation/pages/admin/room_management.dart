@@ -909,30 +909,12 @@ import 'dart:async';
               const SizedBox(height: 4),
               Row(
                 children: [
-                  const Icon(Icons.edit_calendar_outlined,
-                      size: 12, color: AppColors.textHint),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      'Diedit Terakhir: ${room.lastEditedAt != null ? Helpers.formatDateTime(room.lastEditedAt!.toLocal()) : '-'}',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppColors.textHint,
-                        fontFamily: 'Inter',
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Row(
-                children: [
                   const Icon(Icons.person_outline,
                       size: 12, color: AppColors.textHint),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      'Diedit oleh: ${(room.lastEditedBy != null && room.lastEditedBy!.trim().isNotEmpty) ? room.lastEditedBy : '-'}',
+                      'Dibuat oleh: ${(room.createdBy != null && room.createdBy!.trim().isNotEmpty) ? room.createdBy : '-'}',
                       style: const TextStyle(
                         fontSize: 12,
                         color: AppColors.textHint,
@@ -942,6 +924,44 @@ import 'dart:async';
                   ),
                 ],
               ),
+              if (room.hasBeenEdited) ...[
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    const Icon(Icons.edit_calendar_outlined,
+                        size: 12, color: AppColors.textHint),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Diedit Terakhir: ${room.lastEditedAt != null ? Helpers.formatDateTime(room.lastEditedAt!.toLocal()) : '-'}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textHint,
+                          fontFamily: 'Inter',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    const Icon(Icons.person_outline,
+                        size: 12, color: AppColors.textHint),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Diedit oleh: ${(room.lastEditedBy != null && room.lastEditedBy!.trim().isNotEmpty) ? room.lastEditedBy : '-'}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textHint,
+                          fontFamily: 'Inter',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 10),
               SizedBox(
                 width: double.infinity,

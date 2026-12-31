@@ -65,6 +65,14 @@ class RoomRealtime {
           : (current?.currentData ?? RoomData(updatedAt: DateTime.now())),
       createdAt: _toDate(snap['createdAt']) ?? current?.createdAt ?? DateTime.now(),
       updatedAt: _toDate(snap['updatedAt']) ?? DateTime.now(),
+      createdBy: snap.containsKey('createdBy')
+          ? (snap['createdBy'] is Map
+              ? snap['createdBy']['username']?.toString()
+              : snap['createdBy']?.toString())
+          : current?.createdBy,
+      hasBeenEdited: snap['hasBeenEdited'] is bool
+          ? snap['hasBeenEdited'] as bool
+          : (current?.hasBeenEdited ?? false),
       lastEditedAt: snap.containsKey('lastEditedAt')
           ? _toDate(snap['lastEditedAt'])
           : current?.lastEditedAt,
