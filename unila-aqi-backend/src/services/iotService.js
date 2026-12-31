@@ -484,7 +484,7 @@ class IoTService {
     });
   }
 
-  broadcastDeviceEvent(action, device) {
+  broadcastDeviceEvent(action, device, auditMeta = null) {
     if (!this.io || !device) return;
 
     const deviceId = device._id ? device._id.toString() : device.id;
@@ -500,18 +500,48 @@ class IoTService {
 
     const formattedForSuperAdmin = formatLastEdited(device, { includeAdminId: true });
     const formattedForAdmin = formatLastEdited(device, { includeAdminId: false });
+    const hasBeenEdited =
+      typeof auditMeta?.hasBeenEdited === 'boolean'
+        ? auditMeta.hasBeenEdited
+        : action === 'updated';
+    const createdBySuperAdmin =
+      auditMeta && Object.prototype.hasOwnProperty.call(auditMeta, 'createdBySuperAdmin')
+        ? auditMeta.createdBySuperAdmin
+        : (action === 'created' ? (formattedForSuperAdmin.lastEditedBy || null) : undefined);
+    const createdByAdmin =
+      auditMeta && Object.prototype.hasOwnProperty.call(auditMeta, 'createdByAdmin')
+        ? auditMeta.createdByAdmin
+        : (action === 'created' ? (formattedForAdmin.lastEditedBy || null) : undefined);
+
+    const superAdminDevice = {
+      ...baseDevice,
+      description: device.description ?? null,
+      apiEndpoint: device.apiEndpoint,
+      hasBeenEdited,
+      lastEditedAt: formattedForSuperAdmin.lastEditedAt || null,
+      lastEditedBy: formattedForSuperAdmin.lastEditedBy || null,
+    };
+    if (createdBySuperAdmin !== undefined) {
+      superAdminDevice.createdBy = createdBySuperAdmin;
+    }
+
+    const adminDevice = {
+      ...baseDevice,
+      description: device.description ?? null,
+      apiEndpoint: device.apiEndpoint,
+      hasBeenEdited,
+      lastEditedAt: formattedForAdmin.lastEditedAt || null,
+      lastEditedBy: formattedForAdmin.lastEditedBy || null,
+    };
+    if (createdByAdmin !== undefined) {
+      adminDevice.createdBy = createdByAdmin;
+    }
 
     // Super Admin menerima audit edit beserta ID akun pengedit (jika ada).
     this.io.to('super_admins').emit('iot-device-updated', {
       action,
       deviceId,
-      device: {
-        ...baseDevice,
-        description: device.description ?? null,
-        apiEndpoint: device.apiEndpoint,
-        lastEditedAt: formattedForSuperAdmin.lastEditedAt || null,
-        lastEditedBy: formattedForSuperAdmin.lastEditedBy || null,
-      },
+      device: superAdminDevice,
       timestamp,
     });
 
@@ -519,13 +549,7 @@ class IoTService {
     this.io.to('admins').except('super_admins').emit('iot-device-updated', {
       action,
       deviceId,
-      device: {
-        ...baseDevice,
-        description: device.description ?? null,
-        apiEndpoint: device.apiEndpoint,
-        lastEditedAt: formattedForAdmin.lastEditedAt || null,
-        lastEditedBy: formattedForAdmin.lastEditedBy || null,
-      },
+      device: adminDevice,
       timestamp,
     });
 

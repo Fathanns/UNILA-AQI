@@ -19,6 +19,9 @@ const {
   recordChangeHistory,
   getFormattedChangeHistory,
   deleteEntityChangeHistory,
+  attachAuditMetadata,
+  attachSingleAuditMetadata,
+  resolveAuditBroadcastFields,
 } = require('../utils/changeHistory');
 const {
   authMiddleware,
@@ -77,6 +80,12 @@ const broadcastRoomUpdate = async (
 
     const adminFormatted = formatLastEdited(room, { includeAdminId: false });
     const superAdminFormatted = formatLastEdited(room, { includeAdminId: true });
+    const auditFields = await resolveAuditBroadcastFields(
+      'room',
+      room,
+      adminFormatted,
+      superAdminFormatted
+    );
 
     const baseRoomPayload = {
       id: room._id,
@@ -103,6 +112,8 @@ const broadcastRoomUpdate = async (
       action: action,
       room: {
         ...baseRoomPayload,
+        createdBy: auditFields.createdByAdmin,
+        hasBeenEdited: auditFields.hasBeenEdited,
         lastEditedAt: room.lastEditedAt || null,
         lastEditedBy: adminFormatted.lastEditedBy || null,
       },
@@ -113,6 +124,8 @@ const broadcastRoomUpdate = async (
       action: action,
       room: {
         ...baseRoomPayload,
+        createdBy: auditFields.createdBySuperAdmin,
+        hasBeenEdited: auditFields.hasBeenEdited,
         lastEditedAt: room.lastEditedAt || null,
         lastEditedBy: superAdminFormatted.lastEditedBy || null,
       },
@@ -215,9 +228,13 @@ router.get('/', optionalAdminMiddleware, async (req, res) => {
       devices.map((device) => [device._id.toString(), device.name])
     );
 
-    const data = rooms.map((room) =>
+    const formattedRooms = rooms.map((room) =>
       withDeviceName(formatLastEdited(room, { includeAdminId }), deviceNameById)
     );
+    const data = await attachAuditMetadata(formattedRooms, {
+      entityType: 'room',
+      includeAdminId,
+    });
 
     res.json({
       success: true,
@@ -521,8 +538,11 @@ router.get('/:id', optionalAdminMiddleware, async (req, res) => {
       });
     }
 
-    // ✅ Konsisten dengan GET / — sertakan nama device.
-    const roomObj = formatLastEdited(room, { includeAdminId });
+    // ✅ Konsisten dengan GET / — sertakan nama device & audit metadata.
+    const roomObj = await attachSingleAuditMetadata(
+      formatLastEdited(room, { includeAdminId }),
+      { entityType: 'room', includeAdminId }
+    );
     roomObj.iotDeviceName = await resolveDeviceName(room.iotDeviceId);
 
     res.json({
@@ -585,6 +605,7 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
       });
     }
 
+    const now = new Date();
     const room = new Room({
       name: name.trim(),
       building: buildingId,
@@ -595,14 +616,14 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
         pm25: null, pm10: null, co: null,
         so2: null, o3: null, no2: null,
         temperature: null, humidity: null,
-        updatedAt: new Date()
+        updatedAt: now
       },
-      lastEditedAt: new Date(),
+      lastEditedAt: now,
       lastEditedBy: req.user?.id || null,
       lastEditedByName: req.user?.displayName || req.user?.username || null,
       lastEditedByAdminId: req.user?.adminId || null,
-      createdAt: new Date(),
-      updatedAt: new Date()
+      createdAt: now,
+      updatedAt: now
     });
 
     await room.save();
@@ -624,10 +645,17 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
 
     await room.populate('lastEditedBy', 'name username adminId');
     if (io) broadcastRoomUpdate(io, room, 'created', null, createdDeviceName);
+    const createdRoomObj = formatLastEdited(room, {
+      includeAdminId: isSuperAdminReq(req),
+    });
+    createdRoomObj.iotDeviceName = createdDeviceName;
+    createdRoomObj.createdBy = createdRoomObj.lastEditedBy || null;
+    createdRoomObj.hasBeenEdited = false;
+
     res.status(201).json({
       success: true,
       message: 'Room created successfully',
-      data: formatLastEdited(room, { includeAdminId: isSuperAdminReq(req) })
+      data: createdRoomObj
     });
   } catch (error) {
     res.status(500).json({
@@ -690,7 +718,10 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       nextBuildingId === currentBuildingId &&
       nextIotDeviceId === oldData.iotDeviceId
     ) {
-      const roomObj = formatLastEdited(room, { includeAdminId });
+      const roomObj = await attachSingleAuditMetadata(
+        formatLastEdited(room, { includeAdminId }),
+        { entityType: 'room', includeAdminId }
+      );
       roomObj.iotDeviceName = preEditDeviceName;
       return res.json({
         success: true,
@@ -712,7 +743,10 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       !expected.invalid &&
       !datesEqual(room.lastEditedAt, expected.value)
     ) {
-      const latestObj = formatLastEdited(room, { includeAdminId });
+      const latestObj = await attachSingleAuditMetadata(
+        formatLastEdited(room, { includeAdminId }),
+        { entityType: 'room', includeAdminId }
+      );
       latestObj.iotDeviceName = preEditDeviceName;
       return res.status(409).json(
         buildConflictPayload({
@@ -859,7 +893,10 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
         });
       }
       const latestDeviceName = await resolveDeviceName(latestDoc.iotDeviceId);
-      const latestObj = formatLastEdited(latestDoc, { includeAdminId });
+      const latestObj = await attachSingleAuditMetadata(
+        formatLastEdited(latestDoc, { includeAdminId }),
+        { entityType: 'room', includeAdminId }
+      );
       latestObj.iotDeviceName = latestDeviceName;
       const latestBuildingId = latestDoc.building?._id
         ? latestDoc.building._id.toString()
@@ -1012,7 +1049,10 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       }
     }
 
-    const formattedRoom = formatLastEdited(updatedRoom, { includeAdminId });
+    const formattedRoom = await attachSingleAuditMetadata(
+      formatLastEdited(updatedRoom, { includeAdminId }),
+      { entityType: 'room', includeAdminId }
+    );
     formattedRoom.iotDeviceName = updatedDeviceName;
     res.json({
       success: true,
@@ -1058,7 +1098,11 @@ router.put('/:id/visibility', authMiddleware, adminMiddleware, async (req, res) 
 
     // Opsi A: bila visibilitas sudah sesuai, tidak perlu menulis ulang / membuat riwayat duplikat
     if (!visibilityChanged) {
-      const roomObj = formatLastEdited(existingRoom, { includeAdminId: isSuperAdminReq(req) });
+      const includeAdminId = isSuperAdminReq(req);
+      const roomObj = await attachSingleAuditMetadata(
+        formatLastEdited(existingRoom, { includeAdminId }),
+        { entityType: 'room', includeAdminId }
+      );
       roomObj.iotDeviceName = iotDeviceName;
       return res.json({
         success: true,
@@ -1113,7 +1157,11 @@ router.put('/:id/visibility', authMiddleware, adminMiddleware, async (req, res) 
           message: 'Ruangan tidak ditemukan',
         });
       }
-      const latestObj = formatLastEdited(latestDoc, { includeAdminId: isSuperAdminReq(req) });
+      const includeAdminId = isSuperAdminReq(req);
+      const latestObj = await attachSingleAuditMetadata(
+        formatLastEdited(latestDoc, { includeAdminId }),
+        { entityType: 'room', includeAdminId }
+      );
       latestObj.iotDeviceName = await resolveDeviceName(latestDoc.iotDeviceId);
       return res.json({
         success: true,
@@ -1136,7 +1184,11 @@ router.put('/:id/visibility', authMiddleware, adminMiddleware, async (req, res) 
       user: req.user,
     });
 
-    const roomObj = formatLastEdited(room, { includeAdminId: isSuperAdminReq(req) });
+    const includeAdminId = isSuperAdminReq(req);
+    const roomObj = await attachSingleAuditMetadata(
+      formatLastEdited(room, { includeAdminId }),
+      { entityType: 'room', includeAdminId }
+    );
     roomObj.iotDeviceName = iotDeviceName;
 
     res.json({
@@ -1281,12 +1333,14 @@ router.post('/:id/force-refresh', optionalAdminMiddleware, async (req, res) => {
       }
     }
 
+    const includeAdminId = isSuperAdminReq(req);
     const freshRoom = await Room.findById(roomId)
       .populate('building', 'name code')
       .populate('lastEditedBy', 'name username adminId');
-    const roomObj = formatLastEdited(freshRoom || room, {
-      includeAdminId: isSuperAdminReq(req),
-    });
+    const roomObj = await attachSingleAuditMetadata(
+      formatLastEdited(freshRoom || room, { includeAdminId }),
+      { entityType: 'room', includeAdminId }
+    );
     roomObj.iotDeviceName = await resolveDeviceName(roomObj.iotDeviceId);
 
     res.json({

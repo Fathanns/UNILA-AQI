@@ -23,6 +23,8 @@ const {
   recordChangeHistory,
   getFormattedChangeHistory,
   deleteEntityChangeHistory,
+  attachAuditMetadata,
+  attachSingleAuditMetadata,
 } = require('../utils/changeHistory');
 
 // GET all buildings (public)
@@ -33,10 +35,15 @@ router.get('/', optionalAdminMiddleware, async (req, res) => {
       .populate('lastEditedBy', 'name username adminId')
       .sort({ name: 1 });
 
+    const formattedBuildings = await attachAuditMetadata(
+      buildings.map((item) => formatLastEdited(item, { includeAdminId })),
+      { entityType: 'building', includeAdminId }
+    );
+
     res.json({
       success: true,
-      count: buildings.length,
-      data: buildings.map((item) => formatLastEdited(item, { includeAdminId }))
+      count: formattedBuildings.length,
+      data: formattedBuildings
     });
   } catch (error) {
     console.error('Error fetching buildings:', error);
@@ -119,9 +126,14 @@ router.get('/:id', optionalAdminMiddleware, async (req, res) => {
       });
     }
 
+    const formattedBuilding = await attachSingleAuditMetadata(
+      formatLastEdited(building, { includeAdminId }),
+      { entityType: 'building', includeAdminId }
+    );
+
     res.json({
       success: true,
-      data: formatLastEdited(building, { includeAdminId })
+      data: formattedBuilding
     });
   } catch (error) {
     console.error('Error fetching building:', error);
@@ -203,10 +215,16 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
     }
 
     await building.populate('lastEditedBy', 'name username adminId');
+    const createdFormatted = formatLastEdited(building, {
+      includeAdminId: isSuperAdminReq(req),
+    });
+    createdFormatted.createdBy = createdFormatted.lastEditedBy || null;
+    createdFormatted.hasBeenEdited = false;
+
     res.status(201).json({
       success: true,
       message: 'Gedung berhasil dibuat',
-      data: formatLastEdited(building, { includeAdminId: isSuperAdminReq(req) })
+      data: createdFormatted
     });
   } catch (error) {
     console.error('Error creating building:', error);
@@ -281,11 +299,15 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
     // Opsi A: bila hasil perubahan sudah sama persis dengan kondisi database saat ini,
     // anggap sukses tanpa menimpa lastEditedBy dan tanpa mencatat riwayat duplikat.
     if (snapshotsEqual(preEditSnapshot, targetSnapshot)) {
+      const latestFormatted = await attachSingleAuditMetadata(
+        formatLastEdited(building, { includeAdminId }),
+        { entityType: 'building', includeAdminId }
+      );
       return res.json({
         success: true,
         noChanges: true,
         message: 'Data gedung sudah sesuai dengan versi terbaru.',
-        data: formatLastEdited(building, { includeAdminId }),
+        data: latestFormatted,
       });
     }
 
@@ -295,7 +317,10 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       !expected.invalid &&
       !datesEqual(building.lastEditedAt, expected.value)
     ) {
-      const latestFormatted = formatLastEdited(building, { includeAdminId });
+      const latestFormatted = await attachSingleAuditMetadata(
+        formatLastEdited(building, { includeAdminId }),
+        { entityType: 'building', includeAdminId }
+      );
       return res.status(409).json(
         buildConflictPayload({
           entityLabel: 'gedung',
@@ -371,7 +396,10 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
           message: 'Gedung tidak ditemukan karena telah dihapus oleh admin lain',
         });
       }
-      const latestFormatted = formatLastEdited(latestDoc, { includeAdminId });
+      const latestFormatted = await attachSingleAuditMetadata(
+        formatLastEdited(latestDoc, { includeAdminId }),
+        { entityType: 'building', includeAdminId }
+      );
       if (snapshotsEqual(buildBuildingSnapshot(latestDoc), targetSnapshot)) {
         return res.json({
           success: true,
@@ -423,10 +451,15 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       });
     }
 
+    const updatedFormatted = await attachSingleAuditMetadata(
+      formatLastEdited(updatedBuilding, { includeAdminId }),
+      { entityType: 'building', includeAdminId }
+    );
+
     res.json({
       success: true,
       message: 'Gedung berhasil diperbarui',
-      data: formatLastEdited(updatedBuilding, { includeAdminId })
+      data: updatedFormatted
     });
   } catch (error) {
     console.error('Error updating building:', error);

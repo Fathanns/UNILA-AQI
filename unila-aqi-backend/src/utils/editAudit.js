@@ -78,5 +78,6 @@ function formatChangeHistoryEntry(entry, options = {}) {
 module.exports = {
   formatLastEdited,
   formatChangeHistoryEntry,
+  resolveEditorDisplay,
   isSuperAdminReq,
 };

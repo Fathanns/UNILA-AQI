@@ -19,6 +19,9 @@ const {
   recordChangeHistory,
   getFormattedChangeHistory,
   deleteEntityChangeHistory,
+  attachAuditMetadata,
+  attachSingleAuditMetadata,
+  resolveAuditBroadcastFields,
 } = require('../utils/changeHistory');
 
 function isPrivateHost(hostname) {
@@ -122,10 +125,15 @@ router.get('/', authMiddleware, async (req, res) => {
       }
     }
 
+    const formattedDevices = await attachAuditMetadata(
+      devices.map((item) => formatLastEdited(item, { includeAdminId })),
+      { entityType: 'iot_device', includeAdminId }
+    );
+
     res.json({
       success: true,
-      count: devices.length,
-      data: devices.map((item) => formatLastEdited(item, { includeAdminId }))
+      count: formattedDevices.length,
+      data: formattedDevices
     });
   } catch (error) {
     res.status(500).json({
@@ -207,9 +215,14 @@ router.get('/:id', authMiddleware, async (req, res) => {
       });
     }
 
+    const formattedDevice = await attachSingleAuditMetadata(
+      formatLastEdited(device, { includeAdminId }),
+      { entityType: 'iot_device', includeAdminId }
+    );
+
     res.json({
       success: true,
-      data: formatLastEdited(device, { includeAdminId })
+      data: formattedDevice
     });
   } catch (error) {
     res.status(500).json({
@@ -281,20 +294,34 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
       user: req.user,
     });
 
+    await device.populate('lastEditedBy', 'name username adminId');
+    const createdAdminFormatted = formatLastEdited(device, { includeAdminId: false });
+    const createdSuperAdminFormatted = formatLastEdited(device, { includeAdminId: true });
+    const createdAuditMeta = {
+      hasBeenEdited: false,
+      createdByAdmin: createdAdminFormatted.lastEditedBy || null,
+      createdBySuperAdmin: createdSuperAdminFormatted.lastEditedBy || null,
+    };
+
     // Langsung cek status online/offline device yang baru ditambahkan
     try {
       const iotService = require('../services/iotService');
       await iotService.checkDeviceStatus([device]);
-      iotService.broadcastDeviceEvent('created', device);
+      iotService.broadcastDeviceEvent('created', device, createdAuditMeta);
     } catch (checkErr) {
       console.warn('⚠️ Initial status probe failed:', checkErr.message);
     }
 
-    await device.populate('lastEditedBy', 'name username adminId');
+    const createdFormatted = formatLastEdited(device, {
+      includeAdminId: isSuperAdminReq(req),
+    });
+    createdFormatted.createdBy = createdFormatted.lastEditedBy || null;
+    createdFormatted.hasBeenEdited = false;
+
     res.status(201).json({
       success: true,
       message: 'Device iot berhasil dibuat',
-      data: formatLastEdited(device, { includeAdminId: isSuperAdminReq(req) })
+      data: createdFormatted
     });
   } catch (error) {
     res.status(500).json({
@@ -363,11 +390,15 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
     // Opsi A: bila hasil perubahan sudah sama persis dengan kondisi database saat ini,
     // anggap sukses tanpa menimpa lastEditedBy dan tanpa mencatat riwayat duplikat.
     if (snapshotsEqual(preEditSnapshot, targetSnapshot)) {
+      const latestFormatted = await attachSingleAuditMetadata(
+        formatLastEdited(device, { includeAdminId }),
+        { entityType: 'iot_device', includeAdminId }
+      );
       return res.json({
         success: true,
         noChanges: true,
         message: 'Data device IoT sudah sesuai dengan versi terbaru.',
-        data: formatLastEdited(device, { includeAdminId }),
+        data: latestFormatted,
       });
     }
 
@@ -377,7 +408,10 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       !expected.invalid &&
       !datesEqual(device.lastEditedAt, expected.value)
     ) {
-      const latestFormatted = formatLastEdited(device, { includeAdminId });
+      const latestFormatted = await attachSingleAuditMetadata(
+        formatLastEdited(device, { includeAdminId }),
+        { entityType: 'iot_device', includeAdminId }
+      );
       return res.status(409).json(
         buildConflictPayload({
           entityLabel: 'device IoT',
@@ -454,7 +488,10 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
           message: 'Device IoT tidak ditemukan karena telah dihapus oleh admin lain',
         });
       }
-      const latestFormatted = formatLastEdited(latestDoc, { includeAdminId });
+      const latestFormatted = await attachSingleAuditMetadata(
+        formatLastEdited(latestDoc, { includeAdminId }),
+        { entityType: 'iot_device', includeAdminId }
+      );
       if (snapshotsEqual(buildIoTDeviceSnapshot(latestDoc), targetSnapshot)) {
         return res.json({
           success: true,
@@ -483,6 +520,14 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       user: req.user,
     });
 
+    await updatedDevice.populate('lastEditedBy', 'name username adminId');
+    const updatedAuditMeta = await resolveAuditBroadcastFields(
+      'iot_device',
+      updatedDevice,
+      formatLastEdited(updatedDevice, { includeAdminId: false }),
+      formatLastEdited(updatedDevice, { includeAdminId: true })
+    );
+
     try {
       const iotService = require('../services/iotService');
       if (endpointChanged) {
@@ -493,16 +538,21 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
           await iotService.pullDevice(updatedDevice);
         }
       }
-      iotService.broadcastDeviceEvent('updated', updatedDevice);
+      iotService.broadcastDeviceEvent('updated', updatedDevice, updatedAuditMeta);
     } catch (checkErr) {
       console.warn('⚠️ Updated device status probe failed:', checkErr.message);
     }
 
-    await updatedDevice.populate('lastEditedBy', 'name username adminId');
+    const updatedFormatted = formatLastEdited(updatedDevice, { includeAdminId });
+    updatedFormatted.createdBy = includeAdminId
+      ? updatedAuditMeta.createdBySuperAdmin
+      : updatedAuditMeta.createdByAdmin;
+    updatedFormatted.hasBeenEdited = updatedAuditMeta.hasBeenEdited;
+
     res.json({
       success: true,
       message: 'Device iot berhasil diupdate',
-      data: formatLastEdited(updatedDevice, { includeAdminId })
+      data: updatedFormatted
     });
   } catch (error) {
     res.status(500).json({

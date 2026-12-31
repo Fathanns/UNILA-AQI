@@ -1,5 +1,5 @@
 const ChangeHistory = require('../models/ChangeHistory');
-const { formatChangeHistoryEntry } = require('./editAudit');
+const { formatChangeHistoryEntry, resolveEditorDisplay } = require('./editAudit');
 
 function buildBuildingSnapshot(building) {
   return {
@@ -142,6 +142,164 @@ async function deleteEntityChangeHistory({ io = null, entityType, entityId }) {
   return result;
 }
 
+function _inferLegacyHasBeenEdited(item) {
+  if (!item || !item.lastEditedAt || !item.createdAt) return false;
+  const editedMs = new Date(item.lastEditedAt).getTime();
+  const createdMs = new Date(item.createdAt).getTime();
+  if (Number.isNaN(editedMs) || Number.isNaN(createdMs)) return false;
+  return Math.abs(editedMs - createdMs) > 2000;
+}
+
+/**
+ * Melampirkan `createdBy` dan `hasBeenEdited` pada daftar dokumen yang sudah
+ * diformat dengan `formatLastEdited`, tanpa menambah field baru di ERD/MongoDB.
+ * Sumber kebenaran berasal dari koleksi `ChangeHistory`.
+ */
+async function attachAuditMetadata(formattedDocs, { entityType, includeAdminId = false }) {
+  if (!Array.isArray(formattedDocs) || formattedDocs.length === 0) {
+    return formattedDocs;
+  }
+
+  const ids = formattedDocs
+    .map((doc) => (doc && (doc._id || doc.id)) || null)
+    .filter(Boolean);
+
+  if (ids.length === 0) {
+    return formattedDocs;
+  }
+
+  const historyEntries = await ChangeHistory.find({
+    entityType,
+    entityId: { $in: ids },
+  })
+    .populate('editedBy', 'name username adminId')
+    .select('entityId action isInitial editedAt editedBy editedByName editedByAdminId')
+    .sort({ editedAt: 1, _id: 1 })
+    .lean();
+
+  const entriesByEntityId = new Map();
+  for (const entry of historyEntries) {
+    const key = entry.entityId ? entry.entityId.toString() : null;
+    if (!key) continue;
+    if (!entriesByEntityId.has(key)) {
+      entriesByEntityId.set(key, []);
+    }
+    entriesByEntityId.get(key).push(entry);
+  }
+
+  return formattedDocs.map((item) => {
+    if (!item) return item;
+    const key = (item._id || item.id) ? (item._id || item.id).toString() : null;
+    const entries = key ? (entriesByEntityId.get(key) || []) : [];
+
+    const initialEntry =
+      entries.find((e) => e.isInitial === true || e.action === 'create') ||
+      entries[0] ||
+      null;
+    const hasUpdateEntry = entries.some((e) => e.action === 'update');
+
+    let hasBeenEdited;
+    if (hasUpdateEntry) {
+      hasBeenEdited = true;
+    } else if (initialEntry) {
+      hasBeenEdited = false;
+    } else {
+      hasBeenEdited = _inferLegacyHasBeenEdited(item);
+    }
+
+    const createdBy = initialEntry
+      ? resolveEditorDisplay(
+          initialEntry.editedBy,
+          initialEntry.editedByName,
+          initialEntry.editedByAdminId,
+          includeAdminId
+        )
+      : (item.lastEditedBy || null);
+
+    item.createdBy = createdBy;
+    item.hasBeenEdited = hasBeenEdited;
+    return item;
+  });
+}
+
+async function attachSingleAuditMetadata(formattedDoc, { entityType, includeAdminId = false }) {
+  if (!formattedDoc) return formattedDoc;
+  const [enriched] = await attachAuditMetadata([formattedDoc], {
+    entityType,
+    includeAdminId,
+  });
+  return enriched;
+}
+
+/**
+ * Mengambil pasangan metadata audit untuk broadcast Socket.IO (admin vs super_admin)
+ * dalam satu query ringan ke `ChangeHistory`.
+ */
+async function resolveAuditBroadcastFields(
+  entityType,
+  doc,
+  adminFormatted = null,
+  superAdminFormatted = null
+) {
+  const fallbackHasBeenEdited = _inferLegacyHasBeenEdited(doc);
+  const fallbackAdmin = adminFormatted?.lastEditedBy || null;
+  const fallbackSuperAdmin = superAdminFormatted?.lastEditedBy || null;
+
+  const entityId = doc && (doc._id || doc.id);
+  if (!entityId) {
+    return {
+      hasBeenEdited: fallbackHasBeenEdited,
+      createdByAdmin: fallbackAdmin,
+      createdBySuperAdmin: fallbackSuperAdmin,
+    };
+  }
+
+  const entries = await ChangeHistory.find({ entityType, entityId })
+    .populate('editedBy', 'name username adminId')
+    .select('action isInitial editedAt editedBy editedByName editedByAdminId')
+    .sort({ editedAt: 1, _id: 1 })
+    .lean();
+
+  const initialEntry =
+    entries.find((e) => e.isInitial === true || e.action === 'create') ||
+    entries[0] ||
+    null;
+  const hasUpdateEntry = entries.some((e) => e.action === 'update');
+
+  let hasBeenEdited;
+  if (hasUpdateEntry) {
+    hasBeenEdited = true;
+  } else if (initialEntry) {
+    hasBeenEdited = false;
+  } else {
+    hasBeenEdited = fallbackHasBeenEdited;
+  }
+
+  const createdByAdmin = initialEntry
+    ? resolveEditorDisplay(
+        initialEntry.editedBy,
+        initialEntry.editedByName,
+        initialEntry.editedByAdminId,
+        false
+      )
+    : fallbackAdmin;
+
+  const createdBySuperAdmin = initialEntry
+    ? resolveEditorDisplay(
+        initialEntry.editedBy,
+        initialEntry.editedByName,
+        initialEntry.editedByAdminId,
+        true
+      )
+    : fallbackSuperAdmin;
+
+  return {
+    hasBeenEdited,
+    createdByAdmin,
+    createdBySuperAdmin,
+  };
+}
+
 module.exports = {
   buildBuildingSnapshot,
   buildRoomSnapshot,
@@ -150,4 +308,7 @@ module.exports = {
   recordChangeHistory,
   getFormattedChangeHistory,
   deleteEntityChangeHistory,
+  attachAuditMetadata,
+  attachSingleAuditMetadata,
+  resolveAuditBroadcastFields,
 };

@@ -16,6 +16,7 @@ const {
 } = require('./middleware/authMiddleware');
 const { verifyToken } = require('./utils/auth');
 const { formatLastEdited, isSuperAdminReq } = require('./utils/editAudit');
+const { attachAuditMetadata } = require('./utils/changeHistory');
 const { forceRefreshLimiter } = require('./middleware/rateLimiters');
 const memoryCache = require('./utils/memoryCache');
 const seedRoutes = require('./routes/seedRoutes');
@@ -439,11 +440,15 @@ async function _fetchEnrichedRooms(includeHidden = false, { includeAdminId = fal
   const deviceNameById = new Map(
     devices.map((d) => [d._id.toString(), d.name])
   );
-  return rooms.map((room) => {
+  const formattedRooms = rooms.map((room) => {
     const obj = formatLastEdited(room, { includeAdminId });
     const deviceId = obj.iotDeviceId ? obj.iotDeviceId.toString() : null;
     obj.iotDeviceName = deviceId ? (deviceNameById.get(deviceId) ?? null) : null;
     return obj;
+  });
+  return attachAuditMetadata(formattedRooms, {
+    entityType: 'room',
+    includeAdminId,
   });
 }
 
