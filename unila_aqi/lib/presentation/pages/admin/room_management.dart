@@ -8,6 +8,7 @@ import 'dart:async';
   import '../../../data/models/room_realtime.dart';
   import '../../../data/models/building.dart';
   import '../../../core/utils/helpers.dart';
+  import '../../../core/utils/concurrency_conflict.dart';
   import '../../../core/constants/colors.dart';
   import '../../../core/services/storage_service.dart';
   import '../../../core/services/socket_service.dart';
@@ -1349,8 +1350,11 @@ import 'dart:async';
     final _formKey = GlobalKey<FormState>();
     final _nameController = TextEditingController();
     final RoomRepository _roomRepository = RoomRepository();
+    final BuildingRepository _buildingRepository = BuildingRepository();
     final IoTDeviceRepository _iotDeviceRepository = IoTDeviceRepository();
 
+    Room? _currentRoom;
+    late List<Building> _buildings;
     String? _selectedBuildingId;
     String? _selectedIotDeviceId;
     final ServerStatusService _serverStatusService = ServerStatusService();
@@ -1362,13 +1366,15 @@ import 'dart:async';
     @override
     void initState() {
       super.initState();
+      _buildings = List<Building>.from(widget.buildings);
 
       if (widget.isEditing) {
-        final room = widget.room!;
+        _currentRoom = widget.room;
+        final room = _currentRoom!;
         _nameController.text = room.name;
 
         final buildingExists =
-            widget.buildings.any((b) => b.id == room.buildingId);
+            _buildings.any((b) => b.id == room.buildingId);
         _selectedBuildingId = buildingExists ? room.buildingId : null;
 
         _selectedIotDeviceId = room.iotDeviceId;
@@ -1379,15 +1385,25 @@ import 'dart:async';
       _loadIoTDevices();
     }
 
+    void _applyLatestRoom(Room latest) {
+      setState(() {
+        _currentRoom = latest;
+        _nameController.text = latest.name;
+        final buildingExists = _buildings.any((b) => b.id == latest.buildingId);
+        _selectedBuildingId = buildingExists ? latest.buildingId : null;
+        _selectedIotDeviceId = latest.iotDeviceId;
+      });
+    }
+
     void _onFormChanged() {
       if (mounted) setState(() {});
     }
 
     bool get _hasChanges {
       if (!widget.isEditing) return true;
-      final room = widget.room!;
+      final room = _currentRoom ?? widget.room!;
       final initialBuildingId =
-          widget.buildings.any((b) => b.id == room.buildingId)
+          _buildings.any((b) => b.id == room.buildingId)
               ? room.buildingId
               : null;
       final nameChanged = _nameController.text.trim() != room.name.trim();
@@ -1413,7 +1429,7 @@ import 'dart:async';
     /// supaya Dropdown tidak crash saat gedung sudah dihapus / belum termuat.
     String? get _safeSelectedBuildingId {
       if (_selectedBuildingId == null) return null;
-      final exists = widget.buildings.any((b) => b.id == _selectedBuildingId);
+      final exists = _buildings.any((b) => b.id == _selectedBuildingId);
       return exists ? _selectedBuildingId : null;
     }
 
@@ -1460,6 +1476,54 @@ import 'dart:async';
       super.dispose();
     }
 
+    Future<void> _handleEditConflict(
+      ConcurrentEditConflictException conflict,
+    ) async {
+      if (!mounted) return;
+      final action = await showConcurrentEditConflictDialog(
+        context,
+        entityLabel: 'ruangan',
+        conflict: conflict,
+      );
+      if (!mounted) return;
+
+      if (action == ConflictDialogAction.reload) {
+        try {
+          final current = _currentRoom ?? widget.room!;
+          final Room latest = conflict.latestData != null
+              ? Room.fromJson(conflict.latestData!)
+              : await _roomRepository.getRoomById(current.id);
+          try {
+            final freshBuildings = await _buildingRepository.getBuildings();
+            if (mounted) {
+              _buildings = freshBuildings;
+            }
+          } catch (_) {}
+          await _loadIoTDevices();
+          if (!mounted) return;
+          _applyLatestRoom(latest);
+          widget.onRoomSaved();
+          Helpers.showSnackBar(
+            context,
+            'Data ruangan terbaru berhasil dimuat ulang',
+          );
+        } catch (reloadErr) {
+          if (!mounted) return;
+          Helpers.showSnackBar(
+            context,
+            Helpers.extractBackendMessage(
+              reloadErr,
+              fallback: 'Gagal memuat ulang data ruangan terbaru.',
+            ),
+            isError: true,
+          );
+        }
+      } else if (action == ConflictDialogAction.close) {
+        widget.onRoomSaved();
+        if (mounted) Navigator.pop(context);
+      }
+    }
+
     Future<void> _saveRoom() async {
       if (!_formKey.currentState!.validate()) return;
       if (_safeSelectedBuildingId == null) {
@@ -1479,23 +1543,27 @@ import 'dart:async';
 
       try {
         if (widget.isEditing) {
-          final deviceChanged =
-              _selectedIotDeviceId != widget.room?.iotDeviceId;
+          final current = _currentRoom ?? widget.room!;
+          final deviceChanged = _selectedIotDeviceId != current.iotDeviceId;
 
           await _roomRepository.updateRoom(
-            id: widget.room!.id,
+            id: current.id,
             name: _nameController.text.trim(),
             buildingId: _safeSelectedBuildingId!,
             iotDeviceId: _selectedIotDeviceId,
+            expectedLastEditedAt: current.lastEditedAt,
+            includeExpectedLastEditedAt: true,
           );
 
           if (!mounted) return;
 
           widget.onRoomSaved();
 
-          final String message = deviceChanged
-              ? 'Ruangan diperbarui. Data partikel device baru sedang dimuat…'
-              : 'Ruangan berhasil diperbarui';
+          final String message = _roomRepository.lastUpdateNoChanges
+              ? 'Data ruangan sudah sesuai dengan versi terbaru'
+              : (deviceChanged
+                  ? 'Ruangan diperbarui. Data partikel device baru sedang dimuat…'
+                  : 'Ruangan berhasil diperbarui');
           Helpers.showSnackBar(context, message);
         } else {
           await _roomRepository.createRoom(
@@ -1510,6 +1578,8 @@ import 'dart:async';
         }
 
         if (mounted) Navigator.pop(context);
+      } on ConcurrentEditConflictException catch (conflict) {
+        await _handleEditConflict(conflict);
       } catch (e) {
         if (!mounted) return;
         if (Helpers.isNetworkError(e)) {
@@ -1527,7 +1597,7 @@ import 'dart:async';
     }
 
     Widget _buildDialogBuildingDropdown() {
-      final sortedBuildings = List<Building>.from(widget.buildings)
+      final sortedBuildings = List<Building>.from(_buildings)
         ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
       final buildingLabels = <String, String>{};
       final buildingIds = <String>[];
@@ -1626,7 +1696,7 @@ import 'dart:async';
                         fontSize: 16, fontWeight: FontWeight.w500)),
                 const SizedBox(height: 8),
                 _buildDialogBuildingDropdown(),
-                if (widget.buildings.isEmpty)
+                if (_buildings.isEmpty)
                   const Padding(
                     padding: EdgeInsets.only(top: 6),
                     child: Text(

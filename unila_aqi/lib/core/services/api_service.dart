@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'session_guard_service.dart';
 import 'storage_service.dart';
+import '../utils/concurrency_conflict.dart';
 import '../../core/constants/app_constants.dart';
 
 class ApiService {
@@ -156,6 +157,13 @@ class ApiService {
             : 'Request failed with status $statusCode';
         if (statusCode == 401 && !skipSessionGuard) {
           SessionGuardService().handleUnauthorizedResponse(message: errorMessage);
+        }
+        final conflict = ConcurrentEditConflictException.tryFromResponse(
+          statusCode,
+          jsonResponse,
+        );
+        if (conflict != null) {
+          throw conflict;
         }
         throw Exception(errorMessage);
       }

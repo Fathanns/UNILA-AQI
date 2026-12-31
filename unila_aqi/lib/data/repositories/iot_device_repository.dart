@@ -4,10 +4,12 @@ import '../models/iot_device.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/services/session_guard_service.dart';
 import '../../core/services/storage_service.dart';
+import '../../core/utils/concurrency_conflict.dart';
 
 class IoTDeviceRepository {
   static const Duration _timeout = Duration(seconds: 30);
   final StorageService _storage = StorageService();
+  bool lastUpdateNoChanges = false;
 
   Future<String?> _getToken() async {
     return _storage.getString('auth_token');
@@ -47,6 +49,13 @@ class IoTDeviceRepository {
         : '';
     if (response.statusCode == 401) {
       SessionGuardService().handleUnauthorizedResponse(message: msg);
+    }
+    final conflict = ConcurrentEditConflictException.tryFromResponse(
+      response.statusCode,
+      parsed,
+    );
+    if (conflict != null) {
+      throw conflict;
     }
     if (msg.isNotEmpty) {
       throw Exception(msg);
@@ -158,14 +167,22 @@ class IoTDeviceRepository {
     required String name,
     String? description,
     required String apiEndpoint,
+    DateTime? expectedLastEditedAt,
+    bool includeExpectedLastEditedAt = false,
   }) async {
+    lastUpdateNoChanges = false;
     try {
       final headers = await _getHeaders();
-      final body = jsonEncode({
+      final payload = <String, dynamic>{
         'name': name,
         'description': description,
         'apiEndpoint': apiEndpoint,
-      });
+      };
+      if (includeExpectedLastEditedAt || expectedLastEditedAt != null) {
+        payload['expectedLastEditedAt'] =
+            expectedLastEditedAt?.toUtc().toIso8601String();
+      }
+      final body = jsonEncode(payload);
 
       final response = await http
           .put(
@@ -178,6 +195,7 @@ class IoTDeviceRepository {
       if (response.statusCode == 200) {
         final jsonResponse = _tryDecodeJson(response.body);
         if (jsonResponse is Map && jsonResponse['success'] == true) {
+          lastUpdateNoChanges = jsonResponse['noChanges'] == true;
           return IoTDevice.fromJson(jsonResponse['data']);
         }
         throw Exception(

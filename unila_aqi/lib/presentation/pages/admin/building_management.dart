@@ -6,6 +6,7 @@ import '../../providers/room_provider.dart';
 import '../../../data/repositories/building_repository.dart';
 import '../../../data/models/building.dart';
 import '../../../core/utils/helpers.dart';
+import '../../../core/utils/concurrency_conflict.dart';
 import '../../../core/constants/colors.dart';
 import '../../../core/services/storage_service.dart';
 import '../../../core/services/socket_service.dart';
@@ -906,13 +907,15 @@ class _AddEditBuildingScreenState extends State<AddEditBuildingScreen> {
   final _descriptionController = TextEditingController();
   final BuildingRepository _buildingRepository = BuildingRepository();
 
+  Building? _currentBuilding;
   bool _isLoading = false;
 
   @override
   void initState() {
     super.initState();
     if (widget.isEditing) {
-      final building = widget.building!;
+      _currentBuilding = widget.building;
+      final building = _currentBuilding!;
       _nameController.text = building.name;
       _codeController.text = building.code ?? '';
       _descriptionController.text = building.description ?? '';
@@ -922,13 +925,22 @@ class _AddEditBuildingScreenState extends State<AddEditBuildingScreen> {
     }
   }
 
+  void _applyLatestBuilding(Building latest) {
+    setState(() {
+      _currentBuilding = latest;
+      _nameController.text = latest.name;
+      _codeController.text = latest.code ?? '';
+      _descriptionController.text = latest.description ?? '';
+    });
+  }
+
   void _onFormChanged() {
     if (mounted) setState(() {});
   }
 
   bool get _hasChanges {
     if (!widget.isEditing) return true;
-    final building = widget.building!;
+    final building = _currentBuilding ?? widget.building!;
     final nameChanged = _nameController.text.trim() != building.name.trim();
     final codeChanged = _codeController.text.trim().toUpperCase() !=
         (building.code ?? '').trim().toUpperCase();
@@ -950,6 +962,45 @@ class _AddEditBuildingScreenState extends State<AddEditBuildingScreen> {
     super.dispose();
   }
 
+  Future<void> _handleEditConflict(
+    ConcurrentEditConflictException conflict,
+  ) async {
+    if (!mounted) return;
+    final action = await showConcurrentEditConflictDialog(
+      context,
+      entityLabel: 'gedung',
+      conflict: conflict,
+    );
+    if (!mounted) return;
+
+    if (action == ConflictDialogAction.reload) {
+      try {
+        final Building latest = conflict.latestData != null
+            ? Building.fromJson(conflict.latestData!)
+            : await _buildingRepository.getBuildingById(
+                (_currentBuilding ?? widget.building!).id,
+              );
+        if (!mounted) return;
+        _applyLatestBuilding(latest);
+        widget.onBuildingSaved();
+        Helpers.showSnackBar(context, 'Data gedung terbaru berhasil dimuat ulang');
+      } catch (reloadErr) {
+        if (!mounted) return;
+        Helpers.showSnackBar(
+          context,
+          Helpers.extractBackendMessage(
+            reloadErr,
+            fallback: 'Gagal memuat ulang data gedung terbaru.',
+          ),
+          isError: true,
+        );
+      }
+    } else if (action == ConflictDialogAction.close) {
+      widget.onBuildingSaved();
+      if (mounted) Navigator.pop(context);
+    }
+  }
+
   Future<void> _saveBuilding() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -957,8 +1008,9 @@ class _AddEditBuildingScreenState extends State<AddEditBuildingScreen> {
 
     try {
       if (widget.isEditing) {
+        final current = _currentBuilding ?? widget.building!;
         await _buildingRepository.updateBuilding(
-          id: widget.building!.id,
+          id: current.id,
           name: _nameController.text.trim(),
           code: _codeController.text.trim().isEmpty
               ? null
@@ -966,15 +1018,22 @@ class _AddEditBuildingScreenState extends State<AddEditBuildingScreen> {
           description: _descriptionController.text.trim().isEmpty
               ? null
               : _descriptionController.text.trim(),
+          expectedLastEditedAt: current.lastEditedAt,
+          includeExpectedLastEditedAt: true,
         );
         if (mounted) {
           // Sinkronkan nama gedung ke Dashboard secara instan (0 ms delay)
           Provider.of<RoomProvider>(context, listen: false)
               .updateBuildingNameLocally(
-            widget.building!.id,
+            current.id,
             _nameController.text.trim(),
           );
-          Helpers.showSnackBar(context, 'Gedung berhasil diperbarui');
+          Helpers.showSnackBar(
+            context,
+            _buildingRepository.lastUpdateNoChanges
+                ? 'Data gedung sudah sesuai dengan versi terbaru'
+                : 'Gedung berhasil diperbarui',
+          );
         }
       } else {
         await _buildingRepository.createBuilding(
@@ -994,6 +1053,8 @@ class _AddEditBuildingScreenState extends State<AddEditBuildingScreen> {
       widget.onBuildingSaved();
 
       if (mounted) Navigator.pop(context);
+    } on ConcurrentEditConflictException catch (conflict) {
+      await _handleEditConflict(conflict);
     } catch (e) {
       if (!mounted) return;
       if (Helpers.isNetworkError(e)) {

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../data/repositories/iot_device_repository.dart';
 import '../../../data/models/iot_device.dart';
 import '../../../core/utils/helpers.dart';
+import '../../../core/utils/concurrency_conflict.dart';
 import '../../../core/constants/colors.dart';
 import '../../../core/services/storage_service.dart';
 import '../../../core/services/socket_service.dart';
@@ -1066,6 +1067,7 @@ class _AddEditIoTDeviceScreenState extends State<AddEditIoTDeviceScreen> {
   final _endpointController = TextEditingController();
   final IoTDeviceRepository _deviceRepository = IoTDeviceRepository();
 
+  IoTDevice? _currentDevice;
   bool _isLoading = false;
 
   @override
@@ -1073,7 +1075,8 @@ class _AddEditIoTDeviceScreenState extends State<AddEditIoTDeviceScreen> {
     super.initState();
 
     if (widget.isEditing) {
-      final device = widget.device!;
+      _currentDevice = widget.device;
+      final device = _currentDevice!;
       _nameController.text = device.name;
       _descriptionController.text = device.description ?? '';
       _endpointController.text = device.apiEndpoint;
@@ -1083,13 +1086,22 @@ class _AddEditIoTDeviceScreenState extends State<AddEditIoTDeviceScreen> {
     }
   }
 
+  void _applyLatestDevice(IoTDevice latest) {
+    setState(() {
+      _currentDevice = latest;
+      _nameController.text = latest.name;
+      _descriptionController.text = latest.description ?? '';
+      _endpointController.text = latest.apiEndpoint;
+    });
+  }
+
   void _onFormChanged() {
     if (mounted) setState(() {});
   }
 
   bool get _hasChanges {
     if (!widget.isEditing) return true;
-    final device = widget.device!;
+    final device = _currentDevice ?? widget.device!;
     final nameChanged = _nameController.text.trim() != device.name.trim();
     final descChanged = _descriptionController.text.trim() !=
         (device.description ?? '').trim();
@@ -1111,6 +1123,48 @@ class _AddEditIoTDeviceScreenState extends State<AddEditIoTDeviceScreen> {
     super.dispose();
   }
 
+  Future<void> _handleEditConflict(
+    ConcurrentEditConflictException conflict,
+  ) async {
+    if (!mounted) return;
+    final action = await showConcurrentEditConflictDialog(
+      context,
+      entityLabel: 'device IoT',
+      conflict: conflict,
+    );
+    if (!mounted) return;
+
+    if (action == ConflictDialogAction.reload) {
+      try {
+        final IoTDevice latest = conflict.latestData != null
+            ? IoTDevice.fromJson(conflict.latestData!)
+            : await _deviceRepository.getDeviceById(
+                (_currentDevice ?? widget.device!).id,
+              );
+        if (!mounted) return;
+        _applyLatestDevice(latest);
+        widget.onDeviceSaved();
+        Helpers.showSnackBar(
+          context,
+          'Data device IoT terbaru berhasil dimuat ulang',
+        );
+      } catch (reloadErr) {
+        if (!mounted) return;
+        Helpers.showSnackBar(
+          context,
+          Helpers.extractBackendMessage(
+            reloadErr,
+            fallback: 'Gagal memuat ulang data device IoT terbaru.',
+          ),
+          isError: true,
+        );
+      }
+    } else if (action == ConflictDialogAction.close) {
+      widget.onDeviceSaved();
+      if (mounted) Navigator.pop(context);
+    }
+  }
+
   Future<void> _saveDevice() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -1118,16 +1172,24 @@ class _AddEditIoTDeviceScreenState extends State<AddEditIoTDeviceScreen> {
 
     try {
       if (widget.isEditing) {
+        final current = _currentDevice ?? widget.device!;
         await _deviceRepository.updateDevice(
-          id: widget.device!.id,
+          id: current.id,
           name: _nameController.text.trim(),
           description: _descriptionController.text.trim().isEmpty
               ? null
               : _descriptionController.text.trim(),
           apiEndpoint: _endpointController.text.trim(),
+          expectedLastEditedAt: current.lastEditedAt,
+          includeExpectedLastEditedAt: true,
         );
         if (mounted) {
-          Helpers.showSnackBar(context, 'Device berhasil diperbarui');
+          Helpers.showSnackBar(
+            context,
+            _deviceRepository.lastUpdateNoChanges
+                ? 'Data device IoT sudah sesuai dengan versi terbaru'
+                : 'Device berhasil diperbarui',
+          );
         }
       } else {
         await _deviceRepository.createDevice(
@@ -1145,6 +1207,8 @@ class _AddEditIoTDeviceScreenState extends State<AddEditIoTDeviceScreen> {
       widget.onDeviceSaved();
 
       if (mounted) Navigator.pop(context);
+    } on ConcurrentEditConflictException catch (conflict) {
+      await _handleEditConflict(conflict);
     } catch (e) {
       if (!mounted) return;
       if (Helpers.isNetworkError(e)) {

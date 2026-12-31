@@ -6,6 +6,7 @@ import '../../../core/services/server_status_service.dart';
 import '../../../core/services/socket_service.dart';
 import '../../../core/services/storage_service.dart';
 import '../../../core/utils/helpers.dart';
+import '../../../core/utils/concurrency_conflict.dart';
 import '../../../core/utils/validators.dart';
 import '../../../data/models/user.dart';
 import '../../widgets/common/server_status_indicator.dart';
@@ -1042,41 +1043,38 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> {
           ),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: _handleManualRefresh,
-        child: ListView(
-          children: [
-            _buildHeaderCard(),
-            _buildSummarySection(),
-            _buildSearchCard(),
-            if (_isLoading && _users.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(48),
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else if (_hasError && _users.isEmpty)
-              SizedBox(
-                height: MediaQuery.of(context).size.height * 0.6,
-                child: AnimatedOpacity(
-                  opacity: _isRefreshing ? 0.55 : 1.0,
-                  duration: const Duration(milliseconds: 150),
-                  child: _buildErrorState(),
-                ),
-              )
-            else if (_filteredUsers.isEmpty)
-              SizedBox(
-                height: MediaQuery.of(context).size.height * 0.5,
-                child: _buildEmptyState(),
-              )
-            else
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-                child: Column(
-                  children: _filteredUsers.map(_buildAdminCard).toList(),
-                ),
+      body: ListView(
+        children: [
+          _buildHeaderCard(),
+          _buildSummarySection(),
+          _buildSearchCard(),
+          if (_isLoading && _users.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(48),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (_hasError && _users.isEmpty)
+            SizedBox(
+              height: MediaQuery.of(context).size.height * 0.6,
+              child: AnimatedOpacity(
+                opacity: _isRefreshing ? 0.55 : 1.0,
+                duration: const Duration(milliseconds: 150),
+                child: _buildErrorState(),
               ),
-          ],
-        ),
+            )
+          else if (_filteredUsers.isEmpty)
+            SizedBox(
+              height: MediaQuery.of(context).size.height * 0.5,
+              child: _buildEmptyState(),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+              child: Column(
+                children: _filteredUsers.map(_buildAdminCard).toList(),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -1111,6 +1109,7 @@ class _AddEditAdminScreenState extends State<AddEditAdminScreen> {
   final _confirmPasswordController = TextEditingController();
   final ApiService _apiService = ApiService();
 
+  User? _currentUser;
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
   bool _isLoading = false;
@@ -1119,7 +1118,8 @@ class _AddEditAdminScreenState extends State<AddEditAdminScreen> {
   void initState() {
     super.initState();
     if (widget.isEditing) {
-      final user = widget.user!;
+      _currentUser = widget.user;
+      final user = _currentUser!;
       _nameController.text = user.name;
       _adminIdController.text = user.adminId;
       _usernameController.text = user.username;
@@ -1133,13 +1133,25 @@ class _AddEditAdminScreenState extends State<AddEditAdminScreen> {
     }
   }
 
+  void _applyLatestUser(User latest) {
+    setState(() {
+      _currentUser = latest;
+      _nameController.text = latest.name;
+      _adminIdController.text = latest.adminId;
+      _usernameController.text = latest.username;
+      _emailController.text = latest.email;
+      _passwordController.clear();
+      _confirmPasswordController.clear();
+    });
+  }
+
   void _onFormChanged() {
     if (mounted) setState(() {});
   }
 
   bool get _hasChanges {
     if (!widget.isEditing) return true;
-    final user = widget.user!;
+    final user = _currentUser ?? widget.user!;
     final nameChanged = _nameController.text.trim() != user.name.trim();
     final adminIdChanged = _adminIdController.text != user.adminId;
     final usernameChanged = _usernameController.text != user.username;
@@ -1173,6 +1185,71 @@ class _AddEditAdminScreenState extends State<AddEditAdminScreen> {
     super.dispose();
   }
 
+  Future<void> _handleEditConflict(
+    ConcurrentEditConflictException conflict,
+  ) async {
+    if (!mounted) return;
+    final action = await showConcurrentEditConflictDialog(
+      context,
+      entityLabel: 'akun admin',
+      conflict: conflict,
+    );
+    if (!mounted) return;
+
+    if (action == ConflictDialogAction.reload) {
+      try {
+        User? latest;
+        if (conflict.latestData != null) {
+          latest = User.fromJson(conflict.latestData!);
+        } else {
+          final currentId = (_currentUser ?? widget.user!).id;
+          final res = await _apiService.getAdminUsers();
+          if (res is Map && res['users'] is List) {
+            for (final raw in (res['users'] as List)) {
+              if (raw is Map) {
+                final u = User.fromJson(Map<String, dynamic>.from(raw));
+                if (u.id == currentId) {
+                  latest = u;
+                  break;
+                }
+              }
+            }
+          }
+        }
+        if (!mounted) return;
+        if (latest != null) {
+          _applyLatestUser(latest);
+          widget.onAdminSaved();
+          Helpers.showSnackBar(
+            context,
+            'Data akun admin terbaru berhasil dimuat ulang',
+          );
+        } else {
+          widget.onAdminSaved();
+          Helpers.showSnackBar(
+            context,
+            'Akun admin sudah tidak tersedia',
+            isError: true,
+          );
+          Navigator.pop(context);
+        }
+      } catch (reloadErr) {
+        if (!mounted) return;
+        Helpers.showSnackBar(
+          context,
+          Helpers.extractBackendMessage(
+            reloadErr,
+            fallback: 'Gagal memuat ulang data akun admin terbaru.',
+          ),
+          isError: true,
+        );
+      }
+    } else if (action == ConflictDialogAction.close) {
+      widget.onAdminSaved();
+      if (mounted) Navigator.pop(context);
+    }
+  }
+
   Future<void> _saveAdmin() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -1180,7 +1257,7 @@ class _AddEditAdminScreenState extends State<AddEditAdminScreen> {
 
     try {
       if (widget.isEditing) {
-        final user = widget.user!;
+        final user = _currentUser ?? widget.user!;
         final nameChanged = _nameController.text.trim() != user.name.trim();
         final usernameChanged = _usernameController.text != user.username;
         final emailChanged = _emailController.text.trim().toLowerCase() !=
@@ -1194,17 +1271,32 @@ class _AddEditAdminScreenState extends State<AddEditAdminScreen> {
           'adminId': _adminIdController.text,
           'username': _usernameController.text,
           'email': _emailController.text.trim().toLowerCase(),
+          'expectedOriginal': {
+            'name': user.name.trim(),
+            'adminId': user.adminId.trim(),
+            'username': user.username,
+            'email': user.email.trim().toLowerCase(),
+            'role': user.role,
+            'isActive': user.isActive,
+          },
         };
         if (passwordChanged) {
           payload['password'] = _passwordController.text;
         }
-        await _apiService.updateAdminUser(user.id, payload);
+        final response = await _apiService.updateAdminUser(user.id, payload);
+        final noChanges = response is Map && response['noChanges'] == true;
+        final backendSessionRevoked = response is Map &&
+                response['sessionRevoked'] is bool
+            ? response['sessionRevoked'] as bool
+            : sessionRevoked;
         if (mounted) {
           Helpers.showSnackBar(
             context,
-            sessionRevoked
-                ? 'Akun admin berhasil diperbarui dan sesi akun terkait telah di-logout'
-                : 'Akun admin telah berhasil diperbarui',
+            noChanges
+                ? 'Data akun admin sudah sesuai dengan versi terbaru'
+                : (backendSessionRevoked
+                    ? 'Akun admin berhasil diperbarui dan sesi akun terkait telah di-logout'
+                    : 'Akun admin telah berhasil diperbarui'),
           );
         }
       } else {
@@ -1223,6 +1315,8 @@ class _AddEditAdminScreenState extends State<AddEditAdminScreen> {
       widget.onAdminSaved();
 
       if (mounted) Navigator.pop(context);
+    } on ConcurrentEditConflictException catch (conflict) {
+      await _handleEditConflict(conflict);
     } catch (e) {
       if (!mounted) return;
       if (Helpers.isNetworkError(e)) {

@@ -4,10 +4,12 @@ import '../models/room.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/services/session_guard_service.dart';
 import '../../core/services/storage_service.dart';
+import '../../core/utils/concurrency_conflict.dart';
 
 class RoomRepository {
   static const Duration _timeout = Duration(seconds: 30);
   final StorageService _storage = StorageService();
+  bool lastUpdateNoChanges = false;
 
   Future<String?> _getToken() async {
     return _storage.getString('auth_token');
@@ -47,6 +49,13 @@ class RoomRepository {
         : '';
     if (response.statusCode == 401) {
       SessionGuardService().handleUnauthorizedResponse(message: msg);
+    }
+    final conflict = ConcurrentEditConflictException.tryFromResponse(
+      response.statusCode,
+      parsed,
+    );
+    if (conflict != null) {
+      throw conflict;
     }
     if (msg.isNotEmpty) {
       throw Exception(msg);
@@ -193,14 +202,22 @@ class RoomRepository {
     required String name,
     required String buildingId,
     String? iotDeviceId,
+    DateTime? expectedLastEditedAt,
+    bool includeExpectedLastEditedAt = false,
   }) async {
+    lastUpdateNoChanges = false;
     try {
       final headers = await _getHeaders();
-      final body = jsonEncode({
+      final payload = <String, dynamic>{
         'name': name,
         'buildingId': buildingId,
         'iotDeviceId': iotDeviceId,
-      });
+      };
+      if (includeExpectedLastEditedAt || expectedLastEditedAt != null) {
+        payload['expectedLastEditedAt'] =
+            expectedLastEditedAt?.toUtc().toIso8601String();
+      }
+      final body = jsonEncode(payload);
 
       final response = await http
           .put(
@@ -213,6 +230,7 @@ class RoomRepository {
       if (response.statusCode == 200) {
         final jsonResponse = _tryDecodeJson(response.body);
         if (jsonResponse is Map && jsonResponse['success'] == true) {
+          lastUpdateNoChanges = jsonResponse['noChanges'] == true;
           return Room.fromJson(jsonResponse['data']);
         }
         throw Exception(

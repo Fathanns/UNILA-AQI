@@ -461,25 +461,20 @@ class _ChangeHistoryScreenState extends State<ChangeHistoryScreen> {
       return _buildEmptyState();
     }
 
-    return RefreshIndicator(
-      color: AppColors.primary,
-      onRefresh: _handleManualRefresh,
-      child: ListView.builder(
-        controller: _scrollController,
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-        itemCount: _entries.length + 1,
-        itemBuilder: (context, index) {
-          if (index == 0) {
-            return _buildSummaryBanner();
-          }
-          final entryIndex = index - 1;
-          final entry = _entries[entryIndex];
-          final previousEntry =
-              entryIndex > 0 ? _entries[entryIndex - 1] : null;
-          return _buildHistoryCard(entry, previousEntry, entryIndex);
-        },
-      ),
+    return ListView.builder(
+      controller: _scrollController,
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+      itemCount: _entries.length + 1,
+      itemBuilder: (context, index) {
+        if (index == 0) {
+          return _buildSummaryBanner();
+        }
+        final entryIndex = index - 1;
+        final entry = _entries[entryIndex];
+        final previousEntry =
+            entryIndex > 0 ? _entries[entryIndex - 1] : null;
+        return _buildHistoryCard(entry, previousEntry, entryIndex);
+      },
     );
   }
 
