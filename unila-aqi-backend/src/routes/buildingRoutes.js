@@ -9,7 +9,14 @@ const {
   optionalAdminMiddleware,
 } = require('../middleware/authMiddleware');
 const { formatLastEdited, isSuperAdminReq } = require('../utils/editAudit');
-const memoryCache = require('../utils/memoryCache');
+const {
+  nextMonotonicEditDate,
+  parseExpectedLastEditedAt,
+  datesEqual,
+  buildLastEditedAtFilter,
+  snapshotsEqual,
+  buildConflictPayload,
+} = require('../utils/concurrency');
 const {
   buildBuildingSnapshot,
   ensureInitialHistory,
@@ -224,7 +231,9 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
 // PUT update building (admin only)
 router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
   try {
-    const { name, code, description } = req.body;
+    const { name, code, description, expectedLastEditedAt } = req.body;
+    const expected = parseExpectedLastEditedAt(expectedLastEditedAt);
+    const includeAdminId = isSuperAdminReq(req);
 
     const building = await Building.findById(req.params.id).populate(
       'lastEditedBy',
@@ -256,7 +265,46 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       });
     }
 
-    const normalizedCode = code !== undefined ? String(code).toUpperCase().trim() : null;
+    const nextName = name && name.trim() ? name.trim() : building.name;
+    const normalizedCode = code !== undefined ? String(code).toUpperCase().trim() : building.code;
+    const nextDescription =
+      description !== undefined
+        ? (description && String(description).trim() ? String(description).trim() : undefined)
+        : building.description;
+
+    const targetSnapshot = buildBuildingSnapshot({
+      name: nextName,
+      code: normalizedCode,
+      description: nextDescription,
+    });
+
+    // Opsi A: bila hasil perubahan sudah sama persis dengan kondisi database saat ini,
+    // anggap sukses tanpa menimpa lastEditedBy dan tanpa mencatat riwayat duplikat.
+    if (snapshotsEqual(preEditSnapshot, targetSnapshot)) {
+      return res.json({
+        success: true,
+        noChanges: true,
+        message: 'Data gedung sudah sesuai dengan versi terbaru.',
+        data: formatLastEdited(building, { includeAdminId }),
+      });
+    }
+
+    // Fast-path optimistic lock: tolak jika admin lain sudah mengubah gedung ini
+    if (
+      expected.provided &&
+      !expected.invalid &&
+      !datesEqual(building.lastEditedAt, expected.value)
+    ) {
+      const latestFormatted = formatLastEdited(building, { includeAdminId });
+      return res.status(409).json(
+        buildConflictPayload({
+          entityLabel: 'gedung',
+          latestData: latestFormatted,
+          editedBy: latestFormatted.lastEditedBy,
+          editedAt: latestFormatted.lastEditedAt,
+        })
+      );
+    }
 
     // Cek duplikat code jika berubah
     if (normalizedCode && normalizedCode !== building.code) {
@@ -272,21 +320,6 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       }
     }
 
-    if (name && name.trim()) building.name = name.trim();
-    if (normalizedCode) building.code = normalizedCode;
-
-    if (description !== undefined) {
-      building.description = description && description.trim()
-        ? description.trim()
-        : undefined;
-    }
-    const now = new Date();
-    building.updatedAt = now;
-    building.lastEditedAt = now;
-    building.lastEditedBy = req.user?.id || null;
-    building.lastEditedByName = req.user?.displayName || req.user?.username || null;
-    building.lastEditedByAdminId = req.user?.adminId || null;
-
     await ensureInitialHistory({
       entityType: 'building',
       entityId: building._id,
@@ -298,23 +331,80 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
         preEditLastEditedBy?.adminId || preEditLastEditedByAdminId || null,
     });
 
-    await building.save();
+    const now = nextMonotonicEditDate(building.lastEditedAt);
+    const lockFilter = {
+      _id: building._id,
+      ...buildLastEditedAtFilter(
+        expected.provided && !expected.invalid ? expected.value : building.lastEditedAt
+      ),
+    };
+    const updateOps = {
+      $set: {
+        name: nextName,
+        code: normalizedCode,
+        updatedAt: now,
+        lastEditedAt: now,
+        lastEditedBy: req.user?.id || null,
+        lastEditedByName: req.user?.displayName || req.user?.username || null,
+        lastEditedByAdminId: req.user?.adminId || null,
+      },
+    };
+    if (nextDescription !== undefined) {
+      updateOps.$set.description = nextDescription;
+    } else if (description !== undefined) {
+      updateOps.$unset = { description: 1 };
+    }
+
+    const updatedBuilding = await Building.findOneAndUpdate(lockFilter, updateOps, {
+      new: true,
+    }).populate('lastEditedBy', 'name username adminId');
+
+    // Jika kalah race condition atomik (admin lain baru saja menyimpan di milidetik yang sama)
+    if (!updatedBuilding) {
+      const latestDoc = await Building.findById(req.params.id).populate(
+        'lastEditedBy',
+        'name username adminId'
+      );
+      if (!latestDoc) {
+        return res.status(404).json({
+          success: false,
+          message: 'Gedung tidak ditemukan karena telah dihapus oleh admin lain',
+        });
+      }
+      const latestFormatted = formatLastEdited(latestDoc, { includeAdminId });
+      if (snapshotsEqual(buildBuildingSnapshot(latestDoc), targetSnapshot)) {
+        return res.json({
+          success: true,
+          noChanges: true,
+          message: 'Data gedung sudah sesuai dengan versi terbaru.',
+          data: latestFormatted,
+        });
+      }
+      return res.status(409).json(
+        buildConflictPayload({
+          entityLabel: 'gedung',
+          latestData: latestFormatted,
+          editedBy: latestFormatted.lastEditedBy,
+          editedAt: latestFormatted.lastEditedAt,
+        })
+      );
+    }
 
     await recordChangeHistory({
       io: req.app.get('socketio'),
       entityType: 'building',
-      entityId: building._id,
+      entityId: updatedBuilding._id,
       action: 'update',
-      snapshot: buildBuildingSnapshot(building),
+      snapshot: buildBuildingSnapshot(updatedBuilding),
       editedAt: now,
       user: req.user,
     });
 
     // Sinkronkan buildingName di semua Room terkait saat nama berubah
-    if (oldName !== building.name) {
+    if (oldName !== updatedBuilding.name) {
       await Room.updateMany(
-        { building: building._id },
-        { $set: { buildingName: building.name } }
+        { building: updatedBuilding._id },
+        { $set: { buildingName: updatedBuilding.name } }
       );
     }
 
@@ -324,21 +414,19 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
     if (io) {
       io.emit('building-updated', {
         action: 'updated',
-        buildingId: building._id.toString(),
+        buildingId: updatedBuilding._id.toString(),
         oldName,
-        name: building.name,
-        code: building.code || null,
-        description: building.description || null,
+        name: updatedBuilding.name,
+        code: updatedBuilding.code || null,
+        description: updatedBuilding.description || null,
         timestamp: new Date(),
       });
     }
 
-    memoryCache.invalidate('rooms:public');
-    await building.populate('lastEditedBy', 'name username adminId');
     res.json({
       success: true,
       message: 'Gedung berhasil diperbarui',
-      data: formatLastEdited(building, { includeAdminId: isSuperAdminReq(req) })
+      data: formatLastEdited(updatedBuilding, { includeAdminId })
     });
   } catch (error) {
     console.error('Error updating building:', error);
@@ -398,8 +486,6 @@ router.delete('/:id', authMiddleware, adminMiddleware, async (req, res) => {
         timestamp: new Date(),
       });
     }
-
-    memoryCache.invalidate('rooms:public');
 
     res.json({
       success: true,

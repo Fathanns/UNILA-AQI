@@ -5,6 +5,7 @@ const Room = require('../models/Room');
 const IoTDevice = require('../models/IoTDevice');
 const ChangeHistory = require('../models/ChangeHistory');
 const { hashPassword, isNonEmptyString } = require('../utils/auth');
+const { buildConflictPayload } = require('../utils/concurrency');
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PASSWORD_COMPLEXITY_REGEX = /^(?=.*[a-zA-Z])(?=.*\d)/;
@@ -219,11 +220,100 @@ const createAdminUser = async (req, res) => {
   }
 };
 
+function formatAdminUserResponse(userDoc) {
+  return {
+    _id: userDoc._id,
+    id: userDoc._id,
+    name: (userDoc.name || '').trim(),
+    adminId: userDoc.adminId || '',
+    username: userDoc.username,
+    email: userDoc.email || '',
+    role: userDoc.role,
+    isActive: Boolean(userDoc.isActive),
+    createdAt: userDoc.createdAt,
+    lastLogin: userDoc.lastLogin || null,
+  };
+}
+
+function normalizeExpectedOriginal(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  return {
+    hasName: Object.prototype.hasOwnProperty.call(raw, 'name'),
+    name: raw.name != null ? String(raw.name).trim() : '',
+    hasAdminId: Object.prototype.hasOwnProperty.call(raw, 'adminId'),
+    adminId: raw.adminId != null ? String(raw.adminId).trim() : '',
+    hasUsername: Object.prototype.hasOwnProperty.call(raw, 'username'),
+    username: raw.username != null ? String(raw.username).trim() : '',
+    hasEmail: Object.prototype.hasOwnProperty.call(raw, 'email'),
+    email: raw.email != null ? String(raw.email).trim().toLowerCase() : '',
+    hasRole: Object.prototype.hasOwnProperty.call(raw, 'role'),
+    role: raw.role != null ? String(raw.role).trim() : '',
+    hasIsActive: Object.prototype.hasOwnProperty.call(raw, 'isActive'),
+    isActive: Boolean(raw.isActive),
+  };
+}
+
+function matchesExpectedOriginal(userDoc, expected) {
+  if (!expected) return true;
+  if (expected.hasName && (userDoc.name || '').trim() !== expected.name) return false;
+  if (expected.hasAdminId && (userDoc.adminId || '').trim() !== expected.adminId) return false;
+  if (expected.hasUsername && (userDoc.username || '').trim() !== expected.username) return false;
+  if (expected.hasEmail && (userDoc.email || '').trim().toLowerCase() !== expected.email) return false;
+  if (expected.hasRole && userDoc.role !== expected.role) return false;
+  if (expected.hasIsActive && Boolean(userDoc.isActive) !== expected.isActive) return false;
+  return true;
+}
+
+function buildAdminCasFilter(userDoc, expected) {
+  const filter = {
+    _id: userDoc._id,
+    role: expected?.hasRole ? expected.role : userDoc.role,
+    isActive: expected?.hasIsActive ? expected.isActive : Boolean(userDoc.isActive),
+    username: expected?.hasUsername ? expected.username : userDoc.username,
+    tokenVersion: userDoc.tokenVersion ?? 0,
+  };
+
+  const expectedName = expected?.hasName ? expected.name : (userDoc.name || '').trim();
+  const expectedEmail = expected?.hasEmail
+    ? expected.email
+    : (userDoc.email || '').trim().toLowerCase();
+  const expectedAdminId = expected?.hasAdminId
+    ? expected.adminId
+    : (userDoc.adminId || '').trim();
+
+  const andClauses = [];
+  if (expectedName === '') {
+    andClauses.push({ $or: [{ name: '' }, { name: null }, { name: { $exists: false } }] });
+  } else {
+    filter.name = expectedName;
+  }
+
+  if (expectedEmail === '') {
+    andClauses.push({ $or: [{ email: '' }, { email: null }, { email: { $exists: false } }] });
+  } else {
+    filter.email = expectedEmail;
+  }
+
+  if (expectedAdminId === '') {
+    andClauses.push({
+      $or: [{ adminId: '' }, { adminId: null }, { adminId: { $exists: false } }],
+    });
+  } else {
+    filter.adminId = expectedAdminId;
+  }
+
+  if (andClauses.length > 0) {
+    filter.$and = andClauses;
+  }
+  return filter;
+}
+
 // PUT /api/admin-users/:id — Super Admin mengedit username, email, dan (opsional) password admin
 const updateAdminUser = async (req, res) => {
   try {
     const { id } = req.params;
-    const { name, adminId, username, email, password } = req.body || {};
+    const { name, adminId, username, email, password, expectedOriginal } = req.body || {};
+    const expected = normalizeExpectedOriginal(expectedOriginal);
 
     if (!mongoose.Types.ObjectId.isValid(id)) {
       return res.status(400).json({ success: false, message: 'ID akun tidak valid' });
@@ -317,7 +407,52 @@ const updateAdminUser = async (req, res) => {
       }
     }
 
-    if (trimmedAdminId !== (target.adminId || '').trim()) {
+    const oldName = (target.name || '').trim();
+    const oldDisplayName = oldName || target.username;
+    const oldAdminId = (target.adminId || '').trim();
+    const oldEmail = (target.email || '').trim().toLowerCase();
+    const nameChanged = trimmedName !== oldName;
+    const adminIdChanged = trimmedAdminId !== oldAdminId;
+    const usernameChanged = trimmedUsername !== target.username;
+    const emailChanged = normalizedEmail !== oldEmail;
+
+    const roleOrStatusChangedSinceOpen =
+      Boolean(expected) &&
+      ((expected.hasRole && target.role !== expected.role) ||
+        (expected.hasIsActive && Boolean(target.isActive) !== expected.isActive));
+
+    // Opsi A: bila tidak ada perubahan password dan seluruh data target sudah sama persis
+    // dengan kondisi di database (serta role/status tidak berubah), anggap sukses tanpa
+    // mencabut sesi lagi.
+    if (
+      !hasNewPassword &&
+      !nameChanged &&
+      !adminIdChanged &&
+      !usernameChanged &&
+      !emailChanged &&
+      !roleOrStatusChangedSinceOpen
+    ) {
+      return res.json({
+        success: true,
+        noChanges: true,
+        sessionRevoked: false,
+        message: 'Data akun admin sudah sesuai dengan versi terbaru.',
+        user: formatAdminUserResponse(target),
+      });
+    }
+
+    // Fast-path compare-and-swap tanpa menambah field ERD:
+    // cek apakah nilai awal (name, adminId, username, email, role, isActive) masih sama
+    if (expected && !matchesExpectedOriginal(target, expected)) {
+      return res.status(409).json(
+        buildConflictPayload({
+          entityLabel: 'akun admin',
+          latestData: formatAdminUserResponse(target),
+        })
+      );
+    }
+
+    if (adminIdChanged) {
       const existingAdminId = await User.findOne({
         adminId: trimmedAdminId,
         _id: { $ne: target._id },
@@ -330,7 +465,7 @@ const updateAdminUser = async (req, res) => {
       }
     }
 
-    if (trimmedUsername !== target.username) {
+    if (usernameChanged) {
       const existingUsername = await User.findOne({
         username: trimmedUsername,
         _id: { $ne: target._id },
@@ -343,7 +478,7 @@ const updateAdminUser = async (req, res) => {
       }
     }
 
-    if (normalizedEmail !== (target.email || '').trim().toLowerCase()) {
+    if (emailChanged) {
       const existingEmail = await User.findOne({
         email: normalizedEmail,
         _id: { $ne: target._id },
@@ -356,63 +491,91 @@ const updateAdminUser = async (req, res) => {
       }
     }
 
-    const oldName = (target.name || '').trim();
-    const oldDisplayName = oldName || target.username;
-    const oldAdminId = (target.adminId || '').trim();
-    const nameChanged = trimmedName !== oldName;
-    const usernameChanged = trimmedUsername !== target.username;
-    const emailChanged = normalizedEmail !== (target.email || '').trim().toLowerCase();
     // Jika Super Admin hanya mengubah ID akun (adminId), jangan cabut sesi / force logout
     // karena ID akun tidak ditampilkan di sisi admin biasa.
     const shouldRevokeSession =
       nameChanged || usernameChanged || emailChanged || hasNewPassword;
 
-    target.name = trimmedName;
-    target.adminId = trimmedAdminId;
-    target.username = trimmedUsername;
-    target.email = normalizedEmail;
+    const setFields = {
+      name: trimmedName,
+      adminId: trimmedAdminId,
+      username: trimmedUsername,
+      email: normalizedEmail,
+    };
     if (usernameChanged) {
-      target.hasChangedUsername = false;
+      setFields.hasChangedUsername = false;
     }
     if (emailChanged) {
-      target.hasChangedEmail = false;
+      setFields.hasChangedEmail = false;
     }
     if (hasNewPassword) {
-      target.password = await hashPassword(password);
-      target.hasChangedPassword = false;
+      setFields.password = await hashPassword(password);
+      setFields.hasChangedPassword = false;
     }
     if (shouldRevokeSession) {
-      target.tokenVersion = (target.tokenVersion ?? 0) + 1;
+      setFields.tokenVersion = (target.tokenVersion ?? 0) + 1;
     }
-    await target.save();
 
-    const newDisplayName = (target.name || '').trim() || target.username;
+    const casFilter = buildAdminCasFilter(target, expected);
+    const updatedTarget = await User.findOneAndUpdate(
+      casFilter,
+      { $set: setFields },
+      { new: true }
+    );
+
+    if (!updatedTarget) {
+      const latestUser = await User.findById(id);
+      if (!latestUser || !ADMIN_ROLES.includes(latestUser.role)) {
+        return res.status(404).json({
+          success: false,
+          message: 'Akun admin tidak ditemukan karena telah dihapus',
+        });
+      }
+      const latestMatchesTarget =
+        !hasNewPassword &&
+        trimmedName === (latestUser.name || '').trim() &&
+        trimmedAdminId === (latestUser.adminId || '').trim() &&
+        trimmedUsername === latestUser.username &&
+        normalizedEmail === (latestUser.email || '').trim().toLowerCase() &&
+        (!expected ||
+          ((!expected.hasRole || latestUser.role === expected.role) &&
+            (!expected.hasIsActive || Boolean(latestUser.isActive) === expected.isActive)));
+
+      if (latestMatchesTarget) {
+        return res.json({
+          success: true,
+          noChanges: true,
+          sessionRevoked: false,
+          message: 'Data akun admin sudah sesuai dengan versi terbaru.',
+          user: formatAdminUserResponse(latestUser),
+        });
+      }
+
+      return res.status(409).json(
+        buildConflictPayload({
+          entityLabel: 'akun admin',
+          latestData: formatAdminUserResponse(latestUser),
+        })
+      );
+    }
+
+    const newDisplayName = (updatedTarget.name || '').trim() || updatedTarget.username;
     if (shouldRevokeSession) {
-      emitSessionRevoked(req, target._id, target.tokenVersion, 'admin-updated');
+      emitSessionRevoked(req, updatedTarget._id, updatedTarget.tokenVersion, 'admin-updated');
     }
     emitAdminUsersUpdated(req, {
       action: 'updated',
-      userId: target._id.toString(),
+      userId: updatedTarget._id.toString(),
       name: newDisplayName,
-      adminId: target.adminId || '',
+      adminId: updatedTarget.adminId || '',
       nameChanged: oldDisplayName !== newDisplayName || oldAdminId !== trimmedAdminId,
     });
 
     res.json({
       success: true,
-      message: `Akun admin "${target.username}" berhasil diperbarui`,
-      user: {
-        _id: target._id,
-        id: target._id,
-        name: (target.name || '').trim(),
-        adminId: target.adminId || '',
-        username: target.username,
-        email: target.email,
-        role: target.role,
-        isActive: target.isActive,
-        createdAt: target.createdAt,
-        lastLogin: target.lastLogin || null,
-      },
+      sessionRevoked: shouldRevokeSession,
+      message: `Akun admin "${updatedTarget.username}" berhasil diperbarui`,
+      user: formatAdminUserResponse(updatedTarget),
     });
   } catch (error) {
     console.error('Update admin user error:', error);

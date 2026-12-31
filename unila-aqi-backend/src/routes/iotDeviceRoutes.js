@@ -5,7 +5,14 @@ const router = express.Router();
 const IoTDevice = require('../models/IoTDevice');
 const { authMiddleware, adminMiddleware } = require('../middleware/authMiddleware');
 const { formatLastEdited, isSuperAdminReq } = require('../utils/editAudit');
-const memoryCache = require('../utils/memoryCache');
+const {
+  nextMonotonicEditDate,
+  parseExpectedLastEditedAt,
+  datesEqual,
+  buildLastEditedAtFilter,
+  snapshotsEqual,
+  buildConflictPayload,
+} = require('../utils/concurrency');
 const {
   buildIoTDeviceSnapshot,
   ensureInitialHistory,
@@ -300,7 +307,9 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
 // PUT update IoT device (admin only)
 router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
   try {
-    const { name, description, apiEndpoint } = req.body;
+    const { name, description, apiEndpoint, expectedLastEditedAt } = req.body;
+    const expected = parseExpectedLastEditedAt(expectedLastEditedAt);
+    const includeAdminId = isSuperAdminReq(req);
 
     const device = await IoTDevice.findById(req.params.id).populate(
       'lastEditedBy',
@@ -338,9 +347,50 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       validatedEndpoint = endpointCheck.url;
     }
 
-    if (name && name !== device.name) {
+    const nextName = name && String(name).trim() ? String(name).trim() : device.name;
+    const nextDescription =
+      description !== undefined
+        ? (description && String(description).trim() ? String(description).trim() : undefined)
+        : device.description;
+    const nextApiEndpoint = validatedEndpoint || device.apiEndpoint;
+
+    const targetSnapshot = buildIoTDeviceSnapshot({
+      name: nextName,
+      description: nextDescription,
+      apiEndpoint: nextApiEndpoint,
+    });
+
+    // Opsi A: bila hasil perubahan sudah sama persis dengan kondisi database saat ini,
+    // anggap sukses tanpa menimpa lastEditedBy dan tanpa mencatat riwayat duplikat.
+    if (snapshotsEqual(preEditSnapshot, targetSnapshot)) {
+      return res.json({
+        success: true,
+        noChanges: true,
+        message: 'Data device IoT sudah sesuai dengan versi terbaru.',
+        data: formatLastEdited(device, { includeAdminId }),
+      });
+    }
+
+    // Fast-path optimistic lock: tolak jika admin lain sudah mengubah device ini
+    if (
+      expected.provided &&
+      !expected.invalid &&
+      !datesEqual(device.lastEditedAt, expected.value)
+    ) {
+      const latestFormatted = formatLastEdited(device, { includeAdminId });
+      return res.status(409).json(
+        buildConflictPayload({
+          entityLabel: 'device IoT',
+          latestData: latestFormatted,
+          editedBy: latestFormatted.lastEditedBy,
+          editedAt: latestFormatted.lastEditedAt,
+        })
+      );
+    }
+
+    if (nextName !== device.name) {
       const existingDevice = await IoTDevice.findOne({
-        name: name.trim(),
+        name: nextName,
         _id: { $ne: device._id }
       });
 
@@ -352,19 +402,7 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       }
     }
 
-    const endpointChanged = Boolean(
-      validatedEndpoint && validatedEndpoint !== device.apiEndpoint
-    );
-
-    if (name) device.name = name.trim();
-    if (description !== undefined) device.description = description?.trim();
-    if (validatedEndpoint) device.apiEndpoint = validatedEndpoint;
-    const now = new Date();
-    device.updatedAt = now;
-    device.lastEditedAt = now;
-    device.lastEditedBy = req.user?.id || null;
-    device.lastEditedByName = req.user?.displayName || req.user?.username || null;
-    device.lastEditedByAdminId = req.user?.adminId || null;
+    const endpointChanged = nextApiEndpoint !== device.apiEndpoint;
 
     await ensureInitialHistory({
       entityType: 'iot_device',
@@ -377,14 +415,70 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
         preEditLastEditedBy?.adminId || preEditLastEditedByAdminId || null,
     });
 
-    await device.save();
+    const now = nextMonotonicEditDate(device.lastEditedAt);
+    const lockFilter = {
+      _id: device._id,
+      ...buildLastEditedAtFilter(
+        expected.provided && !expected.invalid ? expected.value : device.lastEditedAt
+      ),
+    };
+    const updateOps = {
+      $set: {
+        name: nextName,
+        apiEndpoint: nextApiEndpoint,
+        updatedAt: now,
+        lastEditedAt: now,
+        lastEditedBy: req.user?.id || null,
+        lastEditedByName: req.user?.displayName || req.user?.username || null,
+        lastEditedByAdminId: req.user?.adminId || null,
+      },
+    };
+    if (nextDescription !== undefined) {
+      updateOps.$set.description = nextDescription;
+    } else if (description !== undefined) {
+      updateOps.$unset = { description: 1 };
+    }
+
+    const updatedDevice = await IoTDevice.findOneAndUpdate(lockFilter, updateOps, {
+      new: true,
+    }).populate('lastEditedBy', 'name username adminId');
+
+    if (!updatedDevice) {
+      const latestDoc = await IoTDevice.findById(req.params.id).populate(
+        'lastEditedBy',
+        'name username adminId'
+      );
+      if (!latestDoc) {
+        return res.status(404).json({
+          success: false,
+          message: 'Device IoT tidak ditemukan karena telah dihapus oleh admin lain',
+        });
+      }
+      const latestFormatted = formatLastEdited(latestDoc, { includeAdminId });
+      if (snapshotsEqual(buildIoTDeviceSnapshot(latestDoc), targetSnapshot)) {
+        return res.json({
+          success: true,
+          noChanges: true,
+          message: 'Data device IoT sudah sesuai dengan versi terbaru.',
+          data: latestFormatted,
+        });
+      }
+      return res.status(409).json(
+        buildConflictPayload({
+          entityLabel: 'device IoT',
+          latestData: latestFormatted,
+          editedBy: latestFormatted.lastEditedBy,
+          editedAt: latestFormatted.lastEditedAt,
+        })
+      );
+    }
 
     await recordChangeHistory({
       io: req.app.get('socketio'),
       entityType: 'iot_device',
-      entityId: device._id,
+      entityId: updatedDevice._id,
       action: 'update',
-      snapshot: buildIoTDeviceSnapshot(device),
+      snapshot: buildIoTDeviceSnapshot(updatedDevice),
       editedAt: now,
       user: req.user,
     });
@@ -392,24 +486,23 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
     try {
       const iotService = require('../services/iotService');
       if (endpointChanged) {
-        await iotService.checkDeviceStatus([device]);
+        await iotService.checkDeviceStatus([updatedDevice]);
         // Bila device online, langsung tarik data sekali agar perubahan filter
         // (?exclude=... / ?fields=...) segera terlihat di ruangan tanpa menunggu push.
-        if (device.status === 'online') {
-          await iotService.pullDevice(device);
+        if (updatedDevice.status === 'online') {
+          await iotService.pullDevice(updatedDevice);
         }
       }
-      iotService.broadcastDeviceEvent('updated', device);
+      iotService.broadcastDeviceEvent('updated', updatedDevice);
     } catch (checkErr) {
       console.warn('⚠️ Updated device status probe failed:', checkErr.message);
     }
 
-    memoryCache.invalidate('rooms:public');
-    await device.populate('lastEditedBy', 'name username adminId');
+    await updatedDevice.populate('lastEditedBy', 'name username adminId');
     res.json({
       success: true,
       message: 'Device iot berhasil diupdate',
-      data: formatLastEdited(device, { includeAdminId: isSuperAdminReq(req) })
+      data: formatLastEdited(updatedDevice, { includeAdminId })
     });
   } catch (error) {
     res.status(500).json({
@@ -454,8 +547,6 @@ router.delete('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       const iotService = require('../services/iotService');
       iotService.broadcastDeviceEvent('deleted', device);
     } catch (_) {}
-
-    memoryCache.invalidate('rooms:public');
 
     res.json({
       success: true,
@@ -519,7 +610,6 @@ router.post('/force-poll', authMiddleware, adminMiddleware, async (req, res) => 
   try {
     const iotService = require('../services/iotService');
     const result = await iotService.forcePollAll();
-    memoryCache.invalidate('rooms:public');
 
     res.json({
       success: true,
