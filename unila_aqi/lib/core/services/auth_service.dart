@@ -18,7 +18,6 @@ class AuthService {
   final ApiService _apiService = ApiService();
   final StorageService _storage = StorageService();
 
-  // Check if admin is already registered
   Future<bool> isAdminRegistered() async {
     try {
       final response = await _apiService.checkAdminRegistered();
@@ -28,7 +27,6 @@ class AuthService {
     }
   }
 
-  // Admin login
   Future<Map<String, dynamic>> loginAdmin(String username, String password) async {
     try {
       final response = await _apiService.adminLogin(username, password);
@@ -44,13 +42,12 @@ class AuthService {
     }
   }
 
-  // Save authentication data (token ke FlutterSecureStorage, metadata non-sensitif ke SharedPreferences)
   Future<void> _saveAuthData(Map<String, dynamic> response) async {
     final prefs = await SharedPreferences.getInstance();
     final previousUserId = prefs.getString('user_id');
     final newUserId = response['user']['id'].toString();
 
-    // Pengaman ekstra: jika akun berbeda login, bersihkan seluruh cache sesi lama
+    // Bersihkan cache sesi lama jika akun yang login berbeda.
     if (previousUserId != newUserId) {
       await _storage.clearAdminSessionCaches();
     }
@@ -80,7 +77,6 @@ class AuthService {
     await _storage.setVisitorMode(false);
   }
 
-  /// Perbarui flag peringatan keamanan akun yang tersimpan lokal.
   Future<void> saveSecurityFlags({
     bool? hasChangedUsername,
     bool? hasChangedPassword,
@@ -98,7 +94,6 @@ class AuthService {
     }
   }
 
-  // Check if user is logged in
   Future<bool> isLoggedIn() async {
     final prefs = await SharedPreferences.getInstance();
     final loggedIn = prefs.getBool('is_logged_in') ?? false;
@@ -108,7 +103,6 @@ class AuthService {
     return token != null && token.isNotEmpty;
   }
 
-  /// Hapus kredensial lokal tanpa memanggil endpoint /auth/logout di server.
   Future<void> clearLocalSession() async {
     await _storage.deleteAuthToken();
     await _storage.clearAdminSessionCaches();
@@ -125,7 +119,6 @@ class AuthService {
     await _storage.setVisitorMode(false);
   }
 
-  /// Cek apakah payload JWT sudah melewati waktu kedaluwarsa (`exp`).
   bool _isJwtExpired(String token) {
     try {
       final parts = token.split('.');
@@ -142,8 +135,6 @@ class AuthService {
     }
   }
 
-  /// Validasi apakah sesi admin yang tersimpan masih berlaku untuk auto-login
-  /// langsung ke Dashboard Admin saat aplikasi dibuka.
   Future<bool> hasValidAdminSession({
     Duration timeout = const Duration(seconds: 3),
   }) async {
@@ -158,14 +149,11 @@ class AuthService {
       return false;
     }
 
-    // 1. Cek masa berlaku JWT secara lokal terlebih dahulu (tanpa tunggu jaringan)
     if (_isJwtExpired(token)) {
       await clearLocalSession();
       return false;
     }
 
-    // 2. Verifikasi ringan ke server untuk mendeteksi token yang sudah dicabut
-    // (mis. logout atau ganti password dari perangkat lain).
     try {
       final response = await http
           .get(
@@ -179,7 +167,6 @@ class AuthService {
           .timeout(timeout);
 
       if (response.statusCode == 200) {
-        // Sinkronkan role & username terbaru dari server (mis. pasca migrasi ke super_admin)
         try {
           final decoded = jsonDecode(response.body);
           final userData = decoded is Map ? decoded['user'] : null;
@@ -213,16 +200,15 @@ class AuthService {
         await clearLocalSession();
         return false;
       }
-      // Server 5xx sementara: izinkan masuk karena JWT secara lokal masih aktif
+      // Tetap izinkan masuk saat server 5xx sementara karena JWT lokal masih berlaku.
       return true;
     } catch (e) {
-      // Offline / timeout: izinkan tetap masuk karena JWT belum expired secara lokal
+      // Tetap izinkan masuk saat offline/timeout karena JWT lokal belum kedaluwarsa.
       debugPrint('⚠️ Verifikasi sesi admin dilewati (offline/timeout): $e');
       return true;
     }
   }
 
-  // Get current user
   Future<Map<String, dynamic>> getCurrentUser() async {
     final prefs = await SharedPreferences.getInstance();
 
@@ -237,12 +223,10 @@ class AuthService {
     };
   }
 
-  // Get auth token (dari FlutterSecureStorage)
   Future<String?> getToken() async {
     return await _storage.getAuthToken();
   }
 
-  // Logout (cabut sesi di server terlebih dahulu, lalu hapus kredensial lokal)
   Future<void> logout() async {
     SessionGuardService.isLoggingOut = true;
     try {
@@ -251,7 +235,7 @@ class AuthService {
         await _apiService.logout();
       }
     } catch (e) {
-      // Tetap lanjutkan logout lokal meskipun perangkat sedang offline
+      // Tetap hapus sesi lokal meskipun perangkat sedang offline.
       debugPrint('⚠️ Server logout skipped: $e');
     } finally {
       await clearLocalSession();
@@ -262,7 +246,6 @@ class AuthService {
     }
   }
 
-  // Change password (delegasi ke ProfileRepository agar memanggil API asli & menyimpan token baru)
   Future<Map<String, dynamic>> changePassword(
     String oldPassword,
     String newPassword,

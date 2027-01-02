@@ -161,7 +161,7 @@ class MonthlyTrendChartState extends State<MonthlyTrendChart> {
     final isPast = _isPastMonth(targetYear, targetMonth);
     final reqId = ++_requestSeq;
 
-    // Gunakan cache instan untuk bulan yang sudah lewat (kecuali tombol refresh)
+    // Pakai cache instan untuk bulan yang sudah lewat kecuali saat refresh manual.
     if (!forceRefresh && isPast && _cache.containsKey(cacheKey)) {
       setState(() {
         _response = _cache[cacheKey];
@@ -613,9 +613,6 @@ class MonthlyTrendChartState extends State<MonthlyTrendChart> {
   }
 }
 
-// ============================================================
-// BAR CHART PER METRIK
-// ============================================================
 class _MonthlyBarChart extends StatelessWidget {
   final String title;
   final String subtitle;

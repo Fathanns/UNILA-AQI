@@ -19,7 +19,7 @@ const PASSWORD_COMPLEXITY_REGEX = /^(?=.*[a-zA-Z])(?=.*\d)/;
 const WHITESPACE_REGEX = /\s/;
 const ADMIN_ROLES = ['admin', 'super_admin'];
 
-// Register admin (untuk pertama kali)
+// Registrasi awal hanya diizinkan sekali untuk membentuk akun super_admin pertama.
 const registerAdmin = async (req, res) => {
   try {
     const { username, password, email } = req.body || {};
@@ -63,7 +63,6 @@ const registerAdmin = async (req, res) => {
       normalizedEmail = email.trim().toLowerCase();
     }
 
-    // Check if admin / super_admin already exists
     const existingAdmin = await User.findOne({ role: { $in: ADMIN_ROLES } });
     if (existingAdmin) {
       return res.status(400).json({
@@ -72,7 +71,6 @@ const registerAdmin = async (req, res) => {
       });
     }
 
-    // Create initial super admin
     const hashedPassword = await hashPassword(password);
 
     const admin = new User({
@@ -85,7 +83,6 @@ const registerAdmin = async (req, res) => {
 
     await admin.save();
 
-    // Generate token
     const token = generateToken(admin._id, admin.username, admin.role, admin.tokenVersion);
 
     res.status(201).json({
@@ -109,7 +106,6 @@ const registerAdmin = async (req, res) => {
   }
 };
 
-// Login
 const login = async (req, res) => {
   try {
     const { username, password, role } = req.body || {};
@@ -129,7 +125,6 @@ const login = async (req, res) => {
       });
     }
 
-    // Find user
     const user = await User.findOne({ username: username.trim() });
     if (!user) {
       return res.status(401).json({
@@ -138,7 +133,6 @@ const login = async (req, res) => {
       });
     }
 
-    // Check if user is active
     if (!user.isActive) {
       return res.status(403).json({
         success: false,
@@ -146,7 +140,7 @@ const login = async (req, res) => {
       });
     }
 
-    // Check role (admin & super_admin boleh masuk melalui login admin)
+    // Role 'admin' dari form login mengizinkan akun admin maupun super_admin.
     if (role) {
       const roleMatches =
         role === 'admin'
@@ -160,7 +154,6 @@ const login = async (req, res) => {
       }
     }
 
-    // Verify password
     const isPasswordValid = await comparePassword(password, user.password);
     if (!isPasswordValid) {
       return res.status(401).json({
@@ -169,7 +162,6 @@ const login = async (req, res) => {
       });
     }
 
-    // Update last login
     user.lastLogin = new Date();
     await user.save();
 
@@ -186,7 +178,6 @@ const login = async (req, res) => {
       }
     }
 
-    // Generate token dengan tokenVersion saat ini
     const token = generateToken(
       user._id,
       user.username,
@@ -194,6 +185,7 @@ const login = async (req, res) => {
       user.tokenVersion ?? 0
     );
 
+    // Nilai undefined pada akun lama dianggap true agar peringatan keamanan tidak muncul.
     res.json({
       success: true,
       message: 'Login successful',
@@ -219,8 +211,7 @@ const login = async (req, res) => {
   }
 };
 
-// Logout — mencabut seluruh token lama di server dengan menaikkan tokenVersion
-// dan mengirim sinyal Socket.IO agar perangkat lain yang memakai akun sama langsung logout.
+// Naikkan tokenVersion dan kirim sinyal Socket.IO agar perangkat lain langsung logout.
 const logout = async (req, res) => {
   try {
     const user = await User.findById(req.user.id);
@@ -252,9 +243,9 @@ const logout = async (req, res) => {
   }
 };
 
-// Get current user profile
 const getProfile = async (req, res) => {
   try {
+    // Kecualikan adminId karena hanya dipakai di pengelolaan akun Super Admin.
     const user = await User.findById(req.user.id).select(
       '-password -adminId -resetPasswordCode -resetPasswordCodeExpiry -resetPasswordAttempts -emailChangeCode -emailChangeCodeExpiry -emailChangeAttempts'
     );
@@ -280,7 +271,6 @@ const getProfile = async (req, res) => {
   }
 };
 
-// Check if admin is registered (untuk frontend)
 const checkAdminRegistered = async (req, res) => {
   try {
     const admin = await User.findOne({ role: { $in: ADMIN_ROLES } });
@@ -364,7 +354,7 @@ const requestEmailChangeCode = async (req, res) => {
     } catch (emailError) {
       console.error('❌ Email send error:', emailError.message);
 
-      // Rollback — hapus semua field verifikasi agar user bisa request ulang
+      // Rollback data verifikasi agar user bisa meminta kode ulang jika pengiriman email gagal.
       try {
         user.pendingEmail = undefined;
         user.emailChangeCode = undefined;
@@ -396,7 +386,6 @@ const requestEmailChangeCode = async (req, res) => {
   }
 };
 
-// Update profile (username & email)
 const updateProfile = async (req, res) => {
   try {
     const { name, username, email, emailChangeCode } = req.body || {};
@@ -456,7 +445,6 @@ const updateProfile = async (req, res) => {
 
     const emailChanged = requestedEmail !== currentEmail;
 
-    // Validasi format email jika diisi
     if (requestedEmail && !EMAIL_REGEX.test(requestedEmail)) {
       return res.status(400).json({
         success: false,
@@ -464,7 +452,6 @@ const updateProfile = async (req, res) => {
       });
     }
 
-    // Jika email berubah, wajib verifikasi kode
     if (emailChanged) {
       if (requestedEmail === '') {
         return res.status(400).json({
@@ -535,7 +522,6 @@ const updateProfile = async (req, res) => {
     const trimmedUsername = username.trim();
     const usernameChanged = trimmedUsername !== user.username;
 
-    // Cek username unik
     if (usernameChanged) {
       const existing = await User.findOne({
         username: trimmedUsername,
@@ -563,7 +549,6 @@ const updateProfile = async (req, res) => {
       user.email = requestedEmail;
       user.hasChangedEmail = true;
 
-      // Bersihkan data verifikasi
       user.pendingEmail = undefined;
       user.emailChangeCode = undefined;
       user.emailChangeCodeExpiry = undefined;
@@ -572,7 +557,7 @@ const updateProfile = async (req, res) => {
       user.email = requestedEmail;
     }
 
-    // Segala aktivitas simpan perubahan di Edit Profil Admin mencabut sesi perangkat lain
+    // Setiap pembaruan profil mencabut sesi perangkat lain melalui kenaikan tokenVersion.
     user.tokenVersion = (user.tokenVersion ?? 0) + 1;
 
     await user.save();
@@ -626,7 +611,6 @@ const updateProfile = async (req, res) => {
   }
 };
 
-// Change password
 const changePassword = async (req, res) => {
   try {
     const { oldPassword, newPassword } = req.body || {};
@@ -712,14 +696,11 @@ const changePassword = async (req, res) => {
   }
 };
 
-// ============ FITUR LUPA PASSWORD ============
-
 const GENERIC_RESET_REQUEST_MESSAGE =
   'Jika username yang Anda masukkan benar, kode verifikasi telah dikirim ke alamat email yang dikaitkan dengan akun Anda.';
 const GENERIC_INVALID_OTP_MESSAGE =
   'Kode verifikasi salah atau sudah kedaluwarsa';
 
-// 1. Request reset password (cari berdasarkan username, kirim kode ke email terkait)
 const requestPasswordReset = async (req, res) => {
   try {
     const { username } = req.body || {};
@@ -731,14 +712,13 @@ const requestPasswordReset = async (req, res) => {
       });
     }
 
-    // Cari admin/super_admin dengan username tersebut (termasuk akun nonaktif)
+    // Sertakan akun nonaktif agar respons tetap seragam dan tidak membocorkan status akun.
     const user = await User.findOne({
       username: username.trim(),
       role: { $in: ADMIN_ROLES },
     });
 
-    // Anti-enumeration: jika username tidak ditemukan atau tidak memiliki email,
-    // tetap kembalikan respons sukses generik tanpa mengirim email atau mengubah DB.
+    // Kembalikan respons sukses generik untuk mencegah enumerasi username atau email.
     if (!user || !isNonEmptyString(user.email)) {
       return res.json({
         success: true,
@@ -746,16 +726,14 @@ const requestPasswordReset = async (req, res) => {
       });
     }
 
-    // Generate kode 6-digit dan simpan dalam bentuk hash
     const code = generateResetCode();
-    const expiry = new Date(Date.now() + 15 * 60 * 1000); // 15 menit
+    const expiry = new Date(Date.now() + 15 * 60 * 1000);
 
     user.resetPasswordCode = hashOtpCode(code);
     user.resetPasswordCodeExpiry = expiry;
     user.resetPasswordAttempts = 0;
     await user.save();
 
-    // Kirim email
     try {
       await sendResetCodeEmail(user.email, code, (user.name || '').trim() || 'Admin');
       console.log(`✅ Reset code sent to ${user.email}`);
@@ -792,7 +770,6 @@ const requestPasswordReset = async (req, res) => {
   }
 };
 
-// 2. Reset password dengan kode verifikasi
 const resetPasswordWithCode = async (req, res) => {
   try {
     const { username, code, newPassword } = req.body || {};
@@ -866,7 +843,6 @@ const resetPasswordWithCode = async (req, res) => {
       });
     }
 
-    // Update password & cabut seluruh sesi lama
     user.password = await hashPassword(newPassword);
     user.hasChangedPassword = true;
     user.resetPasswordCode = undefined;
@@ -898,7 +874,6 @@ const resetPasswordWithCode = async (req, res) => {
   }
 };
 
-// 3. Kirim ulang kode
 const resendResetCode = async (req, res) => {
   try {
     const { username } = req.body || {};
@@ -915,8 +890,7 @@ const resendResetCode = async (req, res) => {
       role: { $in: ADMIN_ROLES },
     });
 
-    // Anti-enumeration: jika username tidak ditemukan atau belum memiliki email,
-    // tetap kembalikan respons sukses generik tanpa mengirim email atau mengubah DB.
+    // Kembalikan respons sukses generik untuk mencegah enumerasi username atau email.
     if (!user || !isNonEmptyString(user.email)) {
       return res.json({
         success: true,
@@ -924,7 +898,6 @@ const resendResetCode = async (req, res) => {
       });
     }
 
-    // Generate kode baru & simpan hash-nya
     const code = generateResetCode();
     const expiry = new Date(Date.now() + 15 * 60 * 1000);
 
@@ -969,7 +942,7 @@ const resendResetCode = async (req, res) => {
   }
 };
 
-// Konfirmasi bahwa alamat email pada akun sudah sesuai milik admin
+// Tandai email sudah dikonfirmasi agar peringatan keamanan di profil admin hilang.
 const confirmEmail = async (req, res) => {
   try {
     const user = await User.findById(req.user.id);

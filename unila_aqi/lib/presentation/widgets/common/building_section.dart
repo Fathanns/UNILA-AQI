@@ -22,8 +22,6 @@ class BuildingSection extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           
-          // Building Header
-// Building Header
 Container(
   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
   decoration: BoxDecoration(
@@ -34,14 +32,12 @@ Container(
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.stretch, 
       children: [
-        // ✅ Ikon sekarang di tengah secara vertikal
         Align(
-          alignment: Alignment.center, // Ubah dari topLeft ke center
-          child: const Icon(Icons.location_city, size: 20), // Padding dihapus
+          alignment: Alignment.center,
+          child: const Icon(Icons.location_city, size: 20),
         ),
         const SizedBox(width: 8),
         
-        // Nama gedung (bisa wrap ke bawah)
         Expanded(
           child: Text(
             buildingName,
@@ -53,7 +49,6 @@ Container(
         ),
         const SizedBox(width: 8),
         
-        // Chip jumlah ruangan (tetap di tengah)
         Align(
           alignment: Alignment.center, 
           child: Container(
@@ -77,7 +72,6 @@ Container(
   ),
 ),
           const SizedBox(height: 12),
-          // Rooms List
           ListView.separated(
             physics: const NeverScrollableScrollPhysics(),
             shrinkWrap: true,

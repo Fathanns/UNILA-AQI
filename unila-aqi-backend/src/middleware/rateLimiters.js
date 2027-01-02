@@ -30,7 +30,6 @@ const buildLimiter = ({ windowMs, max, message, skipSuccessfulRequests = false }
     },
   });
 
-// Login admin: maks 10 percobaan gagal per 15 menit per IP
 const loginLimiter = buildLimiter({
   windowMs: 15 * 60 * 1000,
   max: 10,
@@ -38,30 +37,26 @@ const loginLimiter = buildLimiter({
   message: 'Terlalu banyak percobaan login gagal.',
 });
 
-// Permintaan OTP email (forgot-password, resend-reset-code, request-email-change):
-// maks 5 permintaan per 15 menit per IP untuk mencegah spam SMTP
+// Batasi permintaan OTP email per IP untuk mencegah spam SMTP.
 const otpRequestLimiter = buildLimiter({
   windowMs: 15 * 60 * 1000,
   max: 5,
   message: 'Terlalu banyak permintaan kode verifikasi.',
 });
 
-// Verifikasi OTP reset password: maks 10 percobaan per 15 menit per IP
 const otpVerifyLimiter = buildLimiter({
   windowMs: 15 * 60 * 1000,
   max: 10,
   message: 'Terlalu banyak percobaan verifikasi kode.',
 });
 
-// Registrasi admin awal: maks 5 percobaan per jam per IP
 const registerLimiter = buildLimiter({
   windowMs: 60 * 60 * 1000,
   max: 5,
   message: 'Terlalu banyak permintaan registrasi.',
 });
 
-// Force refresh publik: maks 15 kali per menit per IP (aman untuk pull-to-refresh normal,
-// tetapi mencegah banjir request ke simulator IoT)
+// Cegah banjir request ke simulator IoT tanpa mengganggu pull-to-refresh normal.
 const forceRefreshLimiter = buildLimiter({
   windowMs: 60 * 1000,
   max: 15,

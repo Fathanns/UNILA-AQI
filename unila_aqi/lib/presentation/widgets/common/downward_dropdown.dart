@@ -4,8 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../../../core/constants/colors.dart';
 
-/// Dropdown trigger and overlay menu that always opens strictly downward below
-/// the trigger box and scrolls vertically when items exceed the menu height.
 class DownwardDropdown<T> extends StatefulWidget {
   final T? value;
   final List<T> items;
@@ -147,7 +145,7 @@ class _DownwardDropdownState<T> extends State<DownwardDropdown<T>> {
           borderRadius: radius,
           onTap: isEnabled ? _openMenu : null,
           child: ConstrainedBox(
-            // Match bordered DropdownButton total height (48 dp + 2 dp border).
+            // Samakan tinggi total dengan DropdownButton ber-border (48 dp + 2 dp border).
             constraints: const BoxConstraints(
               minHeight: kMinInteractiveDimension + 2,
             ),
@@ -271,7 +269,7 @@ class _DownwardDropdownRoute<T> extends PopupRoute<_DropdownSelection<T>> {
           0.0,
           overlayHeight - top - navSafe,
         );
-        // Avoid squishing the menu to a sliver while a dismissed keyboard closes.
+        // Cegah menu menyempit sesaat ketika keyboard baru saja ditutup.
         final double clampedBelow = availableWithKeyboard >= itemHeight
             ? availableWithKeyboard
             : (mediaQuery.viewInsets.bottom > 0

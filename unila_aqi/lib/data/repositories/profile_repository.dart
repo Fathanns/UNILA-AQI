@@ -126,8 +126,7 @@ class ProfileRepository {
 
       final result = _handleResponse(response, 'Gagal memperbarui profil');
 
-      // Simpan token baru agar sesi di perangkat ini tetap aktif
-      // sementara perangkat lain langsung menerima pop-up & dicabut sesinya.
+      // Simpan token baru agar sesi perangkat ini tetap aktif saat sesi perangkat lain dicabut.
       final newToken = result['token'];
       if (newToken is String && newToken.isNotEmpty) {
         await _storage.saveAuthToken(newToken);
@@ -162,8 +161,7 @@ class ProfileRepository {
 
       final result = _handleResponse(response, 'Gagal mengubah password');
 
-      // Simpan token baru dari backend agar sesi di perangkat ini tetap aktif
-      // sementara semua perangkat lain menerima pop-up dan dicabut sesinya.
+      // Simpan token baru agar sesi perangkat ini tetap aktif saat sesi perangkat lain dicabut.
       final newToken = result['token'];
       if (newToken is String && newToken.isNotEmpty) {
         await _storage.saveAuthToken(newToken);

@@ -44,11 +44,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
     super.initState();
     _isMounted = true;
 
-    // Delay initialization to avoid setState during build
+    // Tunda inisialisasi ke post-frame agar tidak memicu setState saat build.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_isMounted) return;
 
-      // Sinkronkan search field dengan state provider.
       final roomProvider = Provider.of<RoomProvider>(context, listen: false);
       if (roomProvider.searchQuery.isNotEmpty) {
         _searchController.text = roomProvider.searchQuery;
@@ -106,19 +105,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     final roomProvider = Provider.of<RoomProvider>(context, listen: false);
 
-    // 1) Tampilkan cache dulu (instant, tanpa spinner)
     await roomProvider.loadFromCache();
     if (!_isMounted) return;
 
-    // 2) Fetch dari server
     try {
       await roomProvider.loadRooms();
     } catch (_) {
-      // sudah ditangani di provider
     }
     if (!_isMounted) return;
 
-    // 3) Tangani state pasca-fetch
     if (roomProvider.hasError) {
       final isNetwork = Helpers.isNetworkError(roomProvider.errorMessage);
 
@@ -176,7 +171,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
       return;
     }
 
-    // Cek provider error juga (refresh menangkap error secara internal)
     if (_isMounted && roomProvider.hasError) {
       final isNet = Helpers.isNetworkError(roomProvider.errorMessage);
       if (isNet) {
@@ -207,8 +201,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  // FIXED: sebelumnya tidak ada try-catch → unhandled exception saat server
-  // mati. Sekarang: error di-log, navigasi tetap dijalankan di `finally`.
   void _handleLogout() async {
     final confirmed = await SessionGuardService.showLogoutConfirmationDialog(
       context,
@@ -224,7 +216,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
       await authProvider.logout();
 
-      // bersihkan daftar ruangan di memori & filter agar tidak bocor ke sesi berikutnya
+      // Bersihkan daftar ruangan dan filter di memori agar tidak terbawa ke sesi berikutnya.
       roomProvider.clearSessionRooms();
     } catch (e) {
       debugPrint('❌ Logout error: $e');
@@ -324,13 +316,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ),
       body: CustomScrollView(
         slivers: [
-          // Search and Filter Section
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
                 children: [
-                  // Search Bar
                   TextField(
                     controller: _searchController,
                     decoration: InputDecoration(
@@ -360,7 +350,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     },
                   ),
                   const SizedBox(height: 16),
-                  // Filter Row
                   Row(
                     children: [
                       Expanded(
@@ -392,7 +381,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             ),
           ),
-          // Loading State — hanya jika belum ada data sama sekali dan bukan sedang error
           if ((roomProvider.isLoading || roomProvider.isRefreshing) &&
               roomProvider.allRooms.isEmpty &&
               !roomProvider.hasError)
@@ -405,7 +393,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               ),
             )
-          // Error State — hanya jika data ruangan memang kosong (bukan karena disembunyikan di Preferensi/filter)
           else if (roomProvider.hasError && roomProvider.allRooms.isEmpty)
             SliverFillRemaining(
               hasScrollBody: false,
@@ -414,8 +401,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   opacity: roomProvider.isRefreshing ? 0.55 : 1.0,
                   duration: const Duration(milliseconds: 150),
                   child: Padding(
-                    // Kompensasi tinggi search + filter di atas agar posisi visual
-                    // lebih tepat berada di tengah layar smartphone.
+                    // Kompensasi tinggi area search dan filter agar posisi visual pas di tengah layar.
                     padding: const EdgeInsets.fromLTRB(24, 0, 24, 96),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -447,14 +433,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               ),
             )
-          // Empty State
           else if (roomProvider.rooms.isEmpty)
             SliverFillRemaining(
               hasScrollBody: false,
               child: Center(
                 child: Padding(
-                  // Kompensasi tinggi search + filter di atas agar posisi visual
-                  // pas di tengah layar secara vertikal.
+                  // Kompensasi tinggi area search dan filter agar posisi visual pas di tengah layar.
                   padding: const EdgeInsets.fromLTRB(24, 0, 24, 96),
                   child: Builder(
                     builder: (context) {
@@ -528,7 +512,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               ),
             )
-          // Data State — tetap tampil walau refresh error
           else
             SliverList(
               delegate: SliverChildBuilderDelegate(
@@ -557,15 +540,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _buildBuildingDropdown(RoomProvider roomProvider) {
-    // Remove duplicates from building list
     final uniqueBuildings = roomProvider.buildings.toSet().toList();
 
-    // Pastikan value selalu ada di items
     String selectedValue = roomProvider.selectedBuilding;
     if (!uniqueBuildings.contains(selectedValue)) {
       selectedValue = 'Semua Gedung';
 
-      // Sinkronkan juga ke provider agar konsisten
       WidgetsBinding.instance.addPostFrameCallback((_) {
         roomProvider.updateBuildingFilter('Semua Gedung');
       });

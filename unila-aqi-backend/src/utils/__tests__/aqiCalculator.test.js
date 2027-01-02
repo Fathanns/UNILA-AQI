@@ -1,11 +1,4 @@
-/**
- * ============================================================================
- * UNIT TEST — src/utils/aqiCalculator.js
- * ============================================================================
- * Standar acuan: Permen LHK No. P.14/MENLHK/SETJEN/KUM.1/7/2020
- * Rumus: I = ((Ia - Ib) / (Xa - Xb)) * (Xx - Xb) + Ib
- * ============================================================================
- */
+// Unit test kalkulator ISPU mengacu pada Permen LHK No. P.14/MENLHK/SETJEN/KUM.1/7/2020.
 
 const { test, describe } = require('node:test');
 const assert = require('node:assert');
@@ -31,7 +24,7 @@ describe('calculateISPUFromPM25 — Permen LHK P.14/2020', () => {
   });
 
   test('PM2.5 = 31 → ISPU 69.42 (segmen Sedang 15.5–55.4, 2 desimal)', () => {
-    // ((100 - 50) / (55.4 - 15.5)) * (31 - 15.5) + 50 = 69.4235... → 69.42
+    // ((100 - 50) / (55.4 - 15.5)) * (31 - 15.5) + 50 = 69.4235..., dibulatkan ke 69.42.
     assert.strictEqual(calculateISPUFromPM25(31), 69.42);
   });
 
@@ -68,19 +61,19 @@ describe('calculateISPUFromPM10 — pembulatan 2 desimal & proteksi batas katego
   });
 
   test('PM10 = 50.25 → ISPU 50.13 (50.125 dibulatkan standar menjadi 50.13)', () => {
-    // ((100 - 50) / (150 - 50)) * (50.25 - 50) + 50 = 50.125 → 50.13
+    // ((100 - 50) / (150 - 50)) * (50.25 - 50) + 50 = 50.125, dibulatkan ke 50.13.
     assert.strictEqual(calculateISPUFromPM10(50.25), 50.13);
   });
 
   test('PM10 = 50.008 → ISPU 50.01 (50.004 dinaikkan ke 50.01 agar tetap Sedang)', () => {
-    // ((100 - 50) / (150 - 50)) * (50.008 - 50) + 50 = 50.004 → 50.01
+    // ((100 - 50) / (150 - 50)) * (50.008 - 50) + 50 = 50.004, dinaikkan ke 50.01 agar tetap Sedang.
     const ispu = calculateISPUFromPM10(50.008);
     assert.strictEqual(ispu, 50.01);
     assert.strictEqual(getAQICategory(ispu).category, 'sedang');
   });
 
   test('PM10 = 50.4 → ISPU 50.2 (Sedang, tidak turun ke 50)', () => {
-    // ((100 - 50) / (150 - 50)) * (50.4 - 50) + 50 = 50.2
+    // ((100 - 50) / (150 - 50)) * (50.4 - 50) + 50 = 50.2.
     assert.strictEqual(calculateISPUFromPM10(50.4), 50.2);
   });
 
@@ -146,7 +139,7 @@ describe('calculateAQI — AQI = MAX dari parameter valid (non-null & >= 0)', ()
   });
 
   test('SO2 dominan: PM2.5=10, PM10=20, CO=1000, SO2=290 → AQI 150, dominant "so2"', () => {
-    // SO2 = 290 → ((200-100)/(400-180))*(290-180)+100 = 150
+    // SO2 = 290: ((200 - 100) / (400 - 180)) * (290 - 180) + 100 = 150.
     const r = calculateAQI(10, 20, 1000, 290);
     assert.strictEqual(r.aqi, 150);
     assert.strictEqual(r.dominant, 'so2');

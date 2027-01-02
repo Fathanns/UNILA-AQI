@@ -12,25 +12,18 @@ import 'api_service.dart';
 import 'socket_service.dart';
 import 'storage_service.dart';
 
-/// Mendengarkan event pencabutan sesi (ganti/reset password) secara real-time
-/// lewat Socket.IO, memverifikasi sesi saat koneksi pulih (jika sebelumnya
-/// offline), dan menangani fallback HTTP 401 agar pop-up tetap muncul di
-/// perangkat lain yang masih login.
 class SessionGuardService with WidgetsBindingObserver {
   static final SessionGuardService _instance = SessionGuardService._internal();
   factory SessionGuardService() => _instance;
   SessionGuardService._internal();
 
-  /// NavigatorKey global yang dipasang di MaterialApp (main.dart)
   static final GlobalKey<NavigatorState> navigatorKey =
       GlobalKey<NavigatorState>();
 
-  /// Flag sementara saat perangkat INI sedang menjalankan changePassword,
-  /// agar pop-up tidak muncul di perangkat yang mengganti password itu sendiri.
+  // Mencegah pop-up sesi dicabut muncul di perangkat yang sedang mengganti password.
   static bool isChangingPassword = false;
 
-  /// Flag sementara saat perangkat INI sedang menjalankan logout,
-  /// agar pop-up "logout dari perangkat lain" tidak muncul di perangkat sendiri.
+  // Mencegah pop-up logout perangkat lain muncul di perangkat yang sedang logout.
   static bool isLoggingOut = false;
 
   StreamSubscription<Map<String, dynamic>>? _socketSub;
@@ -39,9 +32,6 @@ class SessionGuardService with WidgetsBindingObserver {
   bool _observerAttached = false;
   DateTime? _lastSessionVerifyAt;
 
-  /// Dialog konfirmasi logout bersama (dipakai di Profil Admin & Drawer)
-  /// dengan gaya dialog standar aplikasi, tanpa ikon,
-  /// tombol Batal ber-outline, dan tombol Logout berwarna merah.
   static Future<bool> showLogoutConfirmationDialog(
     BuildContext context, {
     String message = 'Apakah Anda yakin ingin keluar dari akun ini?',
@@ -136,8 +126,6 @@ class SessionGuardService with WidgetsBindingObserver {
       });
     }
 
-    // Jika perangkat sempat offline/background saat password diganti,
-    // verifikasi ulang sesi secara diam-diam saat Socket.IO tersambung kembali.
     if (_connectionSub == null) {
       _connectionSub = SocketService().connectionStream.listen((connected) {
         if (connected) {
@@ -178,21 +166,16 @@ class SessionGuardService with WidgetsBindingObserver {
 
     _lastSessionVerifyAt = now;
     try {
-      // Jika token sudah dicabut saat perangkat offline, ApiService akan
-      // menerima HTTP 401 dan memanggil handleUnauthorizedResponse().
       await ApiService().getUserProfile();
     } catch (_) {
-      // Error jaringan / server offline diabaikan; 401 sudah ditangani ApiService.
     }
   }
 
-  /// Fallback untuk respons HTTP 401 dari ApiService atau repository ketika
-  /// perangkat melewatkan event Socket.IO (mis. sedang offline/background).
   Future<void> handleUnauthorizedResponse({String? message}) async {
     if (_isDialogOpen) return;
 
     final normalized = (message ?? '').toLowerCase();
-    // Jangan anggap salah password lama / salah login sebagai sesi dicabut
+    // Jangan anggap gagal login atau salah password lama sebagai sesi dicabut.
     if (normalized.contains('old password') ||
         normalized.contains('invalid credentials') ||
         normalized.contains('invalid role')) {
@@ -211,7 +194,6 @@ class SessionGuardService with WidgetsBindingObserver {
     final prefs = await SharedPreferences.getInstance();
     final isLoggedIn = prefs.getBool('is_logged_in') ?? false;
 
-    // Hanya berlaku untuk admin yang sedang login (abaikan mode publik)
     if (!isLoggedIn || token == null || token.isEmpty) return;
 
     await _clearLocalSession();
@@ -228,8 +210,7 @@ class SessionGuardService with WidgetsBindingObserver {
     final reason = data['reason']?.toString() ?? 'change-password';
     const selfInitiatedReasons = {'change-password', 'profile-updated'};
 
-    // Beri jeda singkat hanya untuk aksi yang berasal dari akun sendiri
-    // agar perangkat pengubah sempat menyimpan token baru / menyelesaikan logout.
+    // Beri jeda singkat untuk aksi akun sendiri agar token baru sempat tersimpan.
     if (selfInitiatedReasons.contains(reason) || reason == 'logout') {
       await Future.delayed(const Duration(milliseconds: 600));
     }
@@ -246,7 +227,6 @@ class SessionGuardService with WidgetsBindingObserver {
     final isLoggedIn = prefs.getBool('is_logged_in') ?? false;
     if (!isLoggedIn) return;
 
-    // Decode payload JWT lokal untuk membandingkan userId & tokenVersion
     final payload = _decodeJwtPayload(token);
     if (payload == null) return;
 
@@ -261,12 +241,10 @@ class SessionGuardService with WidgetsBindingObserver {
     final incomingVersion = _toInt(data['tokenVersion']);
     final localVersion = _toInt(payload['tokenVersion']) ?? 0;
 
-    // Jika perangkat ini sudah memegang token versi terbaru, abaikan.
     if (incomingVersion != null && localVersion >= incomingVersion) {
       return;
     }
 
-    // Perangkat lain dengan sesi lama -> hapus kredensial lokal & tampilkan pop-up
     await _clearLocalSession();
 
     late final String title;
@@ -333,7 +311,6 @@ class SessionGuardService with WidgetsBindingObserver {
     await prefs.setBool('is_logged_in', false);
     unawaited(SocketService().reconnectWithCurrentAuth());
 
-    // Sinkronkan state AuthProvider & kosongkan data ruangan di memori
     final context = navigatorKey.currentContext;
     if (context != null) {
       try {
@@ -378,8 +355,7 @@ class SessionGuardService with WidgetsBindingObserver {
       return;
     }
 
-    // Paksa tampilan langsung kembali ke Dashboard Admin sebelum pop-up muncul,
-    // sehingga halaman/form/dialog admin apa pun yang sedang terbuka langsung hilang.
+    // Kembali ke Dashboard Admin dulu sebelum pop-up muncul agar form atau dialog yang terbuka tertutup.
     _resetToAdminDashboardBeforeDialog();
 
     final context = navigatorKey.currentContext;

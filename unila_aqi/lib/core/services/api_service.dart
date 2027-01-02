@@ -14,12 +14,9 @@ class ApiService {
   static const Duration timeout = Duration(seconds: 30);
   static const Duration _offlineFastTimeout = Duration(seconds: 2);
 
-  /// Callback opsional agar ServerStatusService langsung tersinkron
-  /// setiap kali request API berhasil (2xx) atau gagal jaringan / 5xx.
   static void Function(bool online)? onServerStatusHint;
 
-  /// Hint dari ServerStatusService apakah server saat ini sedang diketahui offline.
-  /// Jika true, request memakai timeout cepat agar UI tidak menggantung lama.
+  // Jika server diketahui offline, pakai timeout lebih cepat agar UI tidak menggantung.
   static bool Function()? isServerOfflineHint;
 
   Duration get _effectiveTimeout =>
@@ -94,7 +91,6 @@ class ApiService {
     }
   }
 
-  /// Cabut sesi JWT di server saat admin logout (POST /api/auth/logout).
   Future<void> logout() async {
     final token = await StorageService().getAuthToken();
     if (token == null || token.isEmpty) return;
@@ -135,8 +131,7 @@ class ApiService {
     final statusCode = response.statusCode;
     final responseBody = response.body;
 
-    // Tangani 5xx (502/503/504/52x dari Nginx/Cloudflare saat server mati)
-    // sebelum jsonDecode agar tidak melempar FormatException HTML.
+    // Tangani 5xx (misalnya halaman HTML dari Nginx/Cloudflare) sebelum jsonDecode.
     if (statusCode >= 500) {
       onServerStatusHint?.call(false);
       throw Exception('Server unavailable ($statusCode)');
@@ -179,7 +174,6 @@ class ApiService {
     }
   }
 
-  // ==================== AUTH ENDPOINTS ====================
   Future<dynamic> checkAdminRegistered() async {
     return await get('auth/check-admin');
   }
@@ -196,7 +190,6 @@ class ApiService {
     return await get('auth/profile');
   }
 
-  // ==================== SUPER ADMIN: KELOLA ADMIN ====================
   Future<dynamic> getAdminUsers() async {
     return await get('admin-users');
   }
@@ -225,7 +218,6 @@ class ApiService {
     return await delete('admin-users/$id');
   }
 
-  // ==================== REAL DATA ENDPOINTS ====================
 
   Future<dynamic> getBuildings() async {
     return await get('buildings');
@@ -287,8 +279,7 @@ class ApiService {
     return await delete('iot-devices/$id');
   }
 
-  // FIXED: sertakan statusCode di response agar pemanggil bisa membedakan
-  // 401 (auth) vs 5xx (server error) vs network error.
+  // Sertakan statusCode agar pemanggil bisa membedakan error 401, 5xx, dan jaringan.
   Future<dynamic> getSensorData(String roomId) async {
     try {
       final headers = await _getHeaders();
@@ -317,7 +308,6 @@ class ApiService {
     }
   }
 
-  // ==================== TEST/DEBUG ENDPOINTS ====================
   Future<dynamic> getTestBuildings() async {
     return await get('test/buildings');
   }
@@ -330,7 +320,6 @@ class ApiService {
     return await get('test/status');
   }
 
-  // ==================== UTILITY ENDPOINTS ====================
   Future<dynamic> seedSampleData() async {
     return await post('seed/seed', {});
   }
@@ -394,10 +383,7 @@ class ApiService {
     }
   }
 
-  // FIXED: prefix error diubah dari 'Failed to fetch history data'
-  // menjadi 'History request failed' agar tidak memicu false positive
-  // di Helpers.isNetworkError. Sertakan statusCode agar pemanggil
-  // dapat membedakan 401 (butuh login) vs error lain.
+  // Pakai prefix 'History request failed' agar tidak dianggap network error oleh Helpers.isNetworkError.
   Future<dynamic> getSensorHistory(String roomId, String date,
       {int interval = 30}) async {
     try {
@@ -439,7 +425,6 @@ class ApiService {
     }
   }
 
-  // FIXED: prefix error + statusCode (konsisten dengan method lain).
   Future<dynamic> get24HoursSensorData(String roomId) async {
     try {
       final headers = await _getHeaders();
@@ -580,7 +565,6 @@ class ApiService {
     }
   }
 
-  // ==================== CHANGE HISTORY ENDPOINTS ====================
   Future<dynamic> getBuildingChangeHistory(String buildingId) async {
     return await get('buildings/$buildingId/history');
   }

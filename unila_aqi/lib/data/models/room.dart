@@ -4,12 +4,9 @@ class Room {
   final String buildingId;
   final String buildingName;
   final String? iotDeviceId;
-  /// Nama device IoT yang dikaitkan (diresolve backend dari `iotDeviceId`).
-  /// `null` = belum ada device / cache lama tanpa field ini.
   final String? iotDeviceName;
-  /// Kontrol visibilitas global oleh admin (default `true`).
   final bool isVisibleOnDashboard;
-  final double? currentAQI; // ✅ nullable — null = no_data, mendukung desimal
+  final double? currentAQI; // null = belum ada data
   final RoomData currentData;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -100,20 +97,15 @@ class Room {
 
   String get displayName => '$name - $buildingName';
 
-  /// `true` bila ruangan ini sudah dikaitkan ke sebuah device IoT.
   bool get hasDeviceLink => (iotDeviceId ?? '').trim().isNotEmpty;
 
-  /// Teks siap-pakai untuk badge device pada kartu ruangan:
-  /// - nama device yang dikaitkan, atau
-  /// - peringatan bila ruangan belum punya device sama sekali.
   String get deviceLabel {
     final name = iotDeviceName?.trim();
     if (name != null && name.isNotEmpty) return name;
     if (!hasDeviceLink) {
       return 'Ruangan ini belum dihubungkan dengan device apapun';
     }
-    // Ada iotDeviceId tapi namanya belum termuat (mis. cache lama
-    // sebelum backend mengirim iotDeviceName, atau device sedang dialihkan).
+    // Fallback jika iotDeviceId ada tapi namanya belum ikut dari cache lama.
     return 'Memuat nama device…';
   }
 

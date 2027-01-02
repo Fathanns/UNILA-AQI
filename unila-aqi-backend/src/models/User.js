@@ -6,6 +6,7 @@ const userSchema = new mongoose.Schema({
     trim: true,
     default: ''
   },
+  // Memakai sparse agar akun tanpa adminId tidak memicu bentrok indeks unique.
   adminId: {
     type: String,
     unique: true,
@@ -56,6 +57,7 @@ const userSchema = new mongoose.Schema({
     type: Boolean,
     default: true
   },
+  // Dinaikkan saat logout, ganti password, atau ubah akun untuk mencabut JWT lama.
   tokenVersion: {
     type: Number,
     default: 0
@@ -77,8 +79,7 @@ const userSchema = new mongoose.Schema({
     type: Number,
     default: 0
   },
-  // Pelacakan peringatan keamanan akun admin baru / pasca perubahan oleh Super Admin.
-  // Default true agar akun lama yang sudah terdaftar di database dianggap selesai.
+  // Default true agar akun lama tidak memicu peringatan; di-set false pada akun baru atau pasca ubah oleh Super Admin.
   hasChangedUsername: {
     type: Boolean,
     default: true

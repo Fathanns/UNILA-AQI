@@ -105,11 +105,7 @@ class AQIInfoRepository {
     ];
   }
 
-  // ============================================================
-  // Kategori AQI/ISPU — Permen LHK No. P.14/MENLHK/SETJEN/KUM.1/7/2020
-  // Warna diambil dari AppColors (single source of truth).
-  // Range diselaraskan dengan backend aqiCalculator.js.
-  // ============================================================
+  // Kategori dan rentang ISPU mengacu pada Permen LHK No. P.14/MENLHK/SETJEN/KUM.1/7/2020.
   
   List<AQICategory> _getCategories() {
     return [

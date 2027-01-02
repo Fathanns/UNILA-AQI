@@ -27,7 +27,6 @@ const {
   attachSingleAuditMetadata,
 } = require('../utils/changeHistory');
 
-// GET all buildings (public)
 router.get('/', optionalAdminMiddleware, async (req, res) => {
   try {
     const includeAdminId = isSuperAdminReq(req);
@@ -54,7 +53,6 @@ router.get('/', optionalAdminMiddleware, async (req, res) => {
   }
 });
 
-// GET change history of a building (admin only)
 router.get('/:id/history', authMiddleware, adminMiddleware, async (req, res) => {
   try {
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
@@ -110,7 +108,6 @@ router.get('/:id/history', authMiddleware, adminMiddleware, async (req, res) => 
   }
 });
 
-// GET single building (public)
 router.get('/:id', optionalAdminMiddleware, async (req, res) => {
   try {
     const includeAdminId = isSuperAdminReq(req);
@@ -144,7 +141,6 @@ router.get('/:id', optionalAdminMiddleware, async (req, res) => {
   }
 });
 
-// POST create building (admin only)
 router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
   try {
     const { name, code, description } = req.body;
@@ -246,7 +242,6 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
   }
 });
 
-// PUT update building (admin only)
 router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
   try {
     const { name, code, description, expectedLastEditedAt } = req.body;
@@ -296,8 +291,7 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       description: nextDescription,
     });
 
-    // Opsi A: bila hasil perubahan sudah sama persis dengan kondisi database saat ini,
-    // anggap sukses tanpa menimpa lastEditedBy dan tanpa mencatat riwayat duplikat.
+    // Anggap sukses tanpa mengubah lastEditedBy atau menambah riwayat bila data identik.
     if (snapshotsEqual(preEditSnapshot, targetSnapshot)) {
       const latestFormatted = await attachSingleAuditMetadata(
         formatLastEdited(building, { includeAdminId }),
@@ -311,7 +305,7 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       });
     }
 
-    // Fast-path optimistic lock: tolak jika admin lain sudah mengubah gedung ini
+    // Tolak lebih awal jika data gedung sudah diubah admin lain sejak form dibuka.
     if (
       expected.provided &&
       !expected.invalid &&
@@ -331,7 +325,6 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       );
     }
 
-    // Cek duplikat code jika berubah
     if (normalizedCode && normalizedCode !== building.code) {
       const existing = await Building.findOne({
         code: normalizedCode,
@@ -384,7 +377,7 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       new: true,
     }).populate('lastEditedBy', 'name username adminId');
 
-    // Jika kalah race condition atomik (admin lain baru saja menyimpan di milidetik yang sama)
+    // Tangani kalah race condition saat admin lain menyimpan di waktu bersamaan.
     if (!updatedBuilding) {
       const latestDoc = await Building.findById(req.params.id).populate(
         'lastEditedBy',
@@ -428,7 +421,7 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       user: req.user,
     });
 
-    // Sinkronkan buildingName di semua Room terkait saat nama berubah
+    // Sinkronkan buildingName di semua Room terkait saat nama gedung berubah.
     if (oldName !== updatedBuilding.name) {
       await Room.updateMany(
         { building: updatedBuilding._id },
@@ -436,8 +429,7 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       );
     }
 
-    // Broadcast real-time agar Dashboard, Room Detail, Kelola Gedung, dan Kelola Ruangan
-    // langsung menampilkan perubahan gedung (nama, kode, deskripsi, audit) secara instan.
+    // Siarkan perubahan gedung ke klien agar tampilan dashboard dan halaman kelola langsung sinkron.
     const io = req.app.get('socketio');
     if (io) {
       io.emit('building-updated', {
@@ -481,7 +473,6 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
   }
 });
 
-// DELETE building (admin only)
 router.delete('/:id', authMiddleware, adminMiddleware, async (req, res) => {
   try {
     const building = await Building.findById(req.params.id);
@@ -492,7 +483,7 @@ router.delete('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       });
     }
 
-    // Cegah hapus gedung yang masih memiliki ruangan
+    // Cegah hapus gedung yang masih memiliki ruangan.
     const roomCount = await Room.countDocuments({ building: building._id });
     if (roomCount > 0) {
       return res.status(400).json({

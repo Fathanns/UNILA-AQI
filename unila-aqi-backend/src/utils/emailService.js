@@ -1,9 +1,6 @@
 const crypto = require('crypto');
 const nodemailer = require('nodemailer');
 
-// ============================================================
-// KONFIGURASI EMAIL (SENDCOREX)
-// ============================================================
 const SMTP_HOST = process.env.SMTP_HOST || 'smtp.emailsbit.com';
 const SMTP_PORT = parseInt(process.env.SMTP_PORT || '588', 10);
 const SMTP_USER = process.env.SMTP_USERNAME;
@@ -17,31 +14,28 @@ if (!SMTP_USER || !SMTP_PASS) {
   process.exit(1);
 }
 
-// ============================================================
-// SETUP TRANSPORTER
-// ============================================================
 const transporter = nodemailer.createTransport({
   host: SMTP_HOST,
   port: SMTP_PORT,
-  secure: false,       // Wajib false untuk STARTTLS (port 588)
-  requireTLS: true,    // Memaksa koneksi dienkripsi via STARTTLS
+  // Wajib secure: false agar nodemailer melakukan upgrade koneksi via STARTTLS.
+  secure: false,
+  requireTLS: true,
   auth: {
     user: SMTP_USER,
     pass: SMTP_PASS,
   },
-  connectionTimeout: 15000, // Toleransi 15 detik agar tidak langsung timeout
+  connectionTimeout: 15000,
   greetingTimeout: 10000,
   socketTimeout: 20000,
   tls: {
     rejectUnauthorized: SMTP_REJECT_UNAUTHORIZED,
     minVersion: 'TLSv1.2'
   },
-  // Nonaktif secara default agar isi email & kode OTP tidak tercetak di log produksi
+  // Nonaktif secara default agar isi email dan kode OTP tidak tercetak di log produksi.
   logger: SMTP_DEBUG,
   debug: SMTP_DEBUG
 });
 
-// Verifikasi koneksi saat server menyala
 transporter.verify((error, success) => {
   if (error) {
     console.error('⚠️  SMTP transporter verification failed!');
@@ -52,11 +46,7 @@ transporter.verify((error, success) => {
   }
 });
 
-// ============================================================
-// HELPER FUNCTIONS
-// ============================================================
-
-// Gunakan CSPRNG (crypto.randomInt) untuk menghasilkan OTP 6 digit yang aman
+// Gunakan crypto.randomInt (CSPRNG) agar kode OTP 6 digit tidak dapat ditebak.
 const generateResetCode = () => {
   return crypto.randomInt(100000, 1000000).toString();
 };
@@ -74,7 +64,6 @@ const formatRecipientName = (recipientName) => {
   return escapeHtml(trimmed || 'Admin');
 };
 
-// HTML Template untuk Reset Password
 const sendResetCodeEmail = async (toEmail, code, recipientName) => {
   const safeName = formatRecipientName(recipientName);
   const mailOptions = {
@@ -103,7 +92,6 @@ const sendResetCodeEmail = async (toEmail, code, recipientName) => {
   return await transporter.sendMail(mailOptions);
 };
 
-// HTML Template untuk Perubahan Email
 const sendEmailChangeCodeEmail = async (toEmail, code, recipientName) => {
   const safeName = formatRecipientName(recipientName);
   const mailOptions = {

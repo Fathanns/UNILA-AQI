@@ -176,7 +176,6 @@ class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
           _filterBuildings(_searchController.text);
         }
       } catch (_) {
-        // cache rusak — abaikan
       }
     }
 
@@ -254,8 +253,6 @@ class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
       }).toList();
     }
 
-    // ✅ URUTAN: alfabetis A-Z berdasarkan nama gedung (case-insensitive),
-    // lalu _id sebagai tie-breaker agar urutan tetap deterministik.
     filtered = List<Building>.from(filtered)
       ..sort((a, b) {
         final cmpName =
@@ -391,9 +388,6 @@ class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
     );
   }
 
-  // ============================================================
-  // WIDGETS — selaras dengan Profil Admin
-  // ============================================================
 
   Widget _buildHeaderCard() {
     return Container(
@@ -934,9 +928,6 @@ class _BuildingManagementScreenState extends State<BuildingManagementScreen> {
   }
 }
 
-// ============================================================
-// ADD / EDIT BUILDING SCREEN (TIDAK BERUBAH)
-// ============================================================
 class AddEditBuildingScreen extends StatefulWidget {
   final Building? building;
   final VoidCallback onBuildingSaved;
@@ -1076,7 +1067,6 @@ class _AddEditBuildingScreenState extends State<AddEditBuildingScreen> {
           includeExpectedLastEditedAt: true,
         );
         if (mounted) {
-          // Sinkronkan nama gedung ke Dashboard secara instan (0 ms delay)
           Provider.of<RoomProvider>(context, listen: false)
               .updateBuildingNameLocally(
             current.id,

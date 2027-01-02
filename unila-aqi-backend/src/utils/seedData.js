@@ -27,22 +27,18 @@ const sampleBuildings = [
 ];
 
 const sampleRooms = [
-  // Gedung H
   { name: 'H101', buildingCode: 'H' },
   { name: 'H102', buildingCode: 'H' },
   { name: 'H201', buildingCode: 'H' },
   { name: 'Lab Komputer H', buildingCode: 'H' },
   
-  // Gedung M
   { name: 'M101', buildingCode: 'M' },
   { name: 'M102', buildingCode: 'M' },
   { name: 'Lab Kimia M', buildingCode: 'M' },
   
-  // Gedung A
   { name: 'A101', buildingCode: 'A' },
   { name: 'Ruang Rapat A', buildingCode: 'A' },
   
-  // Perpustakaan
   { name: 'Lobi Perpustakaan', buildingCode: 'LIB' },
   { name: 'Ruang Baca', buildingCode: 'LIB' }
 ];

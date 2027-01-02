@@ -32,7 +32,6 @@ class _ChangeHistoryScreenState extends State<ChangeHistoryScreen> {
   final StorageService _storage = StorageService();
   final ScrollController _scrollController = ScrollController();
 
-  // Warna biru yang sama dengan tombol "Batal" pada dialog logout
   static const Color _changedFieldDotColor = Color(0xFF0066CC);
   static const Duration _reloadDebounce = Duration(milliseconds: 500);
 
@@ -188,7 +187,6 @@ class _ChangeHistoryScreenState extends State<ChangeHistoryScreen> {
     }
   }
 
-  /// Urutkan data kronologis dari paling lama (atas) ke paling baru (bawah).
   List<ChangeHistoryEntry> _sortOldestFirst(List<ChangeHistoryEntry> items) {
     final sorted = List<ChangeHistoryEntry>.from(items);
     sorted.sort((a, b) {
@@ -215,7 +213,7 @@ class _ChangeHistoryScreenState extends State<ChangeHistoryScreen> {
         );
       } else {
         _scrollController.jumpTo(maxExtent);
-        // Pastikan setelah layout penuh (card dengan teks multi-baris) benar-benar di bawah
+        // Scroll ulang setelah layout card multi-baris selesai agar posisi benar-benar di paling bawah.
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted || !_scrollController.hasClients) return;
           final settledExtent = _scrollController.position.maxScrollExtent;

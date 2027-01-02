@@ -1,12 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Menyimpan preferensi tampilan dashboard & notifikasi secara lokal
-/// per perangkat menggunakan SharedPreferences.
-///
-/// Menggunakan pola blacklist (`_hiddenRoomIds`):
-/// - Ruangan baru yang ditambahkan admin otomatis langsung tampil di dashboard.
-/// - Hanya ruangan yang secara eksplisit dimatikan user yang masuk daftar hidden.
+// Memakai pola blacklist agar ruangan baru dari admin otomatis tampil di dashboard.
 class RoomPreferenceService extends ChangeNotifier {
   static final RoomPreferenceService _instance =
       RoomPreferenceService._internal();
@@ -16,8 +11,6 @@ class RoomPreferenceService extends ChangeNotifier {
   static const String _hiddenRoomsKey = 'pref_hidden_room_ids';
   static const String _notificationsEnabledKey = 'pref_notifications_enabled';
 
-  /// Hook opsional yang akan dipakai NotificationService (Tahap 4)
-  /// untuk otomatis sinkronisasi FCM Topic setiap kali preferensi berubah.
   static Future<void> Function()? onPreferencesChanged;
 
   final Set<String> _hiddenRoomIds = <String>{};
@@ -40,7 +33,6 @@ class RoomPreferenceService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Apakah ruangan ini dipilih untuk tampil di dashboard perangkat ini.
   bool isRoomVisible(String roomId) => !_hiddenRoomIds.contains(roomId);
 
   Future<void> setRoomVisible(String roomId, bool visible) async {

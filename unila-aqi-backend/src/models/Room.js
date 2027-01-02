@@ -11,6 +11,7 @@ const roomSchema = new mongoose.Schema({
     ref: 'Building',
     required: true
   },
+  // Disimpan denormalisasi untuk tampilan cepat dan disinkronkan saat nama gedung berubah.
   buildingName: {
     type: String,
     required: true
@@ -19,21 +20,17 @@ const roomSchema = new mongoose.Schema({
     type: String,
     default: null
   },
-  // Kontrol visibilitas global oleh admin:
-  // true  -> tampil di Dashboard & halaman Preferensi Ruangan
-  // false -> disembunyikan dari Dashboard, Preferensi Ruangan, dan notifikasi
+  // Jika false, ruangan disembunyikan dari dashboard, preferensi ruangan, dan notifikasi.
   isVisibleOnDashboard: {
     type: Boolean,
     default: true
   },
-  // FIXED: currentAQI nullable — null berarti "belum ada data valid".
-  //   - null  → UI tampilkan card abu-abu "Tidak Ada Data"
-  //   - 0..500 → nilai AQI normal
+  // Bernilai null jika belum ada data valid agar UI menampilkan status "Tidak Ada Data".
   currentAQI: {
     type: Number,
     default: null
   },
-  // FIXED: semua field nullable. null berarti "tidak dikirim device".
+  // Tiap parameter bernilai null jika tidak dikirim oleh perangkat IoT.
   currentData: {
     pm25: { type: Number, default: null },
     pm10: { type: Number, default: null },
@@ -58,6 +55,7 @@ const roomSchema = new mongoose.Schema({
     ref: 'User',
     default: null
   },
+  // Snapshot identitas admin terakhir agar tetap tampil meski akun dihapus.
   lastEditedByName: {
     type: String,
     default: null

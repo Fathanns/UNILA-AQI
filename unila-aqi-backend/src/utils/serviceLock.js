@@ -1,21 +1,10 @@
-/**
- * Service lock — memastikan hanya SATU siklus service
- * (iot) yang berjalan pada satu waktu.
- *
- * Tujuan: output terminal tidak saling memotong antar siklus.
- *
- * Cara kerja:
- *   - Setiap pemanggil `runExclusive(fn)` mengantre pada promise chain.
- *   - `fn` dijalankan setelah semua pemanggil sebelumnya selesai.
- *   - Jika `fn` melempar error, promise tetap resolve (tidak merusak chain).
- */
+// Antrean promise untuk memastikan hanya satu siklus service berjalan pada satu waktu.
 
 let chain = Promise.resolve();
 
 function runExclusive(fn) {
-  const run = chain.then(fn, fn); // jalankan fn baik chain resolve maupun reject
-  // chain berikutnya menunggu `run` selesai (success/fail), tanpa
-  // meneruskan rejection agar 1 error tidak "meracuni" pemanggil berikutnya.
+  const run = chain.then(fn, fn);
+  // Serap rejection pada chain berikutnya agar satu kegagalan tidak menghentikan pemanggil lain.
   chain = run.then(
     () => undefined,
     () => undefined

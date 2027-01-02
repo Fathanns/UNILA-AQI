@@ -1,5 +1,3 @@
-// File: lib/data/repositories/building_repository.dart
-
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../models/building.dart';
@@ -68,7 +66,6 @@ class BuildingRepository {
     throw Exception(fallback);
   }
 
-  // Get all buildings
   Future<List<Building>> getBuildings() async {
     try {
       print('📡 Fetching buildings from: ${AppConstants.apiBaseUrl}/buildings');
@@ -99,7 +96,7 @@ class BuildingRepository {
               'Gagal memuat daftar gedung',
         );
       } else if (response.statusCode == 401) {
-        // Try without token (public access)
+        // Fallback akses publik tanpa token.
         print('⚠️ Token invalid, trying public access...');
 
         final publicResponse = await http
@@ -136,7 +133,6 @@ class BuildingRepository {
     }
   }
 
-  // Get building by ID
   Future<Building> getBuildingById(String id) async {
     try {
       final headers = await _getHeaders();
@@ -166,7 +162,6 @@ class BuildingRepository {
     }
   }
 
-  // Create building
   Future<Building> createBuilding({
     required String name,
     String? code,
@@ -211,7 +206,6 @@ class BuildingRepository {
     }
   }
 
-  // Update building
   Future<Building> updateBuilding({
     required String id,
     required String name,
@@ -260,7 +254,6 @@ class BuildingRepository {
     }
   }
 
-  // Delete building
   Future<void> deleteBuilding(String id) async {
     try {
       final headers = await _getHeaders();

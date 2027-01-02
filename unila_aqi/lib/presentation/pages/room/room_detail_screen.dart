@@ -58,12 +58,8 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     _subscribeRealtime();
   }
 
-  // ============================================================
-  // REALTIME — tanpa timer, update datang dari socket
-  // ============================================================
   void _subscribeRealtime() {
-    // Jika masuk halaman dalam kondisi sudah offline, tandai agar begitu
-    // internet/server menyala langsung auto-refresh ISPU, partikel, & 3 chart.
+    // Tandai jika masuk halaman dalam kondisi offline agar otomatis refresh saat koneksi pulih.
     _wasDisconnected =
         !(_serverStatusService.status.value ?? _socketService.isConnected);
 
@@ -92,7 +88,6 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       return;
     }
     if (_wasDisconnected) {
-      // Koneksi / server pulih: sinkronkan ISPU, partikel, sekaligus ketiga chart.
       _wasDisconnected = false;
       _refreshData(refreshCharts: true);
     }
@@ -152,7 +147,6 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       return;
     }
 
-    // Hanya proses event untuk ruangan ini.
     if (RoomRealtime.roomIdOf(data) != widget.room.id) return;
 
     if (type == 'room-deleted') {
@@ -161,7 +155,6 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     }
 
     if (type == 'dashboard-update') {
-      // Perubahan data sensor.
       final snap = RoomRealtime.snapshotOf(data);
       if (snap == null) {
         _refreshData();
@@ -175,7 +168,6 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
         return;
       }
 
-      // Perubahan metadata (nama, gedung, device).
       final snap = RoomRealtime.snapshotOf(data);
       if (snap == null) {
         _refreshData();
@@ -208,9 +200,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     super.dispose();
   }
 
-  /// Fetch data terbaru dari server — dipakai manual refresh & sinkronisasi
-  /// setelah koneksi pulih. Jika [forceUpdate] = true (tombol refresh AppBar),
-  /// backend langsung menarik data terbaru dari device IoT ruangan ini.
+  // Jika forceUpdate true, backend diminta menarik data terbaru langsung dari device IoT.
   Future<void> _refreshData({
     bool forceUpdate = false,
     bool refreshCharts = false,
@@ -254,7 +244,6 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     } catch (e) {
       if (_isMounted) {
         if (Helpers.isNetworkError(e)) {
-          // Halaman detail selalu memegang data terakhir ruangan (_currentRoomData)
           Helpers.showOfflineCacheNotice(context);
         } else {
           Helpers.showSnackBar(
@@ -271,9 +260,6 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     }
   }
 
-  // ------------------------------------------------------------
-  // UI BUILDING METHODS
-  // ------------------------------------------------------------
 
   Widget _buildAQICard() {
     final aqi = _currentRoomData.currentAQI;
@@ -508,9 +494,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     );
   }
 
-  /// Baris parameter dinamis — hanya parameter yang tersedia (non-null)
-  /// yang ditampilkan. Cell disusun 3-kolom, dengan filler untuk menjaga
-  /// alignment tetap konsisten meski jumlahnya bukan kelipatan 3.
+  // Susun cell dalam 3 kolom dengan filler agar alignment rapi saat jumlah parameter bukan kelipatan 3.
   Widget _buildParameterRows() {
     final data = _currentRoomData.currentData;
     final dominantPollutant = Helpers.getDominantPollutant(data);
@@ -662,14 +646,12 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       final data = _currentRoomData.currentData;
       final aqi = _currentRoomData.currentAQI;
 
-      // --- NO DATA ---
       if (text.startsWith('BELUM ADA DATA') ||
           text.startsWith('Perangkat belum mengirimkan') ||
           text.startsWith('Jika kondisi ini berlangsung lama')) {
         return _RecSeverity.warning;
       }
 
-      // --- AQI ---
       if (text.startsWith('ISPU:') || text.startsWith('AQI:')) {
         if (aqi == null || aqi < 0) return _RecSeverity.warning;
         if (aqi <= 50) return _RecSeverity.normal;
@@ -677,7 +659,6 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
         return _RecSeverity.danger;
       }
 
-      // --- PM2.5 (Permen LHK P.14/2020) ---
       if (text.startsWith('PM2.5:')) {
         final v = data.pm25;
         if (v == null) return _RecSeverity.normal;
@@ -687,7 +668,6 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
         return _RecSeverity.danger;
       }
 
-      // --- PM10 ---
       if (text.startsWith('PM10:')) {
         final v = data.pm10;
         if (v == null) return _RecSeverity.normal;
@@ -697,7 +677,6 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
         return _RecSeverity.danger;
       }
 
-      // --- CO ---
       if (text.startsWith('CO:')) {
         final v = data.co;
         if (v == null) return _RecSeverity.normal;
@@ -707,7 +686,6 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
         return _RecSeverity.danger;
       }
 
-      // --- SO2 (Permen LHK P.14/2020) ---
       if (text.startsWith('SO2:')) {
         final v = data.so2;
         if (v == null) return _RecSeverity.normal;
@@ -717,7 +695,6 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
         return _RecSeverity.danger;
       }
 
-      // --- O3 ---
       if (text.startsWith('O3:')) {
         final v = data.o3;
         if (v == null) return _RecSeverity.normal;
@@ -727,7 +704,6 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
         return _RecSeverity.danger;
       }
 
-      // --- NO2 ---
       if (text.startsWith('NO2:')) {
         final v = data.no2;
         if (v == null) return _RecSeverity.normal;
@@ -737,7 +713,6 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
         return _RecSeverity.danger;
       }
 
-      // --- Suhu ---
       if (text.startsWith('Suhu:')) {
         final t = data.temperature;
         if (t == null) return _RecSeverity.normal;
@@ -749,7 +724,6 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
         return _RecSeverity.danger;
       }
 
-      // --- Kelembaban ---
       if (text.startsWith('Kelembaban:')) {
         final h = data.humidity;
         if (h == null) return _RecSeverity.normal;

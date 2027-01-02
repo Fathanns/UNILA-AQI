@@ -10,13 +10,11 @@ class BuildingProvider with ChangeNotifier {
   bool _hasError = false;
   String _errorMessage = '';
   
-  // Getters
   List<Building> get buildings => _buildings;
   bool get isLoading => _isLoading;
   bool get hasError => _hasError;
   String get errorMessage => _errorMessage;
   
-  // Load buildings - USE REAL DATA
   Future<void> loadBuildings() async {
     _isLoading = true;
     _hasError = false;
@@ -38,7 +36,6 @@ class BuildingProvider with ChangeNotifier {
       _errorMessage = e.toString();
       print('❌ Error loading REAL buildings: $e');
       
-      // Fallback to test data
       try {
         print('⚠️ Trying fallback to test data...');
         final response = await _apiService.getTestBuildings();
@@ -57,7 +54,6 @@ class BuildingProvider with ChangeNotifier {
     }
   }
   
-  // Get building by ID
   Building? getBuildingById(String buildingId) {
     try {
       return _buildings.firstWhere((building) => building.id == buildingId);
@@ -66,7 +62,6 @@ class BuildingProvider with ChangeNotifier {
     }
   }
   
-  // Add building
   Future<void> addBuilding({
     required String name,
     String? code,
@@ -89,7 +84,6 @@ class BuildingProvider with ChangeNotifier {
     }
   }
   
-  // Update building
   Future<void> updateBuilding({
     required String buildingId,
     required String name,
@@ -116,7 +110,6 @@ class BuildingProvider with ChangeNotifier {
     }
   }
   
-  // Delete building
   Future<void> deleteBuilding(String buildingId) async {
     try {
       await _apiService.deleteBuilding(buildingId);
@@ -127,7 +120,6 @@ class BuildingProvider with ChangeNotifier {
     }
   }
   
-  // Clear error
   void clearError() {
     _hasError = false;
     _errorMessage = '';

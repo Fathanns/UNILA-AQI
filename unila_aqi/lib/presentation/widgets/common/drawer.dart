@@ -39,7 +39,6 @@ class AppDrawer extends StatelessWidget {
     return Drawer(
       child: Column(
         children: [
-          // Header
           Container(
             padding: const EdgeInsets.fromLTRB(16, 48, 16, 24),
             decoration: BoxDecoration(
@@ -88,7 +87,6 @@ class AppDrawer extends StatelessWidget {
               ],
             ),
           ),
-          // User Info
           Container(
             padding: const EdgeInsets.all(16),
             decoration: const BoxDecoration(
@@ -147,7 +145,6 @@ class AppDrawer extends StatelessWidget {
               ],
             ),
           ),
-          // Menu Items
           Expanded(
             child: ListView(
               padding: EdgeInsets.zero,
@@ -225,7 +222,6 @@ class AppDrawer extends StatelessWidget {
             ),
           ),
 
-          // Logout Button
           Container(
             padding: const EdgeInsets.all(16),
             decoration: const BoxDecoration(
@@ -246,7 +242,6 @@ class AppDrawer extends StatelessWidget {
               ),
             ),
           ),
-          // Version Info
           Padding(
             padding: const EdgeInsets.only(
               top: 8,

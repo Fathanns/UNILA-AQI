@@ -24,6 +24,7 @@ const {
   resolveAuditBroadcastFields,
 } = require('../utils/changeHistory');
 
+// Cegah SSRF dengan menolak host lokal dan rentang IP privat kecuali diizinkan lewat env.
 function isPrivateHost(hostname) {
   const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
 
@@ -37,12 +38,12 @@ function isPrivateHost(hostname) {
     return true;
   }
 
-  // IPv4-mapped IPv6 (e.g. ::ffff:127.0.0.1)
+  // Normalisasi alamat IPv4-mapped IPv6 (misalnya ::ffff:127.0.0.1).
   if (host.startsWith('::ffff:')) {
     return isPrivateHost(host.slice(7));
   }
 
-  // IPv6 unique local (fc00::/7) & link-local (fe80::/10)
+  // Blokir alamat IPv6 unique local (fc00::/7) dan link-local (fe80::/10).
   if (host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80:')) {
     return true;
   }
@@ -98,7 +99,6 @@ function validateIoTEndpoint(rawUrl) {
   return { valid: true, url: trimmed };
 }
 
-// GET all IoT devices
 router.get('/', authMiddleware, async (req, res) => {
   try {
     const live = req.query.live === 'true';
@@ -108,20 +108,18 @@ router.get('/', authMiddleware, async (req, res) => {
       .populate('lastEditedBy', 'name username adminId')
       .sort({ name: 1 });
 
-    // ✅ Bila ?live=true → lakukan probe HTTP cepat ke setiap device
-    // sebelum mengembalikan data, sehingga status di frontend langsung akurat.
+    // Jika ?live=true, probe status HTTP tiap perangkat dulu agar status di frontend akurat.
     if (live && devices.length > 0) {
       try {
         const iotService = require('../services/iotService');
         await iotService.checkDeviceStatus(devices);
 
-        // Re-fetch untuk dapat status yang sudah di-update
         devices = await IoTDevice.find()
           .populate('lastEditedBy', 'name username adminId')
           .sort({ name: 1 });
       } catch (checkErr) {
         console.warn('⚠️ Live status check failed:', checkErr.message);
-        // Tetap lanjut dengan data cached bila check gagal
+        // Tetap kembalikan data terakhir di database bila probe status gagal.
       }
     }
 
@@ -143,7 +141,6 @@ router.get('/', authMiddleware, async (req, res) => {
   }
 });
 
-// GET change history of an IoT device (admin only)
 router.get('/:id/history', authMiddleware, adminMiddleware, async (req, res) => {
   try {
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
@@ -199,7 +196,6 @@ router.get('/:id/history', authMiddleware, adminMiddleware, async (req, res) => 
   }
 });
 
-// GET single IoT device
 router.get('/:id', authMiddleware, async (req, res) => {
   try {
     const includeAdminId = isSuperAdminReq(req);
@@ -232,7 +228,6 @@ router.get('/:id', authMiddleware, async (req, res) => {
   }
 });
 
-// POST create IoT device (admin only)
 router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
   try {
     const { name, description, apiEndpoint } = req.body;
@@ -303,7 +298,7 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
       createdBySuperAdmin: createdSuperAdminFormatted.lastEditedBy || null,
     };
 
-    // Langsung cek status online/offline device yang baru ditambahkan
+    // Langsung cek status online/offline perangkat yang baru ditambahkan.
     try {
       const iotService = require('../services/iotService');
       await iotService.checkDeviceStatus([device]);
@@ -331,7 +326,6 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
   }
 });
 
-// PUT update IoT device (admin only)
 router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
   try {
     const { name, description, apiEndpoint, expectedLastEditedAt } = req.body;
@@ -387,8 +381,7 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       apiEndpoint: nextApiEndpoint,
     });
 
-    // Opsi A: bila hasil perubahan sudah sama persis dengan kondisi database saat ini,
-    // anggap sukses tanpa menimpa lastEditedBy dan tanpa mencatat riwayat duplikat.
+    // Anggap sukses tanpa mengubah lastEditedBy atau menambah riwayat bila data identik.
     if (snapshotsEqual(preEditSnapshot, targetSnapshot)) {
       const latestFormatted = await attachSingleAuditMetadata(
         formatLastEdited(device, { includeAdminId }),
@@ -402,7 +395,7 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       });
     }
 
-    // Fast-path optimistic lock: tolak jika admin lain sudah mengubah device ini
+    // Tolak lebih awal jika data perangkat sudah diubah admin lain sejak form dibuka.
     if (
       expected.provided &&
       !expected.invalid &&
@@ -532,8 +525,7 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       const iotService = require('../services/iotService');
       if (endpointChanged) {
         await iotService.checkDeviceStatus([updatedDevice]);
-        // Bila device online, langsung tarik data sekali agar perubahan filter
-        // (?exclude=... / ?fields=...) segera terlihat di ruangan tanpa menunggu push.
+        // Tarik data sekali saat perangkat online agar perubahan parameter endpoint langsung terbaca.
         if (updatedDevice.status === 'online') {
           await iotService.pullDevice(updatedDevice);
         }
@@ -562,7 +554,6 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
   }
 });
 
-// DELETE IoT device (admin only)
 router.delete('/:id', authMiddleware, adminMiddleware, async (req, res) => {
   try {
     const device = await IoTDevice.findById(req.params.id);
@@ -610,7 +601,6 @@ router.delete('/:id', authMiddleware, adminMiddleware, async (req, res) => {
   }
 });
 
-// PATCH update device status
 router.patch('/:id/status', authMiddleware, adminMiddleware, async (req, res) => {
   try {
     const { status, lastUpdate } = req.body;

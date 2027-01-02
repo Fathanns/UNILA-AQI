@@ -28,8 +28,7 @@ class RoomProvider with ChangeNotifier {
 
   static const String _cacheKey = 'cache_dashboard_rooms';
 
-  // Debounce untuk reload penuh saat ada perubahan struktur ruangan.
-  // Ini dipicu oleh event, bukan timer periodik.
+  // Debounce reload penuh agar beberapa event perubahan struktur beruntun hanya memicu satu request.
   static const Duration _reloadDebounce = Duration(milliseconds: 1200);
 
   List<Room> _rooms = [];
@@ -83,15 +82,11 @@ class RoomProvider with ChangeNotifier {
     return ['Semua Gedung', ...sortedBuildings];
   }
 
-  // ============================================================
-  // SOCKET — dengarkan event realtime dari backend
-  // ============================================================
   Future<void> initSocket() async {
     try {
       final token = await _storageService.getString('auth_token');
       await _socketService.connect(token: token);
 
-      // Subscription dibuat sekali; pemanggilan ulang tidak menduplikasi listener.
       _connectionSubscription ??=
           _socketService.connectionStream.listen(_onConnectionChanged);
       _dataSubscription ??=
@@ -113,7 +108,6 @@ class RoomProvider with ChangeNotifier {
     if (!connected) {
       _wasDisconnected = true;
     } else if (_wasDisconnected) {
-      // Koneksi pulih: sinkronkan sekali untuk mengambil event yang terlewat.
       _wasDisconnected = false;
       _scheduleReload();
     }
@@ -128,11 +122,9 @@ class RoomProvider with ChangeNotifier {
 
     switch (event['type']) {
       case 'dashboard-update':
-        // Perubahan data sensor (IoT) — update in-place.
         _applyTelemetry(data);
         break;
       case 'dashboard-room-updated':
-        // Ruangan dibuat / diubah (nama, gedung, device, visibilitas) — upsert snapshot.
         _applyRoomSnapshot(data);
         break;
       case 'room-deleted':
@@ -182,8 +174,6 @@ class RoomProvider with ChangeNotifier {
     }
   }
 
-  /// Update data sensor ruangan. Tidak ada request ke server bila snapshot
-  /// sudah dikirim backend.
   void _applyTelemetry(Map<String, dynamic> data) {
     final id = RoomRealtime.roomIdOf(data);
     if (id == null) return;
@@ -196,7 +186,6 @@ class RoomProvider with ChangeNotifier {
 
     final idx = _rooms.indexWhere((r) => r.id == id);
     if (idx == -1) {
-      // Ruangan belum ada di daftar lokal — ambil daftar terbaru.
       _scheduleReload();
       return;
     }
@@ -248,8 +237,6 @@ class RoomProvider with ChangeNotifier {
     }).toList();
   }
 
-  /// Perbarui status visibilitas ruangan di Dashboard secara instan (optimistic update)
-  /// agar langsung tercermin saat admin menekan Back tanpa menunggu respons server.
   void setRoomVisibilityLocally(
     String roomId,
     bool isVisible, {
@@ -270,8 +257,6 @@ class RoomProvider with ChangeNotifier {
     }
   }
 
-  /// Perbarui nama gedung di semua ruangan terkait secara instan
-  /// (dipanggil dari event socket 'building-updated' maupun langsung setelah edit gedung).
   void updateBuildingNameLocally(String buildingId, String newName) {
     bool changed = false;
     String? previousName;
@@ -307,8 +292,6 @@ class RoomProvider with ChangeNotifier {
     }
   }
 
-  /// Reload penuh, digabung (debounce) agar beberapa event beruntun
-  /// hanya memicu satu request.
   void _scheduleReload() {
     _reloadTimer?.cancel();
     _reloadTimer = Timer(_reloadDebounce, () => _refreshSilently());
@@ -358,12 +341,10 @@ class RoomProvider with ChangeNotifier {
         }
       }
     } catch (_) {
-      // cache rusak — abaikan, biarkan loadRooms yang isi
     }
   }
 
   Future<void> loadRooms() async {
-    // Hanya tampilkan spinner jika belum ada data (cache kosong).
     _isLoading = _rooms.isEmpty;
     _hasError = false;
     notifyListeners();
@@ -378,7 +359,6 @@ class RoomProvider with ChangeNotifier {
       _lastUpdate = DateTime.now();
       unawaited(_notificationService.syncRooms(_rooms));
 
-      // Simpan ke cache untuk cold-start berikutnya
       try {
         await _storageService.setJson(_cacheKey, {
           'data': _rooms.map((r) => r.toJson()).toList(),
@@ -394,9 +374,7 @@ class RoomProvider with ChangeNotifier {
     }
   }
 
-  /// Manual refresh — dipakai tombol refresh di Dashboard.
-  /// Jika [forcePoll] = true, backend dipaksa menarik data terbaru langsung
-  /// dari semua device IoT sebelum daftar ruangan dimuat ulang.
+  // Jika forcePoll true, backend diminta menarik data terbaru langsung dari semua device IoT.
   Future<void> refresh({bool forcePoll = true}) async {
     if (_isRefreshing) return;
 
@@ -438,8 +416,6 @@ class RoomProvider with ChangeNotifier {
     }
   }
 
-  /// Reload senyap — dipanggil saat ada perubahan struktur atau koneksi pulih.
-  /// Tidak menampilkan spinner, hanya notify bila ada perubahan.
   Future<void> _refreshSilently() async {
     try {
       final newRooms = _applyPendingVisibility(
@@ -612,8 +588,7 @@ class RoomProvider with ChangeNotifier {
     notifyListeners();
   }
 
-  /// Kosongkan daftar ruangan di memori dan reset filter saat logout/ganti sesi
-  /// agar ruangan tersembunyi dari sesi admin tidak bocor ke Mode Pengunjung.
+  // Kosongkan daftar ruangan dan filter saat logout agar ruangan tersembunyi tidak bocor ke mode pengunjung.
   void clearSessionRooms() {
     _pendingVisibility.clear();
     _rooms = [];

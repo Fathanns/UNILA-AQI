@@ -66,11 +66,7 @@ class RoomRepository {
     throw Exception(fallback);
   }
 
-  /// Ambil daftar ruangan.
-  ///
-  /// `GET /rooms` sekarang ikut mengirim `iotDeviceName` (nama device yang
-  /// dikaitkan), sehingga pemanggil tidak perlu memanggil `GET /iot-devices`
-  /// yang butuh login admin.
+  // GET /rooms sudah menyertakan iotDeviceName sehingga tidak perlu memanggil GET /iot-devices.
   Future<List<Room>> getRooms() async {
     try {
       print('📡 Fetching rooms from: ${AppConstants.apiBaseUrl}/rooms');

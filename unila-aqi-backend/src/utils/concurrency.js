@@ -1,12 +1,7 @@
-/**
- * Utilitas pengaman edit bersamaan (optimistic locking tanpa menambah field ERD).
- *
- * - Untuk Building, Room, dan IoTDevice: memanfaatkan field `lastEditedAt` yang
- *   sudah ada pada skema MongoDB (tidak pernah diubah oleh push/probe IoT).
- * - Untuk User (Kelola Admin): memanfaatkan compare-and-swap atas nilai awal
- *   field (name, adminId, username, email, role, isActive) beserta tokenVersion.
- */
+// Utilitas optimistic locking berbasis lastEditedAt untuk Building, Room, dan IoTDevice.
+// Khusus User, penguncian dilakukan lewat compare-and-swap field profil dan tokenVersion.
 
+// Pastikan timestamp edit baru selalu lebih besar minimal 1 ms dari nilai sebelumnya.
 function nextMonotonicEditDate(previousDate) {
   const nowMs = Date.now();
   const prevMs = previousDate ? new Date(previousDate).getTime() : 0;

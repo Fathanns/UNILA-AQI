@@ -9,7 +9,7 @@ const buildingSchema = new mongoose.Schema({
   code: {
     type: String,
     unique: true,
-    sparse: true, // ✅ FIX: izinkan banyak dokumen tanpa `code`
+    sparse: true,
     trim: true,
     uppercase: true
   },
@@ -48,16 +48,5 @@ const buildingSchema = new mongoose.Schema({
     default: Date.now
   }
 });
-
-// Hook lama dinonaktifkan, biar service yang atur manual
-// buildingSchema.pre('save', function(next) {
-//   this.updatedAt = Date.now();
-//   next();
-// });
-
-// buildingSchema.pre('findOneAndUpdate', function(next) {
-//   this.set({ updatedAt: Date.now() });
-//   next();
-// });
 
 module.exports = mongoose.model('Building', buildingSchema);

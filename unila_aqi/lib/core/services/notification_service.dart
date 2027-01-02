@@ -22,17 +22,13 @@ const String _bgAndroidChannelDesc =
 const String _prefNotificationsEnabledKey = 'pref_notifications_enabled';
 const String _prefHiddenRoomsKey = 'pref_hidden_room_ids';
 
-/// Handler pesan FCM ketika aplikasi berada di background atau terminated.
-/// Dengan payload data-only dari backend, handler ini memastikan preferensi
-/// notifikasi (`pref_notifications_enabled` & `pref_hidden_room_ids`) selalu
-/// dipatuhi secara instan sebelum menampilkan notifikasi ke perangkat.
+// Handler FCM background/terminated untuk payload data-only agar preferensi lokal tetap dipatuhi.
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   try {
     await Firebase.initializeApp();
 
-    // Jika pesan membawa notification payload bawaan Android, sistem sudah
-    // menampilkannya sehingga tidak perlu tampilkan duplikat dari local notif.
+    // Lewati local notification jika pesan sudah membawa notification payload bawaan Android.
     if (message.notification != null) return;
 
     final prefs = await SharedPreferences.getInstance();
@@ -121,9 +117,6 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   }
 }
 
-/// Mengelola Firebase Cloud Messaging (FCM), local heads-up notification,
-/// sinkronisasi topic per ruangan (`room_<roomId>`), dan navigasi ke
-/// `RoomDetailScreen` saat notifikasi diketuk.
 class NotificationService {
   static final NotificationService _instance = NotificationService._internal();
   factory NotificationService() => _instance;
@@ -153,8 +146,6 @@ class NotificationService {
 
   bool get isAvailable => _fcmAvailable;
 
-  /// Mengambil objek `Room` awal bila aplikasi diluncurkan dari ketukan
-  /// notifikasi pada kondisi tertutup (terminated), lalu mengosongkannya.
   Room? takeInitialRoom() {
     final room = _initialRoom;
     _initialRoom = null;
@@ -195,20 +186,14 @@ class NotificationService {
       sound: true,
     );
 
-    // Hubungkan hook sinkronisasi dari RoomPreferenceService
     RoomPreferenceService.onPreferencesChanged = syncTopicsFromCurrentState;
 
-    // Foreground push: tampilkan heads-up notification lokal
     FirebaseMessaging.onMessage.listen(_handleForegroundMessage);
 
-    // App dibuka dari background dengan mengetuk notifikasi FCM
     FirebaseMessaging.onMessageOpenedApp.listen(_handleMessageOpenedApp);
 
-    // App dibuka dari kondisi terminated dengan mengetuk notifikasi
-    // (mendukung baik FCM system notification maupun local notification data-only).
     await _resolveTerminatedNotificationLaunch();
 
-    // Sinkronkan ulang topic segera saat startup bila notifikasi dimatikan
     final prefService = RoomPreferenceService();
     await prefService.init();
     if (!prefService.notificationsEnabled && _subscribedTopics.isNotEmpty) {
@@ -219,7 +204,6 @@ class NotificationService {
   }
 
   Future<void> _resolveTerminatedNotificationLaunch() async {
-    // 1. Cek launch dari FCM system notification (fallback kompatibilitas)
     final initialMessage = await FirebaseMessaging.instance.getInitialMessage();
     if (initialMessage != null) {
       final roomId = initialMessage.data['roomId']?.toString() ?? '';
@@ -233,7 +217,6 @@ class NotificationService {
       }
     }
 
-    // 2. Cek launch dari local notification (pesan FCM data-only di background/terminated)
     try {
       final launchDetails =
           await _localNotifications.getNotificationAppLaunchDetails();
@@ -303,9 +286,7 @@ class NotificationService {
       final alreadyRequested = prefs.getBool(_permissionRequestedKey) ?? false;
       if (alreadyRequested) return;
 
-      // Cukup panggil satu kali melalui FirebaseMessaging karena di Android 13+
-      // fungsi ini sudah meminta izin POST_NOTIFICATIONS yang sama dengan
-      // flutter_local_notifications (memanggil keduanya memicu 2x popup saat ditolak).
+      // Cukup minta izin lewat FirebaseMessaging agar Android 13+ tidak memunculkan popup ganda.
       await FirebaseMessaging.instance.requestPermission(
         alert: true,
         badge: true,
@@ -351,8 +332,7 @@ class NotificationService {
     final roomName = data['roomName']?.toString().trim() ?? '';
     final aqi = data['aqi']?.toString().trim() ?? '';
 
-    // Abaikan pesan FCM kosong / internal / tanpa konten notifikasi agar tidak
-    // memunculkan notifikasi fallback generik ("JTE Air Quality Index").
+    // Abaikan pesan FCM kosong agar tidak memunculkan notifikasi fallback generik.
     final hasNotificationContent =
         notifTitle.isNotEmpty || notifBody.isNotEmpty;
     final isValidAqiAlert = type == 'aqi_alert' &&
@@ -410,7 +390,6 @@ class NotificationService {
     }
   }
 
-  /// Dipanggil dari `MyApp` setelah frame pertama siap bila ada navigasi tertunda.
   void consumePendingNavigation() {
     final roomId = _pendingRoomId;
     final fallbackData = _pendingRoomData;
@@ -457,7 +436,6 @@ class NotificationService {
     Map<String, dynamic>? fallbackData,
     Duration timeout = const Duration(seconds: 4),
   }) async {
-    // 1. Cek di RoomProvider jika sudah tersedia di memori
     if (context != null) {
       try {
         final roomProvider = Provider.of<RoomProvider>(context, listen: false);
@@ -466,18 +444,15 @@ class NotificationService {
       } catch (_) {}
     }
 
-    // 2. Ambil data terbaru langsung dari backend dengan batas waktu singkat
     try {
       return await RoomRepository().getRoomById(roomId).timeout(timeout);
     } catch (e) {
       debugPrint('⚠️ Gagal memuat detail ruangan dari API (fallback ke cache): $e');
     }
 
-    // 3. Fallback ke cache lokal dashboard agar tetap cepat terbuka
     final cached = _findRoomInCache(roomId);
     if (cached != null) return cached;
 
-    // 4. Fallback terakhir dari payload FCM agar tidak pernah stuck
     if (fallbackData != null) {
       return _buildFallbackRoom(roomId, fallbackData);
     }
@@ -522,9 +497,7 @@ class NotificationService {
     final currentContext = _navigatorKey?.currentContext;
     if (currentNavState == null || !currentNavState.mounted) return;
 
-    // Kembalikan stack navigasi ke Dashboard terlebih dahulu agar menekan Back
-    // (tombol AppBar maupun navigasi perangkat) selalu menuju Dashboard,
-    // bukan halaman sebelum pengguna menekan tombol Home.
+    // Kembali ke Dashboard dulu agar tombol Back selalu mengarah ke Dashboard.
     bool hasDashboardInStack = false;
     currentNavState.popUntil((route) {
       final name = route.settings.name;
@@ -561,8 +534,6 @@ class NotificationService {
     );
   }
 
-  /// Sinkronisasi ulang daftar ruangan terbaru dari `RoomProvider` dengan
-  /// topic FCM sesuai visibilitas global admin + preferensi lokal perangkat.
   Future<void> syncRooms(List<Room> rooms) async {
     _knownRooms = List<Room>.from(rooms);
     await syncTopicsFromCurrentState();
@@ -590,14 +561,12 @@ class NotificationService {
           }
         }
       } else {
-        // Bersihkan notifikasi yang masih tampil di tray saat notifikasi dimatikan
         try {
           await _localNotifications.cancelAll();
         } catch (_) {}
       }
 
-      // Saat notifikasi dimatikan, unsubscribe seluruh gabungan topic tersimpan
-      // dan seluruh ruangan yang diketahui agar tidak ada topic yang tertinggal.
+      // Unsubscribe semua topic tersimpan dan ruangan yang diketahui agar tidak ada topic tertinggal.
       final unsubscribeCandidates = prefService.notificationsEnabled
           ? _subscribedTopics
           : <String>{

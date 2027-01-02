@@ -35,6 +35,7 @@ const changeHistorySchema = new mongoose.Schema({
     ref: 'User',
     default: null,
   },
+  // Snapshot identitas admin agar riwayat tetap terbaca meski akun dihapus.
   editedByName: {
     type: String,
     default: null,
@@ -46,6 +47,7 @@ const changeHistorySchema = new mongoose.Schema({
 });
 
 changeHistorySchema.index({ entityType: 1, entityId: 1, editedAt: -1 });
+// Pastikan setiap entitas hanya memiliki satu entri riwayat awal (isInitial: true).
 changeHistorySchema.index(
   { entityType: 1, entityId: 1, isInitial: 1 },
   {

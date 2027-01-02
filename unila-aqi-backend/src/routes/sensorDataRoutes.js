@@ -6,17 +6,14 @@ const Room = require('../models/Room');
 const { optionalAdminMiddleware } = require('../middleware/authMiddleware');
 const memoryCache = require('../utils/memoryCache');
 
-// TTL cache singkat per endpoint grafik agar akses serentak tidak membebani MongoDB
+// TTL cache singkat per endpoint grafik agar akses serentak tidak membebani MongoDB.
 const SENSOR_24H_TTL_MS = 15 * 1000;
 const SENSOR_HISTORY_TODAY_TTL_MS = 20 * 1000;
 const SENSOR_HISTORY_PAST_TTL_MS = 10 * 60 * 1000;
 const SENSOR_MONTH_CURRENT_TTL_MS = 30 * 1000;
 const SENSOR_MONTH_PAST_TTL_MS = 15 * 60 * 1000;
 
-/**
- * Tolak akses riwayat sensor ruangan yang disembunyikan (`isVisibleOnDashboard: false`)
- * bagi pemanggil non-admin. Admin yang membawa JWT valid tetap diizinkan.
- */
+// Tolak akses riwayat sensor ruangan tersembunyi bagi pemanggil non-admin.
 async function requireRoomAccess(req, res, next) {
   try {
     const { roomId } = req.params;
@@ -49,7 +46,6 @@ async function requireRoomAccess(req, res, next) {
   }
 }
 
-// Helper function untuk convert string ke ObjectId
 const toObjectId = (id) => {
   try {
     return new mongoose.Types.ObjectId(id);
@@ -58,19 +54,14 @@ const toObjectId = (id) => {
   }
 };
 
-// ============================================================
-// Helper: Format tanggal WIB
-// ============================================================
 const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
 
-/** Kembalikan tanggal hari ini (WIB) dalam format YYYY-MM-DD */
 function getTodayWIBDateStr() {
   const now = new Date();
   const wib = new Date(now.getTime() + WIB_OFFSET_MS);
   return wib.toISOString().split('T')[0];
 }
 
-/** Format timestamp menjadi "HH:MM" dalam zona WIB */
 function formatWIBTimeLabel(timestamp) {
   const wibDate = new Date(new Date(timestamp).getTime() + WIB_OFFSET_MS);
   const hh = wibDate.getUTCHours().toString().padStart(2, '0');
@@ -78,9 +69,6 @@ function formatWIBTimeLabel(timestamp) {
   return `${hh}:${mm}`;
 }
 
-// ============================================================
-// GET sensor data for a room (24 jam terakhir)
-// ============================================================
 router.get('/:roomId', optionalAdminMiddleware, requireRoomAccess, async (req, res) => {
   try {
     const { roomId } = req.params;
@@ -96,7 +84,6 @@ router.get('/:roomId', optionalAdminMiddleware, requireRoomAccess, async (req, r
       `sensor:${roomId}:24h`,
       SENSOR_24H_TTL_MS,
       async () => {
-        // Ambil data 24 jam terakhir
         const now = new Date();
         const dateFilter = { timestamp: { $gte: new Date(now - 24 * 60 * 60 * 1000) } };
 
@@ -126,28 +113,7 @@ router.get('/:roomId', optionalAdminMiddleware, requireRoomAccess, async (req, r
   }
 });
 
-// ============================================================
-// GET sensor data by date untuk grafik history (WIB aware)
-// ============================================================
-// FIXED (2026-11):
-//   - Query rentang tanggal menggunakan zona WIB (+07:00)
-//     sehingga pukul 00:00 WIB s/d 23:59 WIB terambil penuh.
-//   - $hour & $minute diberi timezone "+07:00" agar label
-//     chart menunjukkan jam WIB, bukan UTC.
-//   - Fallback raw data juga diformat ke WIB (bukan UTC).
-//   - ✅ BARU: timestamp hasil group di-rebuild via $dateFromParts
-//     sehingga SELALU jatuh tepat di menit :00 atau :30 (detik = 0).
-//     Ini mencegah label aneh seperti 16:46 di chart frontend.
-//
-// Pipeline:
-//   1. $match      — filter roomId + rentang tanggal WIB
-//   2. $addFields  — hitung slot interval (WIB)
-//   3. $sort       — urutkan ascending (WAJIB untuk $first)
-//   4. $group      — per (hour, interval), ambil $first
-//   5. $sort       — urutkan hasil akhir kronologis
-//   6. $project    — rebuild timestamp ke slot (detik = 0),
-//                    format timeLabel "HH:MM" (WIB)
-// ============================================================
+// Agregasi grafik harian berbasis zona WIB (+07:00) agar slot waktu sejajar dengan menit :00/:30.
 router.get('/:roomId/history', optionalAdminMiddleware, requireRoomAccess, async (req, res) => {
   try {
     const { roomId } = req.params;
@@ -160,7 +126,6 @@ router.get('/:roomId/history', optionalAdminMiddleware, requireRoomAccess, async
       });
     }
 
-    // ✅ FIX: Waktu WIB (UTC+7)
     const todayWib = getTodayWIBDateStr();
     const effectiveDate = typeof date === 'string' && date.trim() ? date.trim() : todayWib;
     const startDate = new Date(`${effectiveDate}T00:00:00.000+07:00`);
@@ -186,10 +151,7 @@ router.get('/:roomId/history', optionalAdminMiddleware, requireRoomAccess, async
     const cacheKey = `sensor:${roomId}:history:${effectiveDate}:${intervalNum}`;
 
     const payload = await memoryCache.getOrSet(cacheKey, cacheTtlMs, async () => {
-      // Bucket nearest-neighbor (±interval/2, misal ±15 menit untuk interval 30 menit):
-      // - Slot 16:00 mencakup 15:45:00 s/d 16:14:59 (diambil data terdekat ke 16:00)
-      // - Slot 16:30 mencakup 16:15:00 s/d 16:44:59 (diambil data terdekat ke 16:30)
-      // - Slot yang waktunya > jam sekarang tidak ditampilkan
+      // Ambil satu sampel terdekat ke tiap titik slot (±interval/2) tanpa menampilkan slot masa depan.
       const intervalMs = intervalNum * 60 * 1000;
       const halfIntervalMs = Math.floor(intervalMs / 2);
       const startDateMs = startDate.getTime();
@@ -238,13 +200,11 @@ router.get('/:roomId/history', optionalAdminMiddleware, requireRoomAccess, async
           }
         },
         {
-          // Hanya tampilkan slot pada tanggal yang dipilih & waktunya <= jam sekarang
           $match: {
             slotTimestamp: { $gte: startDate, $lte: maxSlotDate }
           }
         },
         {
-          // Hitung jarak absolut dari timestamp data ke waktu slot target
           $addFields: {
             distanceMs: {
               $abs: {
@@ -254,7 +214,7 @@ router.get('/:roomId/history', optionalAdminMiddleware, requireRoomAccess, async
           }
         },
         {
-          // Urutkan per slot berdasarkan jarak terdekat (jika seri, pilih yang lebih awal)
+          // Pilih sampel terdekat ke titik slot; jika jaraknya seri, ambil yang lebih awal.
           $sort: { slotTimestamp: 1, distanceMs: 1, timestamp: 1 }
         },
         {
@@ -325,9 +285,6 @@ router.get('/:roomId/history', optionalAdminMiddleware, requireRoomAccess, async
   }
 });
 
-// ============================================================
-// GET monthly trend (WIB aware)
-// ============================================================
 router.get('/:roomId/monthly', optionalAdminMiddleware, requireRoomAccess, async (req, res) => {
   try {
     const { roomId } = req.params;
@@ -366,11 +323,10 @@ router.get('/:roomId/monthly', optionalAdminMiddleware, requireRoomAccess, async
     const cacheKey = `sensor:${roomId}:monthly:${year}-${month}`;
 
     const payload = await memoryCache.getOrSet(cacheKey, cacheTtlMs, async () => {
-      // ✅ FIX: gunakan zona WIB agar cut-off tanggal akurat
       const startOfMonth = new Date(
         `${year}-${String(month).padStart(2, '0')}-01T00:00:00.000+07:00`
       );
-      // Hari terakhir bulan: tanggal 0 dari bulan berikutnya
+      // Hari terakhir bulan diambil dari tanggal 0 bulan berikutnya.
       const lastDay = new Date(year, month, 0).getDate();
       const endOfMonth = new Date(
         `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}T23:59:59.999+07:00`
@@ -386,7 +342,7 @@ router.get('/:roomId/monthly', optionalAdminMiddleware, requireRoomAccess, async
         'temperature', 'humidity',
       ];
 
-      // Accumulator 1 tahap langsung dari seluruh record mentah per hari-dalam-minggu
+      // Hitung min, max, dan rata-rata langsung dari data mentah per hari dalam seminggu.
       const monthlyAcc = {
         distinctDays: {
           $addToSet: { $dayOfMonth: { date: '$timestamp', timezone: '+07:00' } },
@@ -399,7 +355,6 @@ router.get('/:roomId/monthly', optionalAdminMiddleware, requireRoomAccess, async
       });
 
       const pipeline = [
-        // 1. Filter: room + rentang bulan + BUKAN anomali + BUKAN error (-1)
         {
           $match: {
             roomId: toObjectId(roomId),
@@ -408,7 +363,7 @@ router.get('/:roomId/monthly', optionalAdminMiddleware, requireRoomAccess, async
             aqi: { $gte: 0 },
           },
         },
-        // 2. Hitung index hari dalam minggu (Senin=1 .. Minggu=7) — WIB
+        // Konversi $dayOfWeek MongoDB (1=Minggu..7=Sabtu) ke urutan Senin=1..Minggu=7 dalam WIB.
         {
           $addFields: {
             dayOfWeekMonSun: {
@@ -429,14 +384,12 @@ router.get('/:roomId/monthly', optionalAdminMiddleware, requireRoomAccess, async
             },
           },
         },
-        // 3. Group langsung per hari-dalam-minggu dari seluruh record mentah
         {
           $group: {
             _id: '$dayOfWeekMonSun',
             ...monthlyAcc,
           },
         },
-        // 4. Urutkan Senin..Minggu
         { $sort: { _id: 1 } },
       ];
 
@@ -500,9 +453,6 @@ router.get('/:roomId/monthly', optionalAdminMiddleware, requireRoomAccess, async
   }
 });
 
-// ============================================================
-// GET daily history per tanggal kalender dalam bulan (WIB aware)
-// ============================================================
 router.get('/:roomId/daily', optionalAdminMiddleware, requireRoomAccess, async (req, res) => {
   try {
     const { roomId } = req.params;
@@ -530,7 +480,7 @@ router.get('/:roomId/daily', optionalAdminMiddleware, requireRoomAccess, async (
       });
     }
 
-    // Tentukan batas hari terakhir yang ditampilkan (zona WIB)
+    // Batasi daftar tanggal sampai hari ini untuk bulan berjalan dan kosongkan bulan mendatang.
     const nowWib = new Date(Date.now() + WIB_OFFSET_MS);
     const currentYear = nowWib.getUTCFullYear();
     const currentMonth = nowWib.getUTCMonth() + 1;
@@ -592,7 +542,6 @@ router.get('/:roomId/daily', optionalAdminMiddleware, requireRoomAccess, async (
       });
 
       const pipeline = [
-        // 1. Filter: room + rentang tanggal + BUKAN anomali + BUKAN error (-1)
         {
           $match: {
             roomId: toObjectId(roomId),
@@ -601,14 +550,12 @@ router.get('/:roomId/daily', optionalAdminMiddleware, requireRoomAccess, async (
             aqi: { $gte: 0 },
           },
         },
-        // 2. Group per tanggal kalender (WIB)
         {
           $group: {
             _id: { $dayOfMonth: { date: '$timestamp', timezone: '+07:00' } },
             ...dailyAcc,
           },
         },
-        // 3. Urutkan dari tanggal 1 ke tanggal terbaru
         { $sort: { _id: 1 } },
       ];
 
@@ -633,8 +580,9 @@ router.get('/:roomId/daily', optionalAdminMiddleware, requireRoomAccess, async (
       const days = [];
       for (let d = 1; d <= maxDay; d++) {
         const found = resultByDate.get(d);
-        const jsDow = new Date(Date.UTC(year, month - 1, d)).getUTCDay(); // 0=Min..6=Sab
-        const dowMonSun = jsDow === 0 ? 7 : jsDow; // 1=Sen..7=Min
+        // Konversi hari JS (0=Minggu..6=Sabtu) ke urutan Senin=1..Minggu=7.
+        const jsDow = new Date(Date.UTC(year, month - 1, d)).getUTCDay();
+        const dowMonSun = jsDow === 0 ? 7 : jsDow;
         const dd = String(d).padStart(2, '0');
 
         const values = {};

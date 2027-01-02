@@ -17,12 +17,14 @@ const sensorDataSchema = new mongoose.Schema({
   no2: { type: Number, default: null },
   temperature: { type: Number, default: null },
   humidity: { type: Number, default: null },
+  // Selain 5 kategori ISPU, 'error' dan 'no_data' menandai pembacaan gagal atau kosong.
   category: {
     type: String,
     enum: ['baik', 'sedang', 'tidak_sehat', 'sangat_tidak_sehat', 'berbahaya', 'error', 'no_data'],
     required: true
   },
   
+  // Menandai pembacaan tidak wajar agar bisa disaring saat agregasi grafik historis.
   isAnomaly: {
     type: Boolean,
     default: false,
@@ -42,6 +44,7 @@ const sensorDataSchema = new mongoose.Schema({
 
 sensorDataSchema.index({ roomId: 1, timestamp: -1 });
 sensorDataSchema.index({ timestamp: -1 });
+// Indeks gabungan untuk query rentang waktu per ruangan dengan filter anomali.
 sensorDataSchema.index({ roomId: 1, timestamp: 1, isAnomaly: 1 });
 
 module.exports = mongoose.model('SensorData', sensorDataSchema);

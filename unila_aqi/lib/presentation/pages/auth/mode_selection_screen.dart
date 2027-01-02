@@ -55,7 +55,6 @@ class _ModeSelectionScreenState extends State<ModeSelectionScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              // Logo dengan Asset Image
               Container(
                 width: 150,
                 height: 150,
@@ -85,7 +84,6 @@ class _ModeSelectionScreenState extends State<ModeSelectionScreen> {
                 ),
               ),
               const SizedBox(height: 24),
-              // App Title
               Text(
                 AppConstants.appName,
                 style: Theme.of(context).textTheme.displaySmall?.copyWith(
@@ -113,7 +111,6 @@ class _ModeSelectionScreenState extends State<ModeSelectionScreen> {
                 ),
               ),
               const SizedBox(height: 24),
-              // User Mode Button
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
@@ -131,7 +128,6 @@ class _ModeSelectionScreenState extends State<ModeSelectionScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              // Admin Mode Button
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton(
@@ -160,7 +156,6 @@ class _ModeSelectionScreenState extends State<ModeSelectionScreen> {
                 ),
               ),
               const SizedBox(height: 32),
-              // Version Info
               const Text(
                 'Versi ${AppConstants.appVersion}',
                 style: TextStyle(

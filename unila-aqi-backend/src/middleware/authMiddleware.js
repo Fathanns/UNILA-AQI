@@ -2,7 +2,6 @@ const User = require('../models/User');
 const { verifyToken } = require('../utils/auth');
 
 const authMiddleware = async (req, res, next) => {
-  // Ambil Bearer token secara ketat
   const authHeader = req.header('Authorization');
   const token =
     typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
@@ -17,7 +16,6 @@ const authMiddleware = async (req, res, next) => {
   }
 
   try {
-    // Verifikasi signature dan masa berlaku JWT
     const decoded = verifyToken(token);
 
     if (!decoded || !decoded.id) {
@@ -27,7 +25,7 @@ const authMiddleware = async (req, res, next) => {
       });
     }
 
-    // Cek status akun & tokenVersion di database agar token yang dicabut langsung ditolak
+    // Cek status akun dan tokenVersion di database agar token yang dicabut langsung ditolak.
     const user = await User.findById(decoded.id).select(
       'name adminId username role isActive tokenVersion'
     );
@@ -49,7 +47,7 @@ const authMiddleware = async (req, res, next) => {
       });
     }
 
-    // Gunakan role & username terbaru dari database
+    // Isi req.user dari database agar perubahan nama, role, atau username langsung berlaku.
     const trimmedName = (user.name || '').trim();
     const trimmedAdminId = typeof user.adminId === 'string' ? user.adminId.trim() : '';
     req.user = {
@@ -93,6 +91,7 @@ const superAdminMiddleware = (req, res, next) => {
   next();
 };
 
+// Endpoint publik tetap dilayani sebagai non-admin jika token tidak ada atau tidak valid.
 const optionalAdminMiddleware = async (req, res, next) => {
   req.isAdmin = false;
 

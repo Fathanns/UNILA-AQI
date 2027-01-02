@@ -29,7 +29,7 @@ const DOMINANT_UNITS = {
   no2: 'µg/m³',
 };
 
-// Disamakan persis dengan Helpers.getDetailedRecommendations() di helpers.dart
+// Disamakan dengan Helpers.getDetailedRecommendations() di helpers.dart.
 const DOMINANT_RECOMMENDATIONS = {
   pm25: {
     tidak_sehat:
@@ -226,12 +226,10 @@ class NotificationService {
 
       let serviceAccount = null;
 
-      // Opsi 1: JSON mentah di env FIREBASE_SERVICE_ACCOUNT_JSON
       const rawJson = (process.env.FIREBASE_SERVICE_ACCOUNT_JSON || '').trim();
       if (rawJson) {
         serviceAccount = JSON.parse(rawJson);
       } else {
-        // Opsi 2: Path file di env FIREBASE_SERVICE_ACCOUNT_PATH atau default config/firebase-service-account.json
         const configuredPath = (process.env.FIREBASE_SERVICE_ACCOUNT_PATH || '').trim();
         const candidatePath = configuredPath
           ? path.resolve(configuredPath)
@@ -265,16 +263,11 @@ class NotificationService {
     }
   }
 
-  /**
-   * Evaluasi nilai ISPU ruangan dan kirim Push Notification FCM (data-only) ke topic `room_<roomId>`
-   * agar aplikasi Android dapat selalu memeriksa preferensi notifikasi lokal (termasuk saat
-   * background/terminated) serta menampilkan teks multi-baris penuh via BigTextStyleInformation.
-   */
   async evaluateAndNotify(room, aqiResult, { bypassCooldown = false } = {}) {
     if (!this.initialized) this.init();
     if (!this.enabled || !room || !aqiResult) return { sent: false, reason: 'disabled' };
 
-    // Ruangan yang disembunyikan global oleh admin tidak mengirim notifikasi
+    // Ruangan yang disembunyikan global oleh admin tidak mengirim notifikasi.
     if (room.isVisibleOnDashboard === false) {
       return { sent: false, reason: 'hidden_by_admin' };
     }
@@ -288,10 +281,8 @@ class NotificationService {
     const now = Date.now();
     const cooldownElapsed = now - prev.lastSentAt >= this.getCooldownMs();
 
-    // Jika ISPU kembali normal (<= 100), reset lastLevel hanya setelah cooldown habis.
-    // Selama cooldown masih aktif, pertahankan lastLevel agar fluktuasi di garis batas
-    // (mis. 102 -> 98 -> 103) tidak dianggap eskalasi baru dan tidak memicu spam,
-    // sementara kenaikan level nyata (mis. Tidak Sehat -> Sangat Tidak Sehat) tetap terkirim.
+    // Reset lastLevel hanya setelah cooldown habis agar fluktuasi di ambang ISPU 100 tidak memicu spam.
+    // Kenaikan ke level kategori yang lebih tinggi tetap dikirim meski cooldown belum selesai.
     if (severity.level === 0) {
       if (prev.lastLevel !== 0 && cooldownElapsed) {
         this._roomState.set(roomId, { lastLevel: 0, lastSentAt: prev.lastSentAt });
@@ -322,9 +313,7 @@ class NotificationService {
       recommendation,
     ].join('\n');
 
-    // Kirim sebagai pesan FCM data-only (tanpa blok `notification`) agar
-    // firebaseMessagingBackgroundHandler di Flutter bisa menyaring preferensi
-    // lokal secara instan di background/terminated sekaligus merender BigTextStyle.
+    // Kirim FCM data-only agar Flutter bisa menyaring preferensi lokal di background dan merender BigTextStyle.
     const message = {
       topic,
       data: {

@@ -159,7 +159,6 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> {
           _filterUsers(_searchController.text);
         }
       } catch (_) {
-        // Cache rusak — abaikan
       }
     }
 
@@ -495,9 +494,6 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> {
     }
   }
 
-  // ============================================================
-  // WIDGETS — selaras dengan Kelola Gedung, Ruangan & Device IoT
-  // ============================================================
 
   Widget _buildHeaderCard() {
     return Container(
@@ -1165,9 +1161,6 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> {
   }
 }
 
-// ============================================================
-// ADD / EDIT ADMIN SCREEN — selaras dengan Tambah / Edit Gedung
-// ============================================================
 class AddEditAdminScreen extends StatefulWidget {
   final User? user;
   final VoidCallback onAdminSaved;

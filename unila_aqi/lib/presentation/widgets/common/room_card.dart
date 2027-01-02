@@ -95,7 +95,6 @@ class RoomCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Header
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -149,7 +148,6 @@ class RoomCard extends StatelessWidget {
 
               const SizedBox(height: 16),
 
-              // AQI Display — no_data & error jadi grey
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(16),
@@ -195,7 +193,6 @@ class RoomCard extends StatelessWidget {
 
               const SizedBox(height: 20),
 
-              // Ringkasan parameter: polutan dominan, suhu, dan waktu update
               GridView.count(
                 physics: const NeverScrollableScrollPhysics(),
                 shrinkWrap: true,
@@ -222,7 +219,6 @@ class RoomCard extends StatelessWidget {
 
               const SizedBox(height: 12),
 
-              // Footer — semua ruangan kini bersumber dari device IoT
               Row(
                 mainAxisAlignment: MainAxisAlignment.start,
                 children: [

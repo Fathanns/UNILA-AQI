@@ -18,6 +18,7 @@ const iotDeviceSchema = new mongoose.Schema({
   lastUpdate: {
     type: Date
   },
+  // Diperbarui otomatis oleh iotService berdasarkan hasil polling apiEndpoint.
   status: {
     type: String,
     enum: ['online', 'offline'],
@@ -32,6 +33,7 @@ const iotDeviceSchema = new mongoose.Schema({
     ref: 'User',
     default: null
   },
+  // Snapshot identitas admin terakhir agar tetap tampil meski akun dihapus.
   lastEditedByName: {
     type: String,
     default: null

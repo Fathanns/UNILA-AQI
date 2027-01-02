@@ -1,11 +1,5 @@
-/**
- * ISPU Calculator — Permen LHK No. P.14/MENLHK/SETJEN/KUM.1/7/2020
- * Breakpoint kontinu (tanpa celah desimal antar segmen).
- * Nilai ISPU dipertahankan hingga 2 angka di belakang koma (pembulatan standar),
- * dengan proteksi batas kategori (mis. 50.004 -> 50.01 agar tetap di kategori Sedang).
- * AQI = MAX dari semua parameter polutan yang VALID (non-null dan >= 0).
- * Jika semua null atau negatif → aqi = null, category = 'no_data'.
- */
+// Kalkulator ISPU mengacu pada Permen LHK No. P.14/MENLHK/SETJEN/KUM.1/7/2020 dengan breakpoint kontinu.
+// Nilai ISPU dibulatkan 2 desimal; jika semua polutan null atau negatif, hasilnya null dengan kategori 'no_data'.
 
 const PM25_BREAKPOINTS = [
   { ispuLow: 0,   ispuHigh: 50,  concLow: 0,     concHigh: 15.5  },
@@ -53,12 +47,7 @@ const NO2_BREAKPOINTS = [
 const isValidNumber = (v) =>
   typeof v === 'number' && Number.isFinite(v) && !Number.isNaN(v);
 
-/**
- * Pembulatan standar 2 desimal dengan proteksi batas kategori ISPU.
- * Jika nilai eksak berada di atas batas bawah segmen (50, 100, 200, 300)
- * namun pembulatan standar menurunkannya ke batas tersebut (mis. 50.004 -> 50),
- * maka dinaikkan menjadi batas + 0.01 (mis. 50.01) agar kategori tidak turun.
- */
+// Bulatkan 2 desimal; jika nilai di atas batas bawah segmen turun ke batas itu, naikkan +0.01 agar kategori tidak turun.
 function roundISPU(rawIspu, segmentLowerBound = 0) {
   const clamped = Math.max(0, Math.min(500, rawIspu));
   let rounded = Math.round((clamped + Number.EPSILON) * 100) / 100;
@@ -94,13 +83,8 @@ const calculateISPUFromSO2  = (v) => calculateISPUFromConcentration(v, SO2_BREAK
 const calculateISPUFromO3   = (v) => calculateISPUFromConcentration(v, O3_BREAKPOINTS);
 const calculateISPUFromNO2  = (v) => calculateISPUFromConcentration(v, NO2_BREAKPOINTS);
 
-/**
- * Hitung AQI (ISPU) = MAX dari semua polutan yang VALID (non-null dan >= 0).
- * Parameter bernilai negatif diabaikan dari perhitungan ISPU sehingga polutan
- * lain yang valid tetap menentukan nilai AQI.
- * Bila SEMUA null atau tidak valid (< 0) → aqi: null, category: 'no_data'.
- * Tie-breaker: CO → SO2 → O3 → NO2 → PM2.5 → PM10
- */
+// Hitung AQI sebagai nilai maksimum dari polutan valid (non-null dan >= 0); polutan negatif diabaikan.
+// Urutan prioritas polutan dominan jika nilai seri: CO, SO2, O3, NO2, PM2.5, lalu PM10.
 function calculateAQI(pm25 = null, pm10 = null, co = null, so2 = null, o3 = null, no2 = null) {
   const ispuPM25 = calculateISPUFromPM25(pm25);
   const ispuPM10 = calculateISPUFromPM10(pm10);

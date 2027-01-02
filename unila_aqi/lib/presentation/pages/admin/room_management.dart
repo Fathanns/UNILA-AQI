@@ -83,9 +83,6 @@ import 'dart:async';
       _subscribeRealtime();
     }
 
-    // ============================================================
-    // REALTIME — tanpa timer, semua update datang dari socket
-    // ============================================================
     void _subscribeRealtime() {
       if (!_socketService.isConnected && !_socketService.isConnecting) {
         _socketService.connect();
@@ -100,7 +97,6 @@ import 'dart:async';
           return;
         }
         if (_wasDisconnected) {
-          // Koneksi pulih: sinkronkan sekali untuk event yang terlewat.
           _wasDisconnected = false;
           _scheduleReload();
         }
@@ -134,8 +130,7 @@ import 'dart:async';
               _saveRoomsCache();
             }
           }
-          // Untuk toggle visibilitas cukup update in-place tanpa reload penuh
-          // agar tidak terjadi race condition / switch berkedip.
+          // Update in-place saat toggle visibilitas agar switch tidak berkedip karena reload penuh.
           if (action != 'visibility-updated') {
             _scheduleReload();
           }
@@ -392,8 +387,6 @@ import 'dart:async';
       try {
         ServerStatusIndicator.checkNow();
         try {
-          // Memaksa backend membaca semua device sekarang. Hasilnya tetap
-          // masuk ke UI lewat event socket, bukan lewat timer.
           await _apiService.forceRefresh();
         } catch (_) {}
         await _loadData();
@@ -424,7 +417,6 @@ import 'dart:async';
             .toList();
       }
 
-      // Kelompokkan per gedung (alfabetis), lalu nama ruangan (alfabetis).
       filtered = List<Room>.from(filtered)
         ..sort((a, b) {
           final cmpBuilding =
@@ -570,9 +562,6 @@ import 'dart:async';
       return '${diff.inDays} hari';
     }
 
-    // ============================================================
-    // WIDGETS — selaras dengan Profil Admin
-    // ============================================================
 
     Widget _buildHeaderCard() {
       return Container(
@@ -770,8 +759,7 @@ import 'dart:async';
     }
     _filterRooms();
 
-    // Sinkronkan ke Dashboard secara instan (0 ms) agar tetap akurat meski
-    // pengguna langsung menekan tombol Back sebelum request HTTP selesai.
+    // Sinkronkan optimistic update ke Dashboard langsung agar tidak tertinggal jika user cepat kembali.
     roomProvider.setRoomVisibilityLocally(room.id, newValue, pending: true);
 
     try {
@@ -800,7 +788,7 @@ import 'dart:async';
       );
     } catch (e) {
       _pendingVisibility.remove(room.id);
-      // Revert optimistic update di Dashboard maupun list lokal jika gagal
+      // Kembalikan state Dashboard dan list lokal jika request gagal.
       roomProvider.setRoomVisibilityLocally(room.id, !newValue, pending: false);
       final revertIdx = _rooms.indexWhere((r) => r.id == room.id);
       if (revertIdx != -1) {
@@ -840,7 +828,6 @@ import 'dart:async';
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Header row
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -937,7 +924,6 @@ import 'dart:async';
                 ],
               ),
 
-              // Sumber data ruangan — tampilkan NAMA device yang dikaitkan.
               const SizedBox(height: 12),
               _buildDeviceBadge(room),
 
@@ -1036,7 +1022,6 @@ import 'dart:async';
                 ),
               ),
 
-              // Toggle tampilkan/sembunyikan ruangan di Dashboard (global)
               const SizedBox(height: 8),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1072,7 +1057,6 @@ import 'dart:async';
                 ],
               ),
 
-              // Stale warning
               if (staleDuration != null) ...[
                 const SizedBox(height: 10),
                 Container(
@@ -1137,8 +1121,6 @@ import 'dart:async';
       );
     }
 
-    /// Badge sumber data ruangan.
-    /// Menampilkan NAMA device IoT yang dikaitkan dengan ruangan ini.
     Widget _buildDeviceBadge(Room room) {
       final hasDevice = room.hasDeviceLink;
       final accent = hasDevice ? Colors.blue : Colors.orange;
@@ -1378,9 +1360,6 @@ import 'dart:async';
     }
   }
 
-  // ============================================================
-  // ADD / EDIT ROOM SCREEN — sumber data: device IoT
-  // ============================================================
   class AddEditRoomScreen extends StatefulWidget {
     final Room? room;
     final List<Building> buildings;
@@ -1478,16 +1457,14 @@ import 'dart:async';
       }
     }
 
-    /// Gedung yang terpilih tapi tidak ada di daftar akan dianggap null,
-    /// supaya Dropdown tidak crash saat gedung sudah dihapus / belum termuat.
+    // Kembalikan null jika gedung terpilih tidak ada di daftar agar Dropdown tidak error.
     String? get _safeSelectedBuildingId {
       if (_selectedBuildingId == null) return null;
       final exists = _buildings.any((b) => b.id == _selectedBuildingId);
       return exists ? _selectedBuildingId : null;
     }
 
-    /// Device yang terpilih tapi tidak ada di daftar akan dianggap null,
-    /// supaya Dropdown tidak crash saat device sudah dihapus / belum termuat.
+    // Kembalikan null jika device terpilih tidak ada di daftar agar Dropdown tidak error.
     String? get _safeSelectedIotDeviceId {
       if (_selectedIotDeviceId == null) return null;
       final exists = _iotDevices.any((d) => d.id == _selectedIotDeviceId);

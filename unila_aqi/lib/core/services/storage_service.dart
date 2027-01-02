@@ -31,9 +31,7 @@ class StorageService {
     }
   }
 
-  /// Muat token dari penyimpanan terenkripsi (Android Keystore / iOS Keychain).
-  /// Jika masih ada token lama di SharedPreferences plaintext, migrasi otomatis
-  /// ke FlutterSecureStorage lalu hapus salinan plaintext-nya.
+  // Migrasi otomatis token lama dari SharedPreferences plaintext ke FlutterSecureStorage.
   Future<void> _loadAndMigrateAuthToken() async {
     try {
       final secureToken = await _secureStorage.read(key: _authTokenKey);
@@ -59,7 +57,6 @@ class StorageService {
     }
   }
 
-  // ============ SECURE AUTH TOKEN OPERATIONS ============
 
   Future<void> saveAuthToken(String token) async {
     await _ensureInitialized();
@@ -97,7 +94,6 @@ class StorageService {
     }
   }
 
-  // ============ VISITOR MODE SESSION ============
 
   Future<void> setVisitorMode(bool active) async {
     await _ensureInitialized();
@@ -109,7 +105,6 @@ class StorageService {
     return _prefs.getBool(_visitorModeKey) ?? false;
   }
 
-  // Socket.io connection settings
   Future<void> setSocketConnected(bool value) async {
     await _prefs.setBool('socket_connected', value);
   }
@@ -127,7 +122,6 @@ class StorageService {
     return value != null ? DateTime.parse(value) : null;
   }
 
-  // Room subscription management
   Future<void> addSubscribedRoom(String roomId) async {
     final rooms = getSubscribedRooms();
     if (!rooms.contains(roomId)) {
@@ -150,7 +144,6 @@ class StorageService {
     await _prefs.remove('subscribed_rooms');
   }
 
-  // String operations (otomatis mengarahkan auth_token ke FlutterSecureStorage)
   Future<void> setString(String key, String value) async {
     if (key == _authTokenKey) {
       await saveAuthToken(value);
@@ -166,7 +159,6 @@ class StorageService {
     return _prefs.getString(key);
   }
 
-  // Bool operations
   Future<void> setBool(String key, bool value) async {
     await _prefs.setBool(key, value);
   }
@@ -175,7 +167,6 @@ class StorageService {
     return _prefs.getBool(key) ?? defaultValue;
   }
 
-  // Int operations
   Future<void> setInt(String key, int value) async {
     await _prefs.setInt(key, value);
   }
@@ -184,7 +175,6 @@ class StorageService {
     return _prefs.getInt(key) ?? defaultValue;
   }
 
-  // Double operations
   Future<void> setDouble(String key, double value) async {
     await _prefs.setDouble(key, value);
   }
@@ -193,7 +183,6 @@ class StorageService {
     return _prefs.getDouble(key) ?? defaultValue;
   }
 
-  // List operations
   Future<void> setStringList(String key, List<String> value) async {
     await _prefs.setStringList(key, value);
   }
@@ -202,7 +191,6 @@ class StorageService {
     return _prefs.getStringList(key) ?? defaultValue;
   }
 
-  // JSON operations
   Future<void> setJson(String key, Map<String, dynamic> value) async {
     await _prefs.setString(key, jsonEncode(value));
   }
@@ -215,7 +203,6 @@ class StorageService {
     return null;
   }
 
-  // Remove key
   Future<void> remove(String key) async {
     if (key == _authTokenKey) {
       await deleteAuthToken();
@@ -235,8 +222,7 @@ class StorageService {
     'cache_dashboard_rooms',
   ];
 
-  /// Hapus seluruh cache sensitif/khusus sesi admin, dashboard, dan historis perubahan
-  /// agar tidak bocor ke akun lain atau ke Mode Pengunjung saat perangkat offline.
+  // Hapus cache sesi admin dan dashboard agar data tidak bocor ke akun lain atau mode pengunjung.
   Future<void> clearAdminSessionCaches() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -253,13 +239,11 @@ class StorageService {
     } catch (_) {}
   }
 
-  // Clear all data
   Future<void> clear() async {
     await deleteAuthToken();
     await _prefs.clear();
   }
 
-  // Check if key exists
   bool containsKey(String key) {
     if (key == _authTokenKey) {
       return _cachedAuthToken != null && _cachedAuthToken!.isNotEmpty;
@@ -267,7 +251,6 @@ class StorageService {
     return _prefs.containsKey(key);
   }
 
-  // Get all keys
   Set<String> getKeys() {
     return _prefs.getKeys();
   }

@@ -24,19 +24,15 @@ class SocketService {
   bool _isConnecting = false;
   String? _connectedToken;
   
-  // Connection state management
   final StreamController<bool> _connectionController = StreamController<bool>.broadcast();
   final StreamController<Map<String, dynamic>> _dataController = StreamController<Map<String, dynamic>>.broadcast();
 
-  // Getters
   bool get isConnected => _isConnected;
   bool get isConnecting => _isConnecting;
   IO.Socket? get socket => _socket;
   Stream<bool> get connectionStream => _connectionController.stream;
   Stream<Map<String, dynamic>> get dataStream => _dataController.stream;
 
-  // FIXED: helper untuk validasi payload socket.
-  // Mengembalikan Map yang aman atau null jika data bukan Map.
   Map<String, dynamic>? _asMap(dynamic data) {
     if (data == null) return null;
     if (data is Map<String, dynamic>) return data;
@@ -50,7 +46,6 @@ class SocketService {
     return null;
   }
 
-  // Connect to server
   Future<void> connect({String? token, bool readStoredTokenIfNull = true}) async {
     if (_isConnecting || _isConnected) {
       if (kDebugMode) {
@@ -73,8 +68,7 @@ class SocketService {
 
       final pendingRoomId = _currentRoomId;
 
-      // Disconnect existing socket if any sebelum menandai sedang connecting
-      // agar flag _isConnecting tidak ikut ter-reset menjadi false.
+      // Putuskan socket lama sebelum set _isConnecting agar flag tidak ikut ter-reset.
       disconnect();
 
       _currentRoomId = pendingRoomId;
@@ -85,11 +79,9 @@ class SocketService {
         print('🔄 Connecting to WebSocket server...');
       }
 
-      // enableForceNew() + disableMultiplex() wajib agar socket_io_client
-      // tidak memakai ulang Manager cache yang baru saja di-destroy atau masih
-      // membawa header Authorization/auth dari sesi sebelumnya (pengunjung/admin).
+      // Wajib enableForceNew + disableMultiplex agar socket tidak memakai ulang cache sesi sebelumnya.
       final optionsBuilder = IO.OptionBuilder()
-        .setTransports(['websocket', 'polling']) // Prefer WebSocket
+        .setTransports(['websocket', 'polling'])
         .enableForceNew()
         .disableMultiplex()
         .disableAutoConnect()
@@ -104,19 +96,15 @@ class SocketService {
         optionsBuilder.setAuth({'token': effectiveToken});
       }
 
-      // Create new socket connection with optimized settings
       _socket = IO.io(
-        'https://api.vynsx.my.id', // Use localhost for emulator
+        'https://api.vynsx.my.id',
         optionsBuilder.build(),
       );
 
-      // Setup event listeners
       _setupEventListeners();
 
-      // Connect manually with timeout
       _socket!.connect();
       
-      // Set connection timeout
       _connectTimeoutTimer?.cancel();
       _connectTimeoutTimer = Timer(Duration(seconds: 10), () {
         if (_isConnecting && !_isConnected) {
@@ -135,11 +123,9 @@ class SocketService {
     }
   }
 
-  // Setup event listeners
   void _setupEventListeners() {
     if (_socket == null) return;
 
-    // Connection established
     _socket!.onConnect((_) {
       _isConnecting = false;
       _isConnected = true;
@@ -158,16 +144,13 @@ class SocketService {
       
       _connectionController.add(true);
       
-      // Rejoin room if previously joined
       if (_currentRoomId != null) {
         joinRoom(_currentRoomId!);
       }
       
-      // Subscribe to dashboard updates
       _socket!.emit('subscribe-dashboard');
     });
 
-    // Connection disconnected
     _socket!.onDisconnect((_) {
       if (kDebugMode) {
         print('❌ WebSocket Disconnected');
@@ -180,11 +163,9 @@ class SocketService {
       _connectedToken = null;
       _connectionController.add(false);
       
-      // Try to reconnect
       _scheduleReconnect();
     });
 
-    // Connection error
     _socket!.onError((data) {
       if (kDebugMode) {
         print('❌ WebSocket Error: $data');
@@ -192,7 +173,6 @@ class SocketService {
       _handleConnectionError(data.toString());
     });
 
-    // Connect error
     _socket!.onConnectError((data) {
       if (kDebugMode) {
         print('❌ WebSocket Connect Error: $data');
@@ -200,15 +180,12 @@ class SocketService {
       _handleConnectionError(data.toString());
     });
 
-    // Ping-Pong for connection testing
     _socket!.on('pong', (data) {
       if (kDebugMode) {
         print('🏓 Pong received: $data');
       }
     });
 
-    // Room update handler - OPTIMIZED
-    // FIXED: guard data agar tidak TypeError saat payload rusak.
     _socket!.on('room-update', (data) {
       final map = _asMap(data);
       if (map == null) return;
@@ -217,12 +194,10 @@ class SocketService {
         print('📡 Room update received: ${map['roomId']}');
       }
       
-      // Add timestamp if not present
       if (map['timestamp'] == null) {
         map['timestamp'] = DateTime.now().toIso8601String();
       }
       
-      // Call registered handlers for this event
       if (_eventHandlers.containsKey('room-update')) {
         for (final handler in _eventHandlers['room-update']!) {
           try {
@@ -235,7 +210,6 @@ class SocketService {
         }
       }
       
-      // Broadcast to data stream
       _dataController.add({
         'type': 'room-update',
         'data': map,
@@ -243,8 +217,6 @@ class SocketService {
       });
     });
 
-    // Dashboard update handler
-    // FIXED: guard data agar tidak TypeError saat payload rusak.
     _socket!.on('dashboard-update', (data) {
       final map = _asMap(data);
       if (map == null) return;
@@ -253,7 +225,6 @@ class SocketService {
         print('📊 Dashboard update: ${map['type']}');
       }
       
-      // Call registered handlers
       if (_eventHandlers.containsKey('dashboard-update')) {
         for (final handler in _eventHandlers['dashboard-update']!) {
           try {
@@ -266,7 +237,6 @@ class SocketService {
         }
       }
       
-      // Broadcast to data stream
       _dataController.add({
         'type': 'dashboard-update',
         'data': map,
@@ -274,8 +244,6 @@ class SocketService {
       });
     });
 
-    // 🔥 BARU: Dashboard room updated handler
-    // FIXED: guard data agar tidak TypeError saat payload rusak.
     _socket!.on('dashboard-room-updated', (data) {
       final map = _asMap(data);
       if (map == null) return;
@@ -286,7 +254,6 @@ class SocketService {
         print('📊 Dashboard room updated: ${map['action']} - $roomName');
       }
       
-      // Call registered handlers
       if (_eventHandlers.containsKey('dashboard-room-updated')) {
         for (final handler in _eventHandlers['dashboard-room-updated']!) {
           try {
@@ -299,7 +266,6 @@ class SocketService {
         }
       }
       
-      // Broadcast to data stream
       _dataController.add({
         'type': 'dashboard-room-updated',
         'data': map,
@@ -307,7 +273,6 @@ class SocketService {
       });
     });
 
-    // FIXED: guard data agar tidak TypeError saat payload rusak.
     _socket!.on('room-deleted', (data) {
       final map = _asMap(data);
       if (map == null) return;
@@ -316,7 +281,6 @@ class SocketService {
         print('🗑️ Room deleted event received: ${map['roomName']} (${map['roomId']})');
       }
       
-      // Call registered handlers
       if (_eventHandlers.containsKey('room-deleted')) {
         for (final handler in _eventHandlers['room-deleted']!) {
           try {
@@ -329,7 +293,6 @@ class SocketService {
         }
       }
       
-      // Broadcast to data stream
       _dataController.add({
         'type': 'room-deleted',
         'data': map,
@@ -337,8 +300,6 @@ class SocketService {
       });
     });
 
-    // 🔥 BARU: Room name changed handler
-    // FIXED: guard data agar tidak TypeError saat payload rusak.
     _socket!.on('room-name-changed', (data) {
       final map = _asMap(data);
       if (map == null) return;
@@ -350,7 +311,6 @@ class SocketService {
         print('✏️ Room name changed: $oldName -> $newName');
       }
       
-      // Call registered handlers
       if (_eventHandlers.containsKey('room-name-changed')) {
         for (final handler in _eventHandlers['room-name-changed']!) {
           try {
@@ -363,7 +323,6 @@ class SocketService {
         }
       }
       
-      // Broadcast to data stream
       _dataController.add({
         'type': 'room-name-changed',
         'data': map,
@@ -371,8 +330,6 @@ class SocketService {
       });
     });
 
-    // 🔥 BARU: Room building changed handler
-    // FIXED: guard data agar tidak TypeError saat payload rusak.
     _socket!.on('room-building-changed', (data) {
       final map = _asMap(data);
       if (map == null) return;
@@ -381,7 +338,6 @@ class SocketService {
         print('🏢 Room building changed: ${map['roomId']}');
       }
       
-      // Call registered handlers
       if (_eventHandlers.containsKey('room-building-changed')) {
         for (final handler in _eventHandlers['room-building-changed']!) {
           try {
@@ -395,8 +351,6 @@ class SocketService {
       }
     });
 
-    // 🔥 BARU: IoT device status realtime handler (online/offline)
-    // Building updated handler (nama/kode gedung diubah)
     _socket!.on('building-updated', (data) {
       final map = _asMap(data);
       if (map == null) return;
@@ -424,7 +378,6 @@ class SocketService {
       });
     });
 
-    // Admin password changed / reset handler (pencabutan sesi realtime di perangkat lain)
     _socket!.on('admin-password-changed', (data) {
       final map = _asMap(data);
       if (map == null) return;
@@ -479,7 +432,6 @@ class SocketService {
       });
     });
 
-    // 🔥 BARU: IoT device CRUD realtime handler (created/updated/deleted)
     _socket!.on('iot-device-updated', (data) {
       final map = _asMap(data);
       if (map == null) return;
@@ -507,7 +459,6 @@ class SocketService {
       });
     });
 
-    // Admin users CRUD / profile realtime handler (khusus room admins)
     _socket!.on('admin-users-updated', (data) {
       final map = _asMap(data);
       if (map == null) return;
@@ -535,7 +486,6 @@ class SocketService {
       });
     });
 
-    // Change history realtime handler (khusus room admins)
     _socket!.on('change-history-updated', (data) {
       final map = _asMap(data);
       if (map == null) return;
@@ -563,8 +513,6 @@ class SocketService {
       });
     });
 
-    // Global notification handler
-    // FIXED: guard data agar tidak TypeError saat payload rusak.
     _socket!.on('notification', (data) {
       final map = _asMap(data);
       if (map == null) return;
@@ -587,7 +535,6 @@ class SocketService {
     });
   }
 
-  // Handle connection error
   void _handleConnectionError(String error) {
     final wasConnected = _isConnected;
     _connectTimeoutTimer?.cancel();
@@ -606,7 +553,6 @@ class SocketService {
     _scheduleReconnect();
   }
 
-  // Schedule reconnection
   void _scheduleReconnect() {
     if (_reconnectAttempts >= _maxReconnectAttempts) {
       if (kDebugMode) {
@@ -633,7 +579,6 @@ class SocketService {
           if (kDebugMode) {
             print('🔄 Attempting to reconnect...');
           }
-          // Get new token if needed
           final storageService = StorageService();
           final token = await storageService.getAuthToken();
           await connect(token: token);
@@ -642,7 +587,6 @@ class SocketService {
     }
   }
 
-  // Join a room
   void joinRoom(String roomId) {
     if (_socket != null && _isConnected) {
       _socket!.emit('join-room', roomId);
@@ -657,14 +601,12 @@ class SocketService {
       }
       _currentRoomId = roomId;
       
-      // Try to connect
       if (!_isConnecting) {
         connect();
       }
     }
   }
 
-  // Leave a room
   void leaveRoom(String roomId) {
     if (_socket != null && _isConnected) {
       _socket!.emit('leave-room', roomId);
@@ -678,7 +620,6 @@ class SocketService {
     }
   }
 
-  // Send ping to test connection
   void ping() {
     if (_socket != null && _isConnected) {
       _socket!.emit('ping');
@@ -689,7 +630,6 @@ class SocketService {
     }
   }
 
-  // Request manual refresh
   void requestRefresh() {
     if (_socket != null && _isConnected) {
       _socket!.emit('request-refresh');
@@ -700,7 +640,6 @@ class SocketService {
     }
   }
 
-  // Register event handler
   void on(String event, Function(dynamic) handler) {
     if (!_eventHandlers.containsKey(event)) {
       _eventHandlers[event] = [];
@@ -708,7 +647,6 @@ class SocketService {
     _eventHandlers[event]!.add(handler);
   }
 
-  // Unregister event handler
   void off(String event, [Function(dynamic)? handler]) {
     if (_eventHandlers.containsKey(event)) {
       if (handler != null) {
@@ -722,7 +660,6 @@ class SocketService {
     }
   }
 
-  /// Paksa reconnect segera saat jaringan / server pulih.
   Future<void> ensureConnected() async {
     if (_isConnected || _isConnecting) return;
 
@@ -737,9 +674,6 @@ class SocketService {
     await connect(token: token);
   }
 
-  /// Putus koneksi lama lalu sambung ulang menggunakan token autentikasi terbaru
-  /// agar keanggotaan room Socket.IO `admins` di backend langsung sinkron
-  /// setelah admin login, ganti password, atau logout.
   Future<void> reconnectWithCurrentAuth() async {
     final rawToken = await StorageService().getAuthToken();
     final normalizedToken =
@@ -759,7 +693,6 @@ class SocketService {
     await connect(token: normalizedToken, readStoredTokenIfNull: false);
   }
 
-  // Disconnect from server
   void disconnect() {
     _connectTimeoutTimer?.cancel();
     _connectTimeoutTimer = null;
@@ -773,19 +706,16 @@ class SocketService {
       final wasConnected = _isConnected;
       final oldSocket = _socket!;
 
-      // Leave current room
       if (_currentRoomId != null) {
         leaveRoom(_currentRoomId!);
       }
 
-      // Lepas listener lifecycle lebih dulu agar disconnect() terencana
-      // tidak memicu _scheduleReconnect() dengan socket lama.
+      // Lepas listener lebih dulu agar disconnect terencana tidak memicu auto-reconnect.
       oldSocket.off('connect');
       oldSocket.off('disconnect');
       oldSocket.off('error');
       oldSocket.off('connect_error');
 
-      // Disconnect socket
       oldSocket.disconnect();
       oldSocket.destroy();
       _socket = null;
@@ -807,11 +737,9 @@ class SocketService {
     }
   }
 
-  // Check connection status
   Future<bool> checkConnection() async {
     if (_socket != null && _isConnected) {
       try {
-        // Send ping and wait for pong
         final completer = Completer<bool>();
         
         final tempHandler = (data) {
@@ -835,7 +763,6 @@ class SocketService {
     return false;
   }
 
-  // Clean up resources
   void dispose() {
     disconnect();
     _connectionController.close();

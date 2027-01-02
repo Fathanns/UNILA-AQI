@@ -1,14 +1,5 @@
-/**
- * Migrasi satu-kali (idempoten) untuk mengisi metadata pembuat awal ("Dibuat oleh")
- * pada Gedung (Building), Ruangan (Room), Device IoT (IoTDevice), beserta entri
- * awal di koleksi ChangeHistory yang saat ini masih kosong ("-"), menggunakan
- * akun Super Admin yang terdaftar di database.
- *
- * Cara pakai (dari folder unila-aqi-backend):
- *   node src/scripts/migrateAuditCreator.js --dry-run
- *   node src/scripts/migrateAuditCreator.js
- *   node src/scripts/migrateAuditCreator.js --username=admin
- */
+// Migrasi idempoten untuk mengisi metadata pembuat awal yang kosong pada Building, Room, IoTDevice, dan ChangeHistory.
+// Opsi CLI: --dry-run, --username=<username>, atau --admin-id=<adminId>.
 
 const path = require('path');
 require('dotenv').config({ path: path.resolve(__dirname, '../../.env') });
@@ -147,7 +138,7 @@ async function migrateEntityCollection({
 
     let touched = false;
 
-    // 1) Pastikan dokumen memiliki entri ChangeHistory awal dengan pembuat valid
+    // Buat atau lengkapi entri ChangeHistory awal bila belum memiliki pembuat yang valid.
     if (!initialEntry) {
       const docHasEditor = hasUsableEditor(
         doc.lastEditedBy,
@@ -176,6 +167,7 @@ async function migrateEntityCollection({
             editedByAdminId: creatorAdminId,
           });
         } catch (err) {
+          // Abaikan duplicate key (11000) dari indeks isInitial agar migrasi tetap idempoten.
           if (!err || err.code !== 11000) throw err;
         }
       }
@@ -204,8 +196,7 @@ async function migrateEntityCollection({
       touched = true;
     }
 
-    // 2) Backfill field lastEditedBy* pada dokumen utama hanya jika masih kosong,
-    //    tanpa mengubah lastEditedAt yang sudah ada agar status hasBeenEdited tetap akurat.
+    // Isi lastEditedBy yang kosong tanpa menimpa lastEditedAt agar status hasBeenEdited tetap akurat.
     if (!hasUsableEditor(doc.lastEditedBy, doc.lastEditedByName, validUserIds)) {
       const setPayload = {
         lastEditedBy: superAdmin._id,

@@ -17,8 +17,6 @@ class AuthProvider with ChangeNotifier {
   String get roleLabel =>
       isSuperAdmin ? 'Super Admin' : (isAdmin ? 'Admin' : 'Pengunjung');
 
-  /// True jika akun `admin` biasa masih memiliki minimal satu peringatan
-  /// keamanan (username, password, atau email belum diperbarui/dikonfirmasi).
   bool get hasProfileSecurityWarning {
     if (!_isLoggedIn || _currentUser == null) return false;
     if (_currentUser!['role'] != 'admin') return false;
@@ -28,7 +26,6 @@ class AuthProvider with ChangeNotifier {
     return !changedUsername || !changedPassword || !changedEmail;
   }
 
-  /// Sinkronkan status flag peringatan keamanan ke SharedPreferences dan state provider.
   Future<void> updateSecurityFlags({
     bool? hasChangedUsername,
     bool? hasChangedPassword,
@@ -55,7 +52,6 @@ class AuthProvider with ChangeNotifier {
     }
   }
 
-  // Initialize auth state
   Future<void> initialize() async {
     _isLoading = true;
     notifyListeners();
@@ -74,7 +70,6 @@ class AuthProvider with ChangeNotifier {
     }
   }
 
-  // Login
   Future<void> login(String username, String password, String role) async {
     _isLoading = true;
     notifyListeners();
@@ -96,10 +91,7 @@ class AuthProvider with ChangeNotifier {
     }
   }
 
-  // Logout
-  // FIXED: sebelumnya `rethrow` menyebabkan state lokal tidak ter-update
-  // saat server error. Sekarang: error hanya di-log, state lokal direset
-  // di `finally` agar user tetap bisa keluar dari aplikasi.
+  // Tetap reset state lokal di finally agar user tetap bisa keluar meski server error.
   Future<void> logout() async {
     _isLoading = true;
     notifyListeners();
@@ -116,8 +108,7 @@ class AuthProvider with ChangeNotifier {
     }
   }
 
-  /// Sinkronisasi state lokal saat sesi dicabut dari perangkat lain (tanpa
-  /// memanggil endpoint /auth/logout agar tokenVersion tidak ikut naik lagi).
+  // Sinkronkan state lokal tanpa memanggil /auth/logout agar tokenVersion tidak ikut naik lagi.
   void clearLocalSessionState() {
     _currentUser = null;
     _isLoggedIn = false;
@@ -125,7 +116,6 @@ class AuthProvider with ChangeNotifier {
     notifyListeners();
   }
 
-  // Change password
   Future<void> changePassword(String oldPassword, String newPassword) async {
     _isLoading = true;
     notifyListeners();

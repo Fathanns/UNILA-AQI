@@ -5,7 +5,6 @@ const { authMiddleware, adminMiddleware } = require('../middleware/authMiddlewar
 const SensorData = require('../models/SensorData');
 const Room = require('../models/Room');
 
-// Seed sample data (admin only)
 router.post('/seed', authMiddleware, adminMiddleware, async (req, res) => {
   try {
     const result = await seedSampleData();
@@ -18,7 +17,6 @@ router.post('/seed', authMiddleware, adminMiddleware, async (req, res) => {
   }
 });
 
-// Clear sample data (admin only)
 router.post('/clear', authMiddleware, adminMiddleware, async (req, res) => {
   try {
     const result = await clearSampleData();

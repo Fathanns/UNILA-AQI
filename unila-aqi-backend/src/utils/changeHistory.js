@@ -43,10 +43,7 @@ function emitChangeHistoryUpdated(io, { entityType, entityId, action }) {
   });
 }
 
-/**
- * Ensures legacy entities (created before ChangeHistory existed) have an initial
- * baseline entry anchored to their original `createdAt` timestamp and current state.
- */
+// Buat entri riwayat awal bagi entitas lama yang dibuat sebelum fitur ChangeHistory ada.
 async function ensureInitialHistory({
   entityType,
   entityId,
@@ -93,7 +90,7 @@ async function ensureInitialHistory({
       editedByAdminId: resolvedAdminId,
     });
   } catch (err) {
-    // Abaikan duplicate key (11000) bila dua request paralel men-seed data awal bersamaan
+    // Abaikan duplicate key (11000) bila dua request paralel membuat riwayat awal bersamaan.
     if (err && err.code === 11000) return;
     throw err;
   }
@@ -150,11 +147,7 @@ function _inferLegacyHasBeenEdited(item) {
   return Math.abs(editedMs - createdMs) > 2000;
 }
 
-/**
- * Melampirkan `createdBy` dan `hasBeenEdited` pada daftar dokumen yang sudah
- * diformat dengan `formatLastEdited`, tanpa menambah field baru di ERD/MongoDB.
- * Sumber kebenaran berasal dari koleksi `ChangeHistory`.
- */
+// Lampirkan createdBy dan hasBeenEdited dari koleksi ChangeHistory ke daftar dokumen yang sudah diformat.
 async function attachAuditMetadata(formattedDocs, { entityType, includeAdminId = false }) {
   if (!Array.isArray(formattedDocs) || formattedDocs.length === 0) {
     return formattedDocs;
@@ -231,10 +224,7 @@ async function attachSingleAuditMetadata(formattedDoc, { entityType, includeAdmi
   return enriched;
 }
 
-/**
- * Mengambil pasangan metadata audit untuk broadcast Socket.IO (admin vs super_admin)
- * dalam satu query ringan ke `ChangeHistory`.
- */
+// Ambil pasangan createdBy untuk admin dan super_admin sekaligus dalam satu query untuk broadcast Socket.IO.
 async function resolveAuditBroadcastFields(
   entityType,
   doc,

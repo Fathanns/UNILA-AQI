@@ -25,7 +25,7 @@ const buildingRoutes = require('./routes/buildingRoutes');
 const roomRoutes = require('./routes/roomRoutes');
 const iotDeviceRoutes = require('./routes/iotDeviceRoutes');
 const sensorDataRoutes = require('./routes/sensorDataRoutes');
-const ingestRoutes = require('./routes/ingestRoutes'); // ✅ endpoint push dari device IoT
+const ingestRoutes = require('./routes/ingestRoutes');
 
 const User = require('./models/User');
 const Building = require('./models/Building');
@@ -34,9 +34,6 @@ const IoTDevice = require('./models/IoTDevice');
 const authRoutes = require('./routes/authRoutes');
 const adminUserRoutes = require('./routes/adminUserRoutes');
 
-// ============================================================
-// 1) VALIDASI ENVIRONMENT VARIABLE (FAIL FAST)
-// ============================================================
 if (!process.env.JWT_SECRET) {
   console.error('❌ FATAL: JWT_SECRET is not defined in environment variables');
   process.exit(1);
@@ -48,11 +45,11 @@ if (!process.env.MONGODB_URI) {
 }
 
 const PORT = process.env.PORT || 5000;
-const HOST = '0.0.0.0'; // ✅ WAJIB untuk Render / Docker / VPS
+// Bind ke 0.0.0.0 agar server dapat diakses dari luar container atau VPS.
+const HOST = '0.0.0.0';
 const DB_NAME = process.env.MONGODB_DB_NAME || 'data';
 
-// CORS configurable via .env (CORS_ORIGIN=https://domain1.com,https://domain2.com)
-// Jika tidak diset, default '*' agar aplikasi mobile Flutter tetap berjalan lancar.
+// Default CORS '*' jika CORS_ORIGIN tidak diset agar aplikasi mobile Flutter tetap dapat mengakses API.
 const rawCorsOrigin = (process.env.CORS_ORIGIN || '').trim();
 const allowedOrigins = rawCorsOrigin && rawCorsOrigin !== '*'
   ? rawCorsOrigin.split(',').map((o) => o.trim()).filter(Boolean)
@@ -61,7 +58,7 @@ const allowedOrigins = rawCorsOrigin && rawCorsOrigin !== '*'
 const corsOptions = allowedOrigins
   ? {
       origin: (origin, callback) => {
-        // Izinkan request tanpa Origin header (aplikasi mobile native, curl, simulator IoT)
+        // Izinkan request tanpa Origin header untuk aplikasi mobile native, curl, dan simulator IoT.
         if (!origin || allowedOrigins.includes(origin)) {
           return callback(null, true);
         }
@@ -76,13 +73,9 @@ const corsOptions = allowedOrigins
       credentials: false,
     };
 
-// ============================================================
-// 2) SETUP EXPRESS + HTTP SERVER + SOCKET.IO
-// ============================================================
 const app = express();
 const server = http.createServer(app);
 
-// Handler error di level HTTP server (mis. port bentrok)
 server.on('error', (err) => {
   console.error('❌ Server error:', err.message);
   if (err.code === 'EADDRINUSE') {
@@ -98,26 +91,20 @@ const io = socketIo(server, {
     methods: ['GET', 'POST', 'PUT', 'DELETE'],
     credentials: Boolean(allowedOrigins),
   },
-  // ✅ Timeout lebih longgar untuk koneksi mobile (jaringan tidak stabil)
+  // Timeout lebih longgar untuk koneksi jaringan mobile yang tidak stabil.
   pingTimeout: 60000,
   pingInterval: 25000,
 });
 
-// ============================================================
-// 3) MIDDLEWARE
-// ============================================================
-// Diperlukan agar express-rate-limit membaca IP asli klien di balik Cloudflare Tunnel / reverse proxy
+// Diperlukan agar express-rate-limit membaca IP asli klien di balik reverse proxy atau Cloudflare Tunnel.
 app.set('trust proxy', 1);
 
 app.use(helmet({ crossOriginResourcePolicy: false }));
 app.use(cors(corsOptions));
-app.use(compression()); // kompresi gzip/deflate untuk mengecilkan payload JSON
-app.use(express.json({ limit: '1mb' })); // batasi payload agar tidak disalahgunakan
+app.use(compression());
+app.use(express.json({ limit: '1mb' }));
 app.set('socketio', io);
 
-// ============================================================
-// 4) ROUTES
-// ============================================================
 app.use('/api/auth', authRoutes);
 app.use('/api/admin-users', adminUserRoutes);
 app.use('/api/seed', seedRoutes);
@@ -127,9 +114,8 @@ app.use('/api/rooms/:id/force-refresh', forceRefreshLimiter);
 app.use('/api/rooms', roomRoutes);
 app.use('/api/iot-devices', iotDeviceRoutes);
 app.use('/api/sensor-data', sensorDataRoutes);
-app.use('/api/ingest', ingestRoutes); // ✅ device mengirim data ke sini (POST /api/ingest/iot)
+app.use('/api/ingest', ingestRoutes);
 
-// Basic route (health check)
 app.get('/', (req, res) => {
   res.json({
     message: 'UNILA AQI Backend API is running',
@@ -151,9 +137,6 @@ app.get('/api/simple-test', (req, res) => {
   });
 });
 
-// ============================================================
-// 5) SOCKET.IO CONNECTION HANDLER (dengan throttle request-refresh)
-// ============================================================
 let _lastSocketGlobalRefreshAt = 0;
 const _lastSocketRefreshById = new Map();
 const SOCKET_REFRESH_GLOBAL_COOLDOWN_MS = 3000;
@@ -331,9 +314,6 @@ io.on('connection', (socket) => {
   });
 });
 
-// ============================================================
-// 6) HELPER BROADCAST (opsional — dipakai modul lain bila perlu)
-// ============================================================
 const broadcastRoomUpdate = (roomId, data) => {
   if (io) {
     io.to(roomId).emit('room-update', {
@@ -353,9 +333,6 @@ const broadcastToAll = (event, data) => {
 
 module.exports = { broadcastRoomUpdate, broadcastToAll };
 
-// ============================================================
-// 7) SEED ADMIN & SYNC HELPERS
-// ============================================================
 async function syncBuildingNames() {
   try {
     console.log('🔄 Syncing building names in rooms...');
@@ -418,9 +395,6 @@ const seedInitialAdmin = async () => {
   }
 };
 
-// ============================================================
-// 8) ENDPOINT FORCE-REFRESH (request coalescing + cooldown 8 detik)
-// ============================================================
 let _lastForceRefreshAt = 0;
 let _inFlightForceRefresh = null;
 const FORCE_REFRESH_COOLDOWN_MS = 8000;
@@ -466,8 +440,7 @@ app.post('/api/force-refresh', forceRefreshLimiter, optionalAdminMiddleware, asy
     const includeHidden = Boolean(req.isAdmin);
     const includeAdminId = isSuperAdminReq(req);
 
-    // Jika sudah ada proses force-refresh yang sedang berjalan, gabungkan (coalesce)
-    // agar tidak menembak perangkat IoT berulang kali secara bersamaan.
+    // Gabungkan request force-refresh paralel ke proses aktif agar perangkat IoT tidak ditembak berulang kali.
     if (_inFlightForceRefresh) {
       const result = await _inFlightForceRefresh;
       const rooms = await _getRoomsForCaller(includeHidden, { includeAdminId });
@@ -525,9 +498,6 @@ app.post('/api/force-refresh', forceRefreshLimiter, optionalAdminMiddleware, asy
   }
 });
 
-// ============================================================
-// 9) 404 & ERROR HANDLER (setelah semua route)
-// ============================================================
 app.use((req, res) => {
   res.status(404).json({
     success: false,
@@ -546,21 +516,19 @@ app.use((err, req, res, next) => {
   });
 });
 
-// ============================================================
-// 10) MONGODB CONNECT + START SERVER
-// ============================================================
 mongoose
   .connect(process.env.MONGODB_URI, {
     dbName: DB_NAME,
-    serverSelectionTimeoutMS: 15000, // toleransi cold start Atlas
-    family: 4, // paksa IPv4 agar koneksi Atlas stabil saat ganti Wi-Fi
+    serverSelectionTimeoutMS: 15000,
+    // Paksa IPv4 agar koneksi MongoDB Atlas tetap stabil saat jaringan berubah.
+    family: 4,
   })
   .then(async () => {
     console.log('✅ Connected to MongoDB Atlas');
     console.log(`📊 Database: ${mongoose.connection.db.databaseName}`);
     console.log(`📍 Host: ${mongoose.connection.host}`);
 
-    // Drop index lama & buat ulang yang sparse untuk Building.code
+    // Sinkronkan indeks Building agar indeks sparse pada field code sesuai skema.
     try {
       await Building.syncIndexes();
       console.log('✅ Building indexes synced (code sparse)');
@@ -568,20 +536,16 @@ mongoose
       console.error('⚠️  Building index sync warning:', syncErr.message);
     }
 
-    // Seed admin awal (jika belum ada) & sync nama gedung pada ruangan
     await seedInitialAdmin();
     await syncBuildingNames();
 
-    // Inisialisasi Firebase Admin (FCM) untuk push notification
     notificationService.init();
 
-    // Start background services (push mode + auto health probe 5 detik)
     iotService.start(io);
 
     console.log('✅ All services started');
     console.log('   - IoT Service: ACTIVE (device push mode, auto health probe 5s)');
 
-    // ✅ START SERVER SETELAH SEMUA SIAP
     server.listen(PORT, HOST, () => {
       console.log('═══════════════════════════════════════════════════════');
       console.log(`🚀 Server running on http://${HOST}:${PORT}`);
@@ -599,12 +563,9 @@ mongoose
     const maskedUri = uri.replace(/:[^:@]*@/, ':****@');
     console.error('Connection string:', maskedUri);
     console.error('⚠️  Server tidak akan dijalankan sampai DB tersambung.');
-    process.exit(1); // ✅ Render akan tahu deploy gagal
+    process.exit(1);
   });
 
-// ============================================================
-// 11) GRACEFUL SHUTDOWN (penting untuk Render)
-// ============================================================
 let isShuttingDown = false;
 
 const shutdown = async (signal) => {

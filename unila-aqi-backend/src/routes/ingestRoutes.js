@@ -2,8 +2,7 @@ const express = require('express');
 const router = express.Router();
 const iotService = require('../services/iotService');
 
-// POST /api/ingest/iot
-// Dipanggil oleh device (simulator) setiap blok 30 detik.
+// Endpoint push yang dipanggil perangkat atau simulator setiap interval 5 detik.
 router.post('/iot', async (req, res) => {
   if (!iotService.verifySecret(req.header('X-Ingest-Secret'))) {
     return res.status(401).json({

@@ -213,9 +213,6 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
     );
   }
 
-  // ============================================================
-  // INTRO BANNER
-  // ============================================================
   Widget _buildIntroBanner() {
     return Container(
       padding: const EdgeInsets.all(20),
@@ -274,9 +271,6 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
     );
   }
 
-  // ============================================================
-  // 1. APA ITU AQI/ISPU?
-  // ============================================================
   Widget _buildWhatIsAQI(AQIInfo info) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -452,9 +446,6 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
     );
   }
 
-  // ============================================================
-  // 2. PARAMETER YANG DIMONITOR (konteks dalam ruangan)
-  // ============================================================
   Widget _buildParameters(AQIInfo info) {
     final indoorParams = <AQIParameter>[
       AQIParameter(
@@ -653,9 +644,6 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
     );
   }
 
-  // ============================================================
-  // 3. KATEGORI KUALITAS UDARA
-  // ============================================================
   Widget _buildCategories(AQIInfo info) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -859,9 +847,6 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
     );
   }
 
-  // ============================================================
-  // 4. PENJELASAN SATUAN
-  // ============================================================
   Widget _buildUnits(AQIInfo info) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -938,9 +923,6 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
     );
   }
 
-  // ============================================================
-  // 5. DAMPAK KESEHATAN & REKOMENDASI (diselaraskan dengan helpers.dart)
-  // ============================================================
   Widget _buildHealth(AQIInfo info) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1367,9 +1349,6 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
     );
   }
 
-  // ============================================================
-  // 6. CARA MEMBACA DATA DI APLIKASI
-  // ============================================================
   Widget _buildHowToRead() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1704,9 +1683,6 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
     );
   }
 
-  // ============================================================
-  // 7. FAQ / TROUBLESHOOTING
-  // ============================================================
   Widget _buildFAQ() {
     final faqs = <Map<String, String>>[
       {
@@ -1797,9 +1773,6 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
     );
   }
 
-  // ============================================================
-  // 8. TENTANG APLIKASI
-  // ============================================================
   Widget _buildAbout() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1899,9 +1872,6 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
     );
   }
 
-  // ============================================================
-  // HELPERS
-  // ============================================================
   Widget _breakpointTable({
     required List<String> headers,
     required List<List<String>> rows,
@@ -2205,9 +2175,6 @@ class _AQIInfoScreenState extends State<AQIInfoScreen> {
   }
 }
 
-// ============================================================
-// FAQ ITEM WIDGET
-// ============================================================
 class _FAQItem extends StatefulWidget {
   final String question;
   final String answer;
@@ -2296,9 +2263,6 @@ class _FAQItemState extends State<_FAQItem> {
   }
 }
 
-// ============================================================
-// EXPANDABLE SUB-SECTION WIDGET (untuk sub-bagian panduan)
-// ============================================================
 class _ExpandableSubSection extends StatefulWidget {
   final String title;
   final Widget child;
@@ -2375,9 +2339,6 @@ class _ExpandableSubSectionState extends State<_ExpandableSubSection> {
   }
 }
 
-// ============================================================
-// EXPANDABLE SECTION WIDGET
-// ============================================================
 class _ExpandableSection extends StatefulWidget {
   final String emoji;
   final String title;

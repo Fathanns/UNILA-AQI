@@ -18,8 +18,7 @@ class _OverlaySnackBarData {
   });
 }
 
-/// Overlay global untuk menampilkan SnackBar di atas [Navigator],
-/// sehingga tidak pernah tertutup oleh [Drawer], scrim, atau bottom sheet.
+// Overlay global di atas Navigator agar SnackBar tidak tertutup Drawer atau bottom sheet.
 class AppSnackBarOverlay extends StatefulWidget {
   final Widget child;
 
@@ -30,8 +29,6 @@ class AppSnackBarOverlay extends StatefulWidget {
 
   static _AppSnackBarOverlayState? _activeState;
 
-  /// Menampilkan SnackBar di lapisan overlay teratas.
-  /// Mengembalikan `true` jika overlay terpasang dan berhasil ditampilkan.
   static bool show({
     required String message,
     required Color backgroundColor,
@@ -55,7 +52,6 @@ class AppSnackBarOverlay extends StatefulWidget {
     return true;
   }
 
-  /// Menyembunyikan SnackBar yang sedang aktif di lapisan overlay.
   static void hide({bool immediate = false}) {
     final state = _activeState;
     if (state == null || !state.mounted) return;

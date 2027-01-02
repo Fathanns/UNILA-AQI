@@ -40,8 +40,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     if (mounted) setState(() {});
   }
 
-  /// Fokuskan input PIN 6 digit dan paksa keyboard muncul kembali meskipun
-  /// FocusNode masih aktif setelah keyboard ditutup lewat tombol Back Android.
+  // Paksa keyboard muncul lagi meski FocusNode masih aktif setelah tombol Back Android.
   void _focusCodeInput() {
     if (_codeFocusNode.hasFocus) {
       SystemChannels.textInput.invokeMethod('TextInput.show');
@@ -65,9 +64,6 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     super.dispose();
   }
 
-  // ============================================================
-  // COUNTDOWN UNTUK KIRIM ULANG KODE
-  // ============================================================
   void _startCountdown() {
     Future.delayed(const Duration(seconds: 1), () {
       if (mounted) {
@@ -83,9 +79,6 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     });
   }
 
-  // ============================================================
-  // RESET PASSWORD (VALIDASI KODE + SIMPAN PASSWORD BARU)
-  // ============================================================
   Future<void> _handleResetPassword() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -125,7 +118,6 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
       if (!mounted) return;
       setState(() => _isLoading = false);
 
-      // Server mati -> SnackBar khusus, tidak reset password
       if (Helpers.isNetworkError(e)) {
         Helpers.showServerError(context);
         return;
@@ -140,9 +132,6 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     }
   }
 
-  // ============================================================
-  // KIRIM ULANG KODE (RESEND)
-  // ============================================================
   Future<void> _resendCode() async {
     if (!_canResend) return;
 
@@ -195,9 +184,6 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     }
   }
 
-  // ============================================================
-  // DIALOG SUKSES
-  // ============================================================
   void _showSuccessDialog() {
     showDialog(
       context: context,
@@ -229,9 +215,8 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
             width: double.infinity,
             child: ElevatedButton(
               onPressed: () {
-                Navigator.pop(dialogContext); // Tutup dialog
+                Navigator.pop(dialogContext);
 
-                // Kembali ke halaman login admin, bersihkan stack
                 Navigator.pushAndRemoveUntil(
                   context,
                   MaterialPageRoute(
@@ -262,9 +247,6 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     );
   }
 
-  // ============================================================
-  // UI BUILD
-  // ============================================================
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -281,7 +263,6 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
           padding: const EdgeInsets.all(24.0),
           child: Column(
             children: [
-              // Logo
               Container(
                 width: 80,
                 height: 80,
@@ -297,7 +278,6 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
               ),
               const SizedBox(height: 16),
 
-              // Title
               Text(
                 'RESET PASSWORD',
                 style: Theme.of(context).textTheme.headlineSmall?.copyWith(
@@ -307,7 +287,6 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
               ),
               const SizedBox(height: 16),
 
-              // Instruction
               const SizedBox(
                 width: double.infinity,
                 child: Text(
@@ -335,12 +314,10 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
               ),
               const SizedBox(height: 28),
 
-              // Form
               Form(
                 key: _formKey,
                 child: Column(
                   children: [
-                    // Verification Code
                     const Text(
                       'Masukkan 6 digit kode verifikasi:',
                       style: TextStyle(fontSize: 16),
@@ -352,8 +329,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                       child: Stack(
                         alignment: Alignment.center,
                         children: [
-                          // TextField asli (disembunyikan) dibungkus IgnorePointer
-                          // agar semua ketukan di 6 kotak ditangani satu pintu oleh GestureDetector
+                          // Bungkus TextField tersembunyi dengan IgnorePointer agar semua ketukan di 6 kotak lewat GestureDetector.
                           IgnorePointer(
                             child: Opacity(
                               opacity: 0,
@@ -375,7 +351,6 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                             ),
                           ),
 
-                          // Kotak visual 6 digit
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                             children: List.generate(6, (index) {
@@ -414,7 +389,6 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                     ),
                     const SizedBox(height: 32),
 
-                    // New Password
                     TextFormField(
                       controller: _newPasswordController,
                       decoration: InputDecoration(
@@ -438,7 +412,6 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                     ),
                     const SizedBox(height: 16),
 
-                    // Confirm Password
                     TextFormField(
                       controller: _confirmPasswordController,
                       decoration: InputDecoration(
@@ -465,7 +438,6 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                     ),
                     const SizedBox(height: 32),
 
-                    // Reset Button
                     SizedBox(
                       width: double.infinity,
                       height: 50,
@@ -485,7 +457,6 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
               ),
               const SizedBox(height: 24),
 
-              // Resend Code
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -506,7 +477,6 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
               ),
               const SizedBox(height: 24),
 
-              // Password Requirements
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(

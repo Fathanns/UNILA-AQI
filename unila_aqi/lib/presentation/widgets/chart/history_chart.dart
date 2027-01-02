@@ -202,7 +202,7 @@ class HistoryChartState extends State<HistoryChart> {
     final isPast = _isPastDate(targetDate);
     final reqId = ++_requestSeq;
 
-    // Gunakan cache instan untuk tanggal yang sudah lewat (kecuali tombol refresh)
+    // Pakai cache instan untuk tanggal yang sudah lewat kecuali saat refresh manual.
     if (!forceRefresh && isPast && _cache.containsKey(dateStr)) {
       final cached = _cache[dateStr]!;
       setState(() {
@@ -220,7 +220,6 @@ class HistoryChartState extends State<HistoryChart> {
       return;
     }
 
-    // Cek cache persisten untuk tanggal yang diminta
     final exactDiskCache = _readDateCache(dateStr);
     final hadDataForTarget =
         _loadedDateStr == dateStr && _historyData.isNotEmpty;
@@ -359,7 +358,7 @@ class HistoryChartState extends State<HistoryChart> {
 
   Future<void> _selectDate(BuildContext context) async {
     try {
-      // ✅ FIX: Gunakan Localizations.override untuk memaksa bahasa Indonesia
+      // Override locale agar DatePicker tampil dalam bahasa Indonesia.
       final DateTime? picked = await showDatePicker(
         context: context,
         initialDate: _selectedDate,
@@ -405,12 +404,7 @@ class HistoryChartState extends State<HistoryChart> {
     await _loadHistoryData();
   }
 
-  // ============================================================
-  // CHART DATA POINTS
-  // Semua index dimasukkan sebagai spot. Titik dengan nilai null
-  // (IoT tidak kirim) ATAU negatif (error -1) ditaruh di minY
-  // (= bawah chart) supaya dot tetap terlihat.
-  // ============================================================
+  // Taruh titik null atau negatif (-1) di minY supaya dot tetap terlihat di bagian bawah chart.
   List<FlSpot> _getDataPoints() {
     final bottomY = _getMinY();
     final spots = <FlSpot>[];
@@ -425,11 +419,7 @@ class HistoryChartState extends State<HistoryChart> {
     return spots;
   }
 
-  // ============================================================
-  // ✅ FIX: Label sumbu-X hanya ditampilkan pada slot :00 dan :30.
-  // Backend sudah rebuild `timestamp` ke slot (detik = 0), tapi
-  // guard ini melindungi terhadap cache lama / data sebelum fix.
-  // ============================================================
+  // Tampilkan label sumbu-X hanya pada slot :00 dan :30.
   SideTitles _getBottomTitles() {
     return SideTitles(
       showTitles: true,
@@ -443,7 +433,6 @@ class HistoryChartState extends State<HistoryChart> {
         }
         final data = _historyData[index];
 
-        // ✅ FIX: hanya tampilkan label pada slot :00 dan :30
         final m = data.timestamp.minute;
         if (m != 0 && m != 30) return const SizedBox.shrink();
 
@@ -653,13 +642,10 @@ class HistoryChartState extends State<HistoryChart> {
                             }
                             final data = _historyData[index];
 
-                            // ✅ FIX: bulatkan menit ke slot :00/:30 untuk
-                            // tooltip juga (tahan terhadap cache lama).
                             final m = data.timestamp.minute < 30 ? 0 : 30;
                             final time =
                                 '${data.timestamp.hour.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
 
-                            // Deteksi no-data: null (IoT) atau negatif (error -1)
                             final rawValue =
                                 _valueFor(data, _selectedParameter);
                             final isNoData =
@@ -676,7 +662,6 @@ class HistoryChartState extends State<HistoryChart> {
                               );
                             }
 
-                            // Breakdown: hanya field valid (non-null DAN >= 0)
                             final values = <String, String>{
                               if (data.aqi != null && data.aqi! >= 0)
                                 'ISPU': Helpers.formatAQI(data.aqi),
@@ -733,10 +718,7 @@ class HistoryChartState extends State<HistoryChart> {
     );
   }
 
-  // ============================================================
-  // Skala Y: skip null DAN negatif (keduanya = no-data)
-  // sehingga minY/maxY hanya mencerminkan data valid.
-  // ============================================================
+  // Lewati nilai null dan negatif saat menghitung minY/maxY agar skala sumbu-Y tetap akurat.
   double _getMinY() {
     if (_historyData.isEmpty) return 0.0;
     double minValue = double.infinity;

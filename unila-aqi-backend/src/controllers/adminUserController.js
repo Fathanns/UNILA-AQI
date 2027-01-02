@@ -15,6 +15,7 @@ const ADMIN_ROLES = ['super_admin', 'admin'];
 const SAFE_USER_SELECT =
   '-password -resetPasswordCode -resetPasswordCodeExpiry -resetPasswordAttempts -emailChangeCode -emailChangeCodeExpiry -emailChangeAttempts';
 
+// Event tetap memakai nama 'admin-password-changed' sesuai listener di SessionGuardService.
 function emitSessionRevoked(req, userId, tokenVersion, reason) {
   const io = req.app.get('socketio');
   if (!io) return;
@@ -35,7 +36,6 @@ function emitAdminUsersUpdated(req, payload) {
   });
 }
 
-// GET /api/admin-users — Daftar seluruh akun super_admin & admin
 const listAdminUsers = async (req, res) => {
   try {
     const users = await User.find({ role: { $in: ADMIN_ROLES } })
@@ -64,7 +64,6 @@ const listAdminUsers = async (req, res) => {
   }
 };
 
-// POST /api/admin-users — Super Admin membuat akun admin baru
 const createAdminUser = async (req, res) => {
   try {
     const { name, adminId, username, email, password } = req.body || {};
@@ -264,6 +263,7 @@ function matchesExpectedOriginal(userDoc, expected) {
   return true;
 }
 
+// Tangani variasi data lama yang menyimpan field kosong sebagai '', null, atau belum ada.
 function buildAdminCasFilter(userDoc, expected) {
   const filter = {
     _id: userDoc._id,
@@ -308,7 +308,6 @@ function buildAdminCasFilter(userDoc, expected) {
   return filter;
 }
 
-// PUT /api/admin-users/:id — Super Admin mengedit username, email, dan (opsional) password admin
 const updateAdminUser = async (req, res) => {
   try {
     const { id } = req.params;
@@ -421,9 +420,7 @@ const updateAdminUser = async (req, res) => {
       ((expected.hasRole && target.role !== expected.role) ||
         (expected.hasIsActive && Boolean(target.isActive) !== expected.isActive));
 
-    // Opsi A: bila tidak ada perubahan password dan seluruh data target sudah sama persis
-    // dengan kondisi di database (serta role/status tidak berubah), anggap sukses tanpa
-    // mencabut sesi lagi.
+    // Anggap sukses tanpa cabut sesi bila data sudah sama dengan database.
     if (
       !hasNewPassword &&
       !nameChanged &&
@@ -441,8 +438,7 @@ const updateAdminUser = async (req, res) => {
       });
     }
 
-    // Fast-path compare-and-swap tanpa menambah field ERD:
-    // cek apakah nilai awal (name, adminId, username, email, role, isActive) masih sama
+    // Tolak lebih awal jika data sudah berubah sejak form edit dibuka.
     if (expected && !matchesExpectedOriginal(target, expected)) {
       return res.status(409).json(
         buildConflictPayload({
@@ -491,8 +487,7 @@ const updateAdminUser = async (req, res) => {
       }
     }
 
-    // Jika Super Admin hanya mengubah ID akun (adminId), jangan cabut sesi / force logout
-    // karena ID akun tidak ditampilkan di sisi admin biasa.
+    // Perubahan adminId tidak mencabut sesi karena tidak tampil di sisi admin biasa.
     const shouldRevokeSession =
       nameChanged || usernameChanged || emailChanged || hasNewPassword;
 
@@ -502,6 +497,7 @@ const updateAdminUser = async (req, res) => {
       username: trimmedUsername,
       email: normalizedEmail,
     };
+    // Reset flag keamanan agar peringatan di profil admin muncul lagi untuk field yang diubah.
     if (usernameChanged) {
       setFields.hasChangedUsername = false;
     }
@@ -531,6 +527,7 @@ const updateAdminUser = async (req, res) => {
           message: 'Akun admin tidak ditemukan karena telah dihapus',
         });
       }
+      // Jika kalah race condition tapi data terbaru sudah identik, kembalikan noChanges.
       const latestMatchesTarget =
         !hasNewPassword &&
         trimmedName === (latestUser.name || '').trim() &&
@@ -561,6 +558,7 @@ const updateAdminUser = async (req, res) => {
 
     const newDisplayName = (updatedTarget.name || '').trim() || updatedTarget.username;
     if (shouldRevokeSession) {
+      // Bedakan reason agar dialog di aplikasi menampilkan pesan reset password saat hanya password yang diubah.
       const onlyPasswordChanged =
         hasNewPassword && !nameChanged && !usernameChanged && !emailChanged;
       const revokeReason = onlyPasswordChanged ? 'admin-reset-password' : 'admin-updated';
@@ -599,7 +597,6 @@ const updateAdminUser = async (req, res) => {
   }
 };
 
-// PUT /api/admin-users/:id/status — Aktifkan / nonaktifkan akun admin
 const toggleAdminStatus = async (req, res) => {
   try {
     const { id } = req.params;
@@ -673,7 +670,6 @@ const toggleAdminStatus = async (req, res) => {
   }
 };
 
-// PUT /api/admin-users/:id/reset-password — Super Admin mereset password admin
 const resetAdminPassword = async (req, res) => {
   try {
     const { id } = req.params;
@@ -729,7 +725,6 @@ const resetAdminPassword = async (req, res) => {
   }
 };
 
-// POST /api/admin-users/:id/force-logout — Paksa keluar seluruh sesi aktif admin
 const forceLogoutAdmin = async (req, res) => {
   try {
     const { id } = req.params;
@@ -767,7 +762,6 @@ const forceLogoutAdmin = async (req, res) => {
   }
 };
 
-// DELETE /api/admin-users/:id — Hapus akun admin permanen
 const deleteAdminUser = async (req, res) => {
   try {
     const { id } = req.params;
@@ -803,8 +797,7 @@ const deleteAdminUser = async (req, res) => {
         : null;
     const deletedId = target._id;
 
-    // Sinkronkan snapshot nama terakhir (dan adminId jika ada) sebelum akun dihapus agar
-    // riwayat "Diedit oleh" dan Historis Perubahan tetap menampilkan identitas terakhir akun tersebut.
+    // Simpan snapshot identitas terakhir ke entitas terkait sebelum akun dihapus.
     const entitySnapshotSet = { lastEditedByName: deletedDisplayName };
     const historySnapshotSet = { editedByName: deletedDisplayName };
     if (deletedAdminId) {

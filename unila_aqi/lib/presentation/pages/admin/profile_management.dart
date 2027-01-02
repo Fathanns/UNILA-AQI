@@ -35,7 +35,7 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
   bool _isLoading = true;
   bool _isRefreshing = false;
   bool _hasError = false;
-  String _errorForLog = ''; // hanya untuk debugging, TIDAK ditampilkan
+  String _errorForLog = '';
 
   String _name = '';
   String _username = '';
@@ -91,7 +91,7 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
   }
 
   Future<void> _loadData() async {
-    // 1) Muat cache dulu HANYA jika userId cocok dengan akun yang sedang login
+    // Muat cache hanya jika userId cocok dengan akun yang sedang login.
     bool hadCache = false;
     String? currentUserId;
     try {
@@ -128,19 +128,17 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
             hadCache = _username.isNotEmpty;
           }
         } else {
-          // Cache milik akun lain atau format lama tanpa userId — hapus segera
+          // Hapus cache jika milik akun lain atau format lama tanpa userId.
           await _storage.remove(_cacheKey);
         }
       }
     } catch (_) {
-      // cache rusak — abaikan, lanjut fetch server
     }
 
     setState(() {
       _isLoading = !hadCache && !_hasError;
     });
 
-    // 2) Fetch dari server
     try {
       final profileFuture = _profileRepository.getProfile();
       final countsFuture = Future.wait<int>([
@@ -173,7 +171,6 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
         _hasError = false;
       });
 
-      // Sinkronkan status peringatan keamanan ke AuthProvider agar badge drawer langsung terbarui
       if (mounted) {
         await Provider.of<AuthProvider>(context, listen: false)
             .updateSecurityFlags(
@@ -183,7 +180,6 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
         );
       }
 
-      // Simpan cache terikat dengan userId akun aktif
       try {
         final resolvedUserId = currentUserId ??
             user['id']?.toString() ??
@@ -207,10 +203,9 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
       if (!mounted) return;
       setState(() {
         _isLoading = false;
-        // Tampilkan error state HANYA jika tidak ada cache
         if (!hadCache) {
           _hasError = true;
-          _errorForLog = e.toString(); // untuk debug saja
+          _errorForLog = e.toString();
         }
       });
 
@@ -363,7 +358,6 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
   }
 
   Widget _buildErrorState() {
-    // Pesan di sini DIJAMIN ramah — tidak bergantung pada string error.
     final isNetwork = Helpers.isNetworkError(_errorForLog);
 
     return Center(
@@ -915,9 +909,6 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
   }
 }
 
-// ============================================================
-// EDIT PROFILE
-// ============================================================
 class EditProfileScreen extends StatefulWidget {
   final String currentName;
   final String currentUsername;
@@ -1311,9 +1302,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 }
 
-// ============================================================
-// CHANGE PASSWORD
-// ============================================================
 class ChangePasswordScreen extends StatefulWidget {
   const ChangePasswordScreen({super.key});
 

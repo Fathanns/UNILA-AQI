@@ -4,14 +4,13 @@ const Building = require('../models/Building');
 const Room = require('../models/Room');
 const SensorData = require('../models/SensorData');
 
-// Test endpoint untuk cek data
+// Endpoint diagnostik sederhana untuk memeriksa jumlah data dan koneksi database.
 router.get('/status', async (req, res) => {
   try {
     const buildingCount = await Building.countDocuments();
     const roomCount = await Room.countDocuments();
     const sensorDataCount = await SensorData.countDocuments();
     
-    // Get latest sensor data
     const latestData = await SensorData.findOne().sort({ timestamp: -1 });
     
     res.json({
@@ -32,7 +31,6 @@ router.get('/status', async (req, res) => {
   }
 });
 
-// Get all buildings
 router.get('/buildings', async (req, res) => {
   try {
     const buildings = await Building.find().sort({ name: 1 });
@@ -49,7 +47,6 @@ router.get('/buildings', async (req, res) => {
   }
 });
 
-// Get all rooms
 router.get('/rooms', async (req, res) => {
   try {
     const rooms = await Room.find()

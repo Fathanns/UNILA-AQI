@@ -162,7 +162,7 @@ class DailyHistoryChartState extends State<DailyHistoryChart> {
     final isPast = _isPastMonth(targetYear, targetMonth);
     final reqId = ++_requestSeq;
 
-    // Gunakan cache instan untuk bulan yang sudah lewat (kecuali tombol refresh)
+    // Pakai cache instan untuk bulan yang sudah lewat kecuali saat refresh manual.
     if (!forceRefresh && isPast && _cache.containsKey(cacheKey)) {
       setState(() {
         _response = _cache[cacheKey];
@@ -621,9 +621,6 @@ class DailyHistoryChartState extends State<DailyHistoryChart> {
   }
 }
 
-// ============================================================
-// BAR CHART PER METRIK (SCROLL HORIZONTAL 7 HARI PER LAYAR)
-// ============================================================
 class _DailyHistoryBarChart extends StatefulWidget {
   final String title;
   final String subtitle;

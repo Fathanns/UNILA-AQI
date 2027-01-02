@@ -8,9 +8,6 @@ import '../../presentation/widgets/common/app_snackbar_overlay.dart';
 
 class Helpers {
 
-  // ============================================================
-  // ERROR / NETWORK HELPERS
-  // ============================================================
   static bool isNetworkError(dynamic error) {
     final s = (error?.toString() ?? '').toLowerCase();
     return s.contains('socketexception') ||
@@ -110,9 +107,6 @@ class Helpers {
     return 'Terjadi kesalahan saat memuat data.\nSilakan coba lagi.';
   }
 
-  /// Mengekstrak pesan error ramah pengguna (Bahasa Indonesia) dari exception backend.
-  /// Error teknis, HTML proxy (502/503/504), FormatException, atau pesan Inggris
-  /// otomatis diterjemahkan atau diganti dengan [fallback].
   static String extractBackendMessage(
     dynamic error, {
     required String fallback,
@@ -128,7 +122,6 @@ class Helpers {
 
     final lower = msg.toLowerCase();
 
-    // Terjemahkan pesan validasi/autentikasi backend yang masih berbahasa Inggris
     if (lower.contains('invalid credentials')) {
       return 'Username atau password salah.';
     }
@@ -234,9 +227,6 @@ class Helpers {
     return msg;
   }
 
-  // ============================================================
-  // AQI HELPERS — Permen LHK No. P.14/MENLHK/SETJEN/KUM.1/7/2020
-  // ============================================================
   static Color getAQIColor(double? aqi) {
     if (aqi == null || aqi.isNaN || aqi.isInfinite || aqi < 0) {
       return AppColors.aqiNoData;
@@ -269,8 +259,6 @@ class Helpers {
     return AppConstants.healthRecommendations['dangerous']!;
   }
 
-  /// Format nilai AQI ringkas hingga maksimal 2 angka di belakang koma.
-  /// Contoh: 50.0 -> "50", 50.10 -> "50.1", 50.13 -> "50.13", null/<0 -> "-".
   static String formatAQI(double? aqi) {
     if (aqi == null || aqi.isNaN || aqi.isInfinite || aqi < 0) return '-';
     final rounded = (aqi * 100).round() / 100;
@@ -281,9 +269,6 @@ class Helpers {
   }
 
 
-  // ============================================================
-  // ISPU SUB-INDEX & POLUTAN DOMINAN (Permen LHK P.14/2020)
-  // ============================================================
   static const List<List<double>> _pm25Breakpoints = [
     [0, 50, 0, 15.5],
     [50, 100, 15.5, 55.4],
@@ -327,8 +312,7 @@ class Helpers {
     [300, 500, 2260, 3000],
   ];
 
-  /// Pembulatan standar 2 desimal dengan proteksi batas kategori ISPU.
-  /// Selaras dengan `roundISPU` di backend `aqiCalculator.js`.
+  // Pembulatan 2 desimal dengan proteksi batas kategori, disamakan dengan roundISPU di aqiCalculator.js.
   static double _roundISPU(double rawIspu, double segmentLowerBound) {
     final clamped = rawIspu.clamp(0.0, 500.0).toDouble();
     double rounded = ((clamped + 1e-12) * 100).round() / 100;
@@ -384,9 +368,7 @@ class Helpers {
   static double? calculateISPUFromNO2(double? v) =>
       _calculateISPUFromConcentration(v, _no2Breakpoints);
 
-  /// Menentukan polutan dominan penentu ISPU dari 6 parameter polutan yang valid (>= 0).
-  /// Selaras dengan `aqiCalculator.js` (tie-breaker: CO -> SO2 -> O3 -> NO2 -> PM2.5 -> PM10).
-  /// Mengembalikan salah satu: `'pm25'`, `'pm10'`, `'co'`, `'so2'`, `'o3'`, `'no2'`, atau `null`.
+  // Urutan prioritas polutan dominan disamakan dengan aqiCalculator.js (CO, SO2, O3, NO2, PM2.5, PM10).
   static String? getDominantPollutant(RoomData data) {
     final candidates = <MapEntry<String, double>>[];
 
@@ -419,10 +401,6 @@ class Helpers {
     return dominant.key;
   }
 
-  /// Format nilai sensor persis seperti yang diterima tanpa pembulatan.
-  /// Angka bulat (mis. 45.0) ditampilkan tanpa ".0" ("45"),
-  /// sedangkan angka desimal (mis. 18.34) ditampilkan utuh ("18.34").
-  /// Nilai null atau negatif (< 0) ditampilkan sebagai "-".
   static String formatSensorValue(double? value) {
     if (value == null || value.isNaN || value.isInfinite || value < 0) {
       return '-';
@@ -433,7 +411,6 @@ class Helpers {
     return value.toString();
   }
 
-  // PM2.5 (Permen LHK P.14/2020)
   static String getPM25Status(double? v) {
     if (v == null || v.isNaN || v.isInfinite) return 'DATA TIDAK DITERIMA';
     if (v < 0) return 'NILAI TIDAK VALID';
@@ -452,7 +429,6 @@ class Helpers {
     return AppColors.aqiHazardous;
   }
 
-  // PM10
   static String getPM10Status(double? v) {
     if (v == null || v.isNaN || v.isInfinite) return 'DATA TIDAK DITERIMA';
     if (v < 0) return 'NILAI TIDAK VALID';
@@ -471,7 +447,6 @@ class Helpers {
     return AppColors.aqiHazardous;
   }
 
-  // CO
   static String getCOStatus(double? v) {
     if (v == null || v.isNaN || v.isInfinite) return 'DATA TIDAK DITERIMA';
     if (v < 0) return 'NILAI TIDAK VALID';
@@ -490,7 +465,6 @@ class Helpers {
     return AppColors.aqiHazardous;
   }
 
-  // SO2 (Permen LHK P.14/2020)
   static String getSO2Status(double? v) {
     if (v == null || v.isNaN || v.isInfinite) return 'DATA TIDAK DITERIMA';
     if (v < 0) return 'NILAI TIDAK VALID';
@@ -509,7 +483,6 @@ class Helpers {
     return AppColors.aqiHazardous;
   }
 
-  // O3
   static String getO3Status(double? v) {
     if (v == null || v.isNaN || v.isInfinite) return 'DATA TIDAK DITERIMA';
     if (v < 0) return 'NILAI TIDAK VALID';
@@ -528,7 +501,6 @@ class Helpers {
     return AppColors.aqiHazardous;
   }
 
-  // NO2
   static String getNO2Status(double? v) {
     if (v == null || v.isNaN || v.isInfinite) return 'DATA TIDAK DITERIMA';
     if (v < 0) return 'NILAI TIDAK VALID';
@@ -547,7 +519,6 @@ class Helpers {
     return AppColors.aqiHazardous;
   }
 
-  // Temperature
   static String getTemperatureStatus(double? v) {
     if (v == null || v.isNaN || v.isInfinite) return 'DATA TIDAK DITERIMA';
     if (v < 0) return 'NILAI TIDAK VALID';
@@ -567,7 +538,6 @@ class Helpers {
     return AppColors.aqiUnhealthy;
   }
 
-  // Humidity
   static String getHumidityStatus(double? v) {
     if (v == null || v.isNaN || v.isInfinite) return 'DATA TIDAK DITERIMA';
     if (v < 0) return 'NILAI TIDAK VALID';
@@ -583,8 +553,6 @@ class Helpers {
     return AppColors.aqiUnhealthy;
   }
 
-  /// Warna kategori berdasarkan rentang batas masing-masing parameter
-  /// (sinkron dengan Room Card & kartu parameter di Room Detail).
   static Color getParameterValueColor(String parameter, double? value) {
     switch (parameter) {
       case 'aqi':
@@ -610,9 +578,6 @@ class Helpers {
     }
   }
 
-  // ============================================================
-  // DATE & TIME HELPERS
-  // ============================================================
   static String formatDateTime(DateTime dateTime, {String format = 'dd/MM/yyyy HH:mm'}) {
     return DateFormat(format).format(dateTime);
   }
@@ -773,19 +738,12 @@ class Helpers {
     };
   }
 
-  // ============================================================
-  // UI HELPERS
-  // ============================================================
   static String? _lastSnackMessage;
   static bool? _lastSnackIsError;
   static DateTime? _lastSnackTime;
   static const Duration _snackDuration = Duration(milliseconds: 2500);
 
-  /// Menampilkan SnackBar tanpa menumpuk antrean (anti-spam):
-  /// - Jika pesan identik baru saja tampil (< 2.5 detik, mis. hapus banyak item cepat),
-  ///   abaikan duplikatnya agar tidak spam atau berkedip berulang.
-  /// - Jika pesan berbeda (mis. habis hapus cepat lalu langsung edit), langsung
-  ///   bersihkan SnackBar lama dan tampilkan pesan baru seketika.
+  // Cegah spam SnackBar kalau pesan yang sama muncul dalam < 2.5 detik.
   static void showSnackBar(BuildContext context, String message, {bool isError = false}) {
     final now = DateTime.now();
     final isSameRecentMessage = _lastSnackMessage == message &&
@@ -803,7 +761,7 @@ class Helpers {
 
     final bgColor = isError ? AppColors.error : AppColors.success;
 
-    // Utamakan global overlay di atas Navigator agar SnackBar tidak tertutup Drawer.
+    // Pakai global overlay agar SnackBar tidak tertutup Drawer.
     final shownInOverlay = AppSnackBarOverlay.show(
       message: message,
       backgroundColor: bgColor,
@@ -813,7 +771,7 @@ class Helpers {
       return;
     }
 
-    // Fallback jika AppSnackBarOverlay belum terpasang (mis. saat widget test terisolasi).
+    // Fallback jika AppSnackBarOverlay belum terpasang.
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger == null) return;
     messenger.clearSnackBars();
@@ -848,9 +806,6 @@ class Helpers {
     Navigator.of(context, rootNavigator: true).pop();
   }
 
-  // ============================================================
-  // VALIDATION HELPERS
-  // ============================================================
   static bool isValidEmail(String email) {
     final emailRegex = RegExp(r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$');
     return emailRegex.hasMatch(email);
@@ -860,9 +815,6 @@ class Helpers {
     return password.length >= 8;
   }
 
-  // ============================================================
-  // STRING HELPERS
-  // ============================================================
   static String capitalize(String text) {
     if (text.isEmpty) return text;
     return text[0].toUpperCase() + text.substring(1).toLowerCase();
@@ -873,9 +825,6 @@ class Helpers {
     return '${text.substring(0, maxLength)}...';
   }
 
-  // ============================================================
-  // JSON HELPERS
-  // ============================================================
   static Map<String, dynamic> safeJsonDecode(String jsonString) {
     try {
       return jsonDecode(jsonString);
@@ -892,9 +841,6 @@ class Helpers {
     }
   }
 
-  // ============================================================
-  // NETWORK / COLOR HELPERS
-  // ============================================================
   static String formatBytes(int bytes) {
     if (bytes < 1024) return '$bytes B';
     if (bytes < 1048576) return '${(bytes / 1024).toStringAsFixed(1)} KB';
@@ -917,7 +863,6 @@ class Helpers {
     final data = room.currentData;
     final aqi = room.currentAQI;
 
-    // 0. NO DATA
     if (aqi == null || aqi.isNaN || aqi.isInfinite || aqi < 0) {
       recommendations.add('BELUM ADA DATA');
       recommendations.add(
@@ -927,25 +872,7 @@ class Helpers {
       return recommendations;
     }
 
-    // 1. AQI
-    // if (aqi <= 50) {
-    //   recommendations.add(
-    //       'ISPU: Aman untuk perkuliahan normal dengan durasi berapa pun. Tidak perlu tindakan khusus.');
-    // } else if (aqi <= 100) {
-    //   recommendations.add(
-    //       'ISPU: Perkuliahan tatap muka tetap aman. Pastikan ruangan bebas debu berlebih. Kelompok sensitif sebaiknya tidak duduk dekat jendela/sumber polusi.');
-    // } else if (aqi <= 200) {
-    //   recommendations.add(
-    //       'ISPU: Kurangi aktivitas fisik berat di ruangan. Nyalakan air purifier bila tersedia. Pertimbangkan memindahkan kelas ke ruangan dengan ventilasi lebih baik.');
-    // } else if (aqi <= 300) {
-    //   recommendations.add(
-    //       'ISPU: Wajib memakai masker di dalam ruangan. Nyalakan air purifier kecepatan maksimum. Batasi durasi tatap muka.');
-    // } else {
-    //   recommendations.add(
-    //       'ISPU: Tidak ada aktivitas akademik tatap muka. Alihkan seluruhnya ke daring.');
-    // }
 
-    // 2. PM2.5 (Permen LHK P.14/2020)
     final pm25 = data.pm25;
     if (pm25 != null) {
       if (pm25 < 0) {
@@ -969,7 +896,6 @@ class Helpers {
       }
     }
 
-    // 3. PM10
     final pm10 = data.pm10;
     if (pm10 != null) {
       if (pm10 < 0) {
@@ -993,7 +919,6 @@ class Helpers {
       }
     }
 
-    // 4. CO
     final co = data.co;
     if (co != null) {
       if (co < 0) {
@@ -1016,7 +941,6 @@ class Helpers {
       }
     }
 
-    // 5. SO2 (Permen LHK P.14/2020)
     final so2 = data.so2;
     if (so2 != null) {
       if (so2 < 0) {
@@ -1039,7 +963,6 @@ class Helpers {
       }
     }
 
-    // 6. NO2
     final no2 = data.no2;
     if (no2 != null) {
       if (no2 < 0) {
@@ -1062,7 +985,6 @@ class Helpers {
       }
     }
 
-    // 7. O3
     final o3 = data.o3;
     if (o3 != null) {
       if (o3 < 0) {
@@ -1085,7 +1007,6 @@ class Helpers {
       }
     }
 
-    // 8. Suhu
     final temp = data.temperature;
     if (temp != null) {
       if (temp < 0) {
@@ -1109,7 +1030,6 @@ class Helpers {
       }
     }
 
-    // 9. Kelembaban
     final humidity = data.humidity;
     if (humidity != null) {
       if (humidity < 0) {

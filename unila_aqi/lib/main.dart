@@ -25,7 +25,6 @@ import 'presentation/widgets/common/app_snackbar_overlay.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Initialize services
   await StorageService().init();
   await RoomPreferenceService().init();
   await NotificationService().init(
@@ -66,13 +65,11 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Initialize socket connection & auth state when app starts
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final authProvider = Provider.of<AuthProvider>(context, listen: false);
       authProvider.initialize();
 
       final roomProvider = Provider.of<RoomProvider>(context, listen: false);
-      // FIXED: catchError agar rejection dari initSocket tidak unhandled.
       roomProvider.initSocket().catchError((e) {
         debugPrint('❌ initSocket error: $e');
       });
@@ -92,8 +89,7 @@ class MyApp extends StatelessWidget {
       initialRoute: initialNotificationRoom == null
           ? defaultRoute
           : (hasValidAdminSession ? '/admin-dashboard' : '/dashboard'),
-      // Selalu bangun initial routes secara eksplisit agar initialRoute
-      // '/admin-dashboard' tidak otomatis menumpuk '/' (ModeSelectionScreen) di bawahnya.
+      // Bangun initial route secara eksplisit agar '/admin-dashboard' tidak menumpuk '/' di bawahnya.
       onGenerateInitialRoutes: (_) {
         if (initialNotificationRoom != null) {
           return [
@@ -137,17 +133,16 @@ class MyApp extends StatelessWidget {
         ];
       },
 
-      // ✅ Localization: dukung Bahasa Indonesia
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
       supportedLocales: const [
-        Locale('id', 'ID'), // Bahasa Indonesia
-        Locale('en', 'US'), // Fallback (opsional)
+        Locale('id', 'ID'),
+        Locale('en', 'US'),
       ],
-      locale: const Locale('id', 'ID'), // Default seluruh app ke Indonesia
+      locale: const Locale('id', 'ID'),
 
       routes: {
         '/': (context) => const ModeSelectionScreen(),
@@ -160,7 +155,6 @@ class MyApp extends StatelessWidget {
         '/admin/profile': (context) => const ProfileManagementScreen(),
         '/preferences/rooms': (context) => const RoomPreferencesScreen(),
       },
-      // Enable smooth scrolling
       scrollBehavior: const MaterialScrollBehavior().copyWith(
         physics: const BouncingScrollPhysics(),
       ),

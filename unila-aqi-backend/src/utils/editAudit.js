@@ -1,11 +1,5 @@
-/**
- * Audit formatting helpers for `lastEditedBy` and ChangeHistory `editedBy`:
- * - Uses the populated User's latest `name` (falling back to `username`) when the account still exists.
- * - Falls back to `*ByName` snapshot when the account has been deleted.
- * - When `includeAdminId` is true (Super Admin only) and the editor has an `adminId`
- *   (from populated User or `*ByAdminId` snapshot), appends ` (adminId)`.
- * - Always strips raw `*ByAdminId` fields so regular admins and guests never receive them.
- */
+// Format tampilan pengedit dari relasi User aktif atau fallback ke snapshot *ByName bila akun sudah dihapus.
+// Lampirkan (adminId) hanya untuk Super Admin dan selalu hapus field mentah *ByAdminId dari respons.
 function isSuperAdminReq(req) {
   return Boolean(req && req.user && req.user.role === 'super_admin');
 }

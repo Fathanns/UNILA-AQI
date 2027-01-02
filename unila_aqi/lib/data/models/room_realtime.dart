@@ -1,20 +1,14 @@
 import 'room.dart';
 
-/// Helper untuk memproses payload realtime (socket.io) yang berisi data ruangan.
-///
-/// Dipakai oleh RoomProvider, Kelola Ruangan, dan Detail Ruangan supaya
-/// semua layar memperbarui state dengan cara yang sama.
 class RoomRealtime {
   RoomRealtime._();
 
-  /// Ambil snapshot ruangan (`room`) dari payload, bila ada.
   static Map<String, dynamic>? snapshotOf(Map<String, dynamic> data) {
     final raw = data['room'];
     if (raw is Map) return Map<String, dynamic>.from(raw);
     return null;
   }
 
-  /// Ambil roomId dari payload. Mendukung `roomId` maupun `room.id`.
   static String? roomIdOf(Map<String, dynamic> data) {
     final direct = data['roomId']?.toString();
     if (direct != null && direct.isNotEmpty) return direct;
@@ -35,9 +29,7 @@ class RoomRealtime {
     return DateTime.tryParse(v.toString())?.toLocal();
   }
 
-  /// Gabungkan snapshot ke ruangan yang sudah ada.
-  /// Bila [current] null, dibuat Room baru dari snapshot.
-  /// Field yang tidak dikirim server dipertahankan dari [current].
+  // Field yang tidak dikirim server tetap dipertahankan dari data lama.
   static Room merge(Room? current, Map<String, dynamic> snap) {
     final id = (snap['id'] ?? snap['_id'] ?? current?.id)?.toString() ?? '';
     final cdRaw = snap['currentData'];

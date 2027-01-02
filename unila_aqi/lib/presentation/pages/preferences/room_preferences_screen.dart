@@ -263,7 +263,7 @@ class _RoomPreferencesScreenState extends State<RoomPreferencesScreen>
       ),
       body: Consumer<RoomProvider>(
         builder: (context, roomProvider, _) {
-          // Hanya menampilkan ruangan yang diizinkan tampil secara global oleh admin
+          // Hanya tampilkan ruangan yang diizinkan tampil secara global oleh admin.
           final allEligibleRooms = roomProvider.visibleRooms;
 
           return AnimatedBuilder(
@@ -288,14 +288,12 @@ class _RoomPreferencesScreenState extends State<RoomPreferencesScreen>
 
               return Column(
                 children: [
-                  // Header kontrol: Notifikasi + Pencarian + Counter & Aksi Cepat
                   Container(
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                     color: AppColors.surface,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Toggle Notifikasi Kualitas Udara
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 12,
@@ -360,7 +358,6 @@ class _RoomPreferencesScreenState extends State<RoomPreferencesScreen>
                         ),
                         const SizedBox(height: 12),
 
-                        // Search bar
                         TextField(
                           controller: _searchController,
                           onChanged: (_) => setState(() {}),
@@ -395,7 +392,6 @@ class _RoomPreferencesScreenState extends State<RoomPreferencesScreen>
                           ),
                         ),
                         const SizedBox(height: 10),
-                        // Tombol cepat Tampilkan Semua & Sembunyikan di bawah counter
                         Row(
                           children: [
                             Expanded(
@@ -473,7 +469,6 @@ class _RoomPreferencesScreenState extends State<RoomPreferencesScreen>
                     ),
                   ),
 
-                  // Daftar Gedung & Ruangan
                   Expanded(
                     child: totalRooms == 0
                         ? _buildEmptyState(

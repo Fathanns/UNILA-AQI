@@ -1,10 +1,4 @@
-/**
- * Lightweight in-memory TTL cache dengan in-flight request deduplication (coalescing).
- *
- * Dirancang untuk single-instance Node.js (PM2 fork mode) agar lonjakan request
- * serentak (mis. 500 sivitas membuka dashboard/grafik bersamaan) hanya menyentuh
- * MongoDB satu kali per TTL, sementara sisanya dijawab langsung dari RAM.
- */
+// Cache TTL in-memory dengan deduplikasi request in-flight untuk instance Node.js tunggal.
 
 const DEFAULT_MAX_ENTRIES = 500;
 const CLEANUP_INTERVAL_MS = 60 * 1000;
@@ -12,8 +6,8 @@ const CLEANUP_INTERVAL_MS = 60 * 1000;
 class MemoryCache {
   constructor({ maxEntries = DEFAULT_MAX_ENTRIES } = {}) {
     this._maxEntries = maxEntries;
-    this._store = new Map(); // key -> { value, expiresAt }
-    this._inFlight = new Map(); // key -> Promise
+    this._store = new Map();
+    this._inFlight = new Map();
 
     this._cleanupTimer = setInterval(() => this._purgeExpired(), CLEANUP_INTERVAL_MS);
     if (typeof this._cleanupTimer.unref === 'function') {
@@ -36,7 +30,7 @@ class MemoryCache {
   set(key, value, ttlMs) {
     if (!Number.isFinite(ttlMs) || ttlMs <= 0) return value;
 
-    // Jika penuh dan key baru, buang entri tertua agar pemakaian RAM tetap terkendali
+    // Jika kapasitas penuh pada key baru, buang entri tertua agar pemakaian RAM terkendali.
     if (!this._store.has(key) && this._store.size >= this._maxEntries) {
       this._purgeExpired();
       if (this._store.size >= this._maxEntries) {
@@ -54,10 +48,7 @@ class MemoryCache {
     return value;
   }
 
-  /**
-   * Ambil dari cache jika masih segar; jika belum ada, jalankan `loader` sekali saja
-   * untuk seluruh pemanggil konkuren pada `key` yang sama.
-   */
+  // Ambil nilai cache yang masih valid, atau jalankan loader sekali saja untuk pemanggil konkuren pada key sama.
   async getOrSet(key, ttlMs, loader) {
     const cached = this.get(key);
     if (cached !== undefined) {
@@ -72,7 +63,7 @@ class MemoryCache {
     const promise = Promise.resolve()
       .then(() => loader())
       .then((value) => {
-        // Hanya simpan ke cache jika key belum di-invalidate saat loader berjalan
+        // Hanya simpan ke cache jika key belum di-invalidate saat loader berjalan.
         if (this._inFlight.get(key) === promise) {
           this.set(key, value, ttlMs);
         }

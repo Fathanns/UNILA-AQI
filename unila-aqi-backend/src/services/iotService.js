@@ -8,7 +8,6 @@ const { calculateAQI } = require('../utils/aqiCalculator');
 const notificationService = require('./notificationService');
 const memoryCache = require('../utils/memoryCache');
 
-// Helper border — dipakai konsisten di semua log blok
 const BORDER_TOP = '┌────────────────────────────────────────────────────────────────────────────────────';
 const BORDER_BOTTOM = '└────────────────────────────────────────────────────────────────────────────────────';
 const SEPARATOR = '======================================================================================================================';
@@ -22,14 +21,12 @@ const LOG_TIME_FORMATTER = new Intl.DateTimeFormat('en-GB', {
   hour12: false,
 });
 
-/** "19:47:45" dalam WIB */
 function formatLogTime(date = new Date()) {
   const parts = LOG_TIME_FORMATTER.formatToParts(date);
   const pick = (type) => parts.find((p) => p.type === type)?.value ?? '00';
   return `${pick('hour')}:${pick('minute')}:${pick('second')}`;
 }
 
-/** "Senin, 18 November 2026" dalam WIB */
 function formatLogDate(date = new Date()) {
   return new Intl.DateTimeFormat('id-ID', {
     timeZone: LOG_TIME_ZONE,
@@ -40,21 +37,20 @@ function formatLogDate(date = new Date()) {
   }).format(date);
 }
 
-/** "19:47:45 WIB (Senin, 18 November 2026)" */
 function formatLogDateTime(date = new Date()) {
   return `${formatLogTime(date)} WIB (${formatLogDate(date)})`;
 }
 
-// Interval pengecekan aktif (probe HTTP) status semua device IoT di background
+// Interval probe HTTP otomatis ke semua perangkat IoT di background.
 const HEALTH_CHECK_INTERVAL_MS = 5 * 1000;
-// Timeout probe HTTP per percobaan (harus < HEALTH_CHECK_INTERVAL_MS agar tidak menumpuk)
+// Timeout probe harus lebih kecil dari HEALTH_CHECK_INTERVAL_MS agar siklus tidak menumpuk.
 const PROBE_TIMEOUT_MS = 3500;
-// Jeda singkat sebelum konfirmasi ulang saat probe gagal (mencegah kedipan offline sesaat)
+// Jeda singkat sebelum konfirmasi ulang agar gangguan sesaat tidak memicu status offline.
 const PROBE_RETRY_DELAY_MS = 400;
-// Grace period jika device baru saja mengirim push valid saat probe berlangsung
+// Masa tenggang jika perangkat baru saja mengirim push valid saat probe berlangsung.
 const RECENT_PUSH_GRACE_MS = 2500;
 
-// Parameter untuk pull on-demand (tombol refresh — cepat & responsif)
+// Parameter pull on-demand untuk tombol refresh.
 const PULL_TIMEOUT_MS = 2500;
 const PULL_MAX_ATTEMPTS = 1;
 const PULL_RETRY_DELAY_MS = 0;
@@ -95,12 +91,7 @@ function parseFieldList(rawParam) {
   );
 }
 
-/**
- * Terapkan filter query string `?fields=...` dan/atau `?exclude=...` yang dikonfigurasi
- * pada `device.apiEndpoint` (mis. `https://.../data/h18?exclude=so2,o3,no2` atau
- * `?fields=pm25,pm10,temperature,humidity`).
- * Key yang di-filter diset ke `null` sehingga konsisten antara push otomatis dan pull/refresh.
- */
+// Terapkan filter query ?fields atau ?exclude dari apiEndpoint agar hasil push dan pull konsisten.
 function applyEndpointFilter(apiEndpoint, data) {
   if (!data || typeof data !== 'object' || typeof apiEndpoint !== 'string' || !apiEndpoint.trim()) {
     return data;
@@ -142,10 +133,7 @@ function applyEndpointFilter(apiEndpoint, data) {
   return result;
 }
 
-/**
- * Normalisasi endpoint untuk pencocokan: lowercase, tanpa trailing slash dan tanpa query string.
- * Mengembalikan null bila string bukan URL yang valid.
- */
+// Normalisasi URL tanpa query string dan trailing slash untuk pencocokan endpoint.
 function normalizeEndpoint(raw) {
   if (typeof raw !== 'string' || !raw.trim()) return null;
   try {
@@ -157,7 +145,6 @@ function normalizeEndpoint(raw) {
   }
 }
 
-/** Bangun URL /health dari apiEndpoint untuk probe status cepat. */
 function buildHealthUrl(apiEndpoint) {
   if (typeof apiEndpoint !== 'string' || !apiEndpoint.trim()) return null;
   try {
@@ -168,7 +155,6 @@ function buildHealthUrl(apiEndpoint) {
   }
 }
 
-/** Segmen terakhir path (tanpa query/hash), lowercase. Tetap bekerja pada endpoint yang rusak. */
 function lastPathSegment(raw) {
   if (typeof raw !== 'string') return null;
   const withoutQuery = raw.trim().split(/[?#]/)[0];
@@ -199,16 +185,13 @@ class IoTService {
 
     this.io = io;
 
-    // Pengecekan aktif otomatis: probe endpoint semua device tiap 5 detik
-    // sehingga device yang di-suspend/down langsung berubah offline dan
-    // saat hidup kembali langsung berubah online secara otomatis.
+    // Jalankan probe berkala agar status online/offline perangkat langsung terdeteksi otomatis.
     this._healthTimer = setInterval(() => {
       this._runAutoHealthCheck().catch((e) =>
         console.error('❌ Auto health check error:', e.message)
       );
     }, HEALTH_CHECK_INTERVAL_MS);
 
-    // Jalankan sekali saat startup
     this._runAutoHealthCheck().catch(() => {});
 
     this.isRunning = true;
@@ -230,9 +213,6 @@ class IoTService {
     console.log('⏹️ IoT Service stopped');
   }
 
-  // ============================================================
-  // AUTH PUSH
-  // ============================================================
   verifySecret(provided) {
     const expected = process.env.INGEST_SECRET;
     if (!expected || typeof provided !== 'string') return false;
@@ -243,21 +223,12 @@ class IoTService {
     return crypto.timingSafeEqual(a, b);
   }
 
-  /**
-   * Header autentikasi untuk request keluar (health probe & pull on-demand) ke simulator IoT.
-   * Memakai `IOT_API_KEY` bila dikonfigurasi, atau fallback ke `INGEST_SECRET`
-   * agar hardening simulator bisa diaktifkan tanpa memecahkan pull/probe yang ada.
-   */
+  // Pakai IOT_API_KEY untuk request keluar ke perangkat, atau fallback ke INGEST_SECRET.
   _getDeviceRequestHeaders() {
     const apiKey = (process.env.IOT_API_KEY || process.env.INGEST_SECRET || '').trim();
     return apiKey ? { 'X-API-Key': apiKey } : {};
   }
 
-  /**
-   * Cari device berdasarkan endpoint.
-   * 1) Cocok persis (setelah normalisasi).
-   * 2) Bila tidak ada, cocok berdasarkan segmen terakhir URL, asalkan unik.
-   */
   async findDeviceByEndpoint(endpoint) {
     const target = normalizeEndpoint(endpoint);
     if (!target) return null;
@@ -268,9 +239,6 @@ class IoTService {
     );
   }
 
-  // ============================================================
-  // PUSH — jalur utama: device → backend
-  // ============================================================
   async ingestPush({ endpoint, data } = {}) {
     if (typeof endpoint !== 'string' || !endpoint.trim()) {
       this.stats.pushRejected++;
@@ -323,18 +291,13 @@ class IoTService {
     }
   }
 
-  // ============================================================
-  // PENERAPAN DATA KE RUANGAN (dipakai push dan pull)
-  // ============================================================
   async _applyDeviceReading(device, iotData, rooms = null) {
     const now = new Date();
     const deviceId = device._id.toString();
 
-    // Terapkan filter ?fields=... / ?exclude=... dari konfigurasi endpoint device
     const filteredData = applyEndpointFilter(device.apiEndpoint, iotData);
 
-    // Catat waktu push/pull sukses terakhir untuk mencegah race condition
-    // dengan probe health check yang mungkin sedang berjalan paralel.
+    // Catat waktu push/pull terakhir agar tidak bentrok dengan probe status yang berjalan paralel.
     this._lastPushByDeviceId.set(deviceId, now.getTime());
 
     await IoTDevice.updateOne(
@@ -345,7 +308,6 @@ class IoTService {
     device.lastUpdate = now;
     device.updatedAt = now;
 
-    // Broadcast status online + waktu update terbaru secara realtime
     this.broadcastDeviceStatus(device);
 
     const targets =
@@ -400,10 +362,10 @@ class IoTService {
       );
       memoryCache.invalidate('rooms:public');
 
-      // Broadcast lebih dulu agar layar terbarui secepat mungkin
+      // Siarkan update lebih dulu sebelum simpan SensorData agar UI langsung terbarui.
       this.broadcastRoomUpdate(room, 'iot', deviceName);
 
-      // Evaluasi & kirim FCM push notification jika ISPU >= 101 (non-blocking)
+      // Evaluasi notifikasi FCM secara non-blocking saat ISPU > 100.
       notificationService.evaluateAndNotify(room, aqiResult).catch((err) => {
         console.error('❌ FCM evaluate error:', err.message);
       });
@@ -467,9 +429,6 @@ class IoTService {
     );
   }
 
-  // ============================================================
-  // REALTIME — broadcast ke semua client (dashboard, kelola ruangan, detail, device IoT)
-  // ============================================================
   broadcastDeviceStatus(device) {
     if (!this.io || !device) return;
 
@@ -605,9 +564,6 @@ class IoTService {
     target.emit('dashboard-update', payload);
   }
 
-  // ============================================================
-  // AUTO HEALTH PROBE — deteksi otomatis online/offline setiap 5 detik
-  // ============================================================
   async _runAutoHealthCheck() {
     if (this._isCheckingStatus) return;
     this._isCheckingStatus = true;
@@ -620,13 +576,7 @@ class IoTService {
     }
   }
 
-  /**
-   * Satu percobaan probe HTTP ke endpoint device:
-   * - Coba GET /health terlebih dahulu (ringan & cepat).
-   * - Bila /health mengembalikan 404/405 (bukan simulator standar), fallback ke apiEndpoint.
-   * - Hanya dianggap online bila status 2xx dan respons JSON valid (bukan halaman HTML error/suspend).
-   * - Segala error jaringan, timeout, 4xx, atau 5xx (termasuk 503 Render suspended) → false.
-   */
+  // Probe /health lebih dulu lalu fallback ke apiEndpoint bila 404/405; hanya 2xx JSON yang dianggap online.
   async _probeDeviceOnce(device) {
     if (!device || !device.apiEndpoint) return false;
     const healthUrl = buildHealthUrl(device.apiEndpoint);
@@ -643,10 +593,10 @@ class IoTService {
           if (res.data && typeof res.data === 'object') {
             return true;
           }
-          // Respons HTML (mis. halaman suspend/proxy) bukan server IoT aktif
+          // Tolak respons non-JSON (seperti halaman HTML error/proxy).
           return false;
         }
-        // 5xx (termasuk 503 Render suspended) atau error lain selain 404/405 → langsung gagal
+        // Status selain 404/405 dianggap gagal tanpa perlu fallback ke apiEndpoint.
         if (res.status !== 404 && res.status !== 405) {
           return false;
         }
@@ -670,11 +620,7 @@ class IoTService {
     }
   }
 
-  /**
-   * Probe status online/offline dengan 1x konfirmasi ulang cepat (400 ms) bila
-   * percobaan pertama gagal. Mencegah kedipan offline sesaat akibat gangguan
-   * jaringan/proxy sementara, namun tetap cepat mendeteksi server suspended (<1 detik).
-   */
+  // Ulangi probe sekali setelah jeda singkat jika gagal agar gangguan sesaat tidak memicu offline.
   async probeDeviceOnline(device, { retryOnFail = true } = {}) {
     const firstOk = await this._probeDeviceOnce(device);
     if (firstOk || !retryOnFail) return firstOk;
@@ -683,12 +629,7 @@ class IoTService {
     return this._probeDeviceOnce(device);
   }
 
-  /**
-   * Dipakai oleh auto health check (tiap 5 detik), GET /api/iot-devices?live=true
-   * (saat halaman dibuka / tombol refresh AppBar), serta saat tambah/edit device.
-   * Diserialisasi lewat `_statusCheckChain` agar pengecekan otomatis dan manual
-   * tidak saling balapan menimpa status dengan data usang.
-   */
+  // Serialisasi pengecekan status lewat _statusCheckChain agar probe otomatis dan manual tidak saling menimpa.
   checkDeviceStatus(devices) {
     if (!devices || devices.length === 0) return Promise.resolve([]);
 
@@ -712,8 +653,7 @@ class IoTService {
       }))
     );
 
-    // Ambil status terbaru dari DB setelah probe selesai agar tidak menimpa
-    // pembaruan status yang baru saja terjadi dari push simulator.
+    // Baca ulang status terbaru dari database agar tidak menimpa pembaruan push yang masuk selama probe.
     const ids = devices.map((d) => d._id);
     const latestDocs = await IoTDevice.find({ _id: { $in: ids } })
       .select('_id status lastUpdate')
@@ -733,9 +673,7 @@ class IoTService {
       const currentStatus = latestStatusById.get(id) ?? d.status;
       const lastPushAt = this._lastPushByDeviceId.get(id) || 0;
 
-      // Bila probe gagal namun device baru saja mengirim push valid saat probe
-      // berlangsung (atau dalam 2.5 detik terakhir), pertahankan status online
-      // agar tidak terjadi kedipan offline → online sepersekian milidetik.
+      // Pertahankan status online jika perangkat baru saja mengirim push valid saat probe berlangsung.
       let effectiveOnline = isOnline;
       if (
         !effectiveOnline &&
@@ -780,9 +718,6 @@ class IoTService {
     return updates;
   }
 
-  // ============================================================
-  // PULL ON-DEMAND — dipakai tombol refresh
-  // ============================================================
   async _getWithRetry(url, timeoutMs = PULL_TIMEOUT_MS) {
     const headers = this._getDeviceRequestHeaders();
     let lastError;
@@ -799,10 +734,7 @@ class IoTService {
     throw lastError;
   }
 
-  /**
-   * Tarik data dari device sekali. Bila gagal dijangkau (suspended/down/timeout/error),
-   * langsung tandai offline dan broadcast status agar UI langsung terbarui.
-   */
+  // Tarik data secara on-demand dan langsung tandai offline jika perangkat gagal dijangkau.
   async pullDevice(device, rooms = null) {
     const base = { deviceName: device.name, endpoint: device.apiEndpoint };
 
@@ -867,7 +799,7 @@ class IoTService {
     }
   }
 
-  /** Alias untuk kompatibilitas (dipanggil dari socket 'request-refresh'). */
+  // Alias kompatibilitas untuk event socket 'request-refresh'.
   async pollAllIoTDevices() {
     return this.forcePollAll();
   }
@@ -899,9 +831,6 @@ class IoTService {
     }
   }
 
-  // ============================================================
-  // LOGGING — cetak langsung per push (tanpa batching 1.2 detik)
-  // ============================================================
   _printPushLog(r) {
     console.log(' ');
     console.log(`📥 Push received: ${r.deviceName} (${r.endpoint})`);
@@ -924,7 +853,6 @@ class IoTService {
     console.log(`\n${SEPARATOR}\n`);
   }
 
-  // Dipakai khusus untuk pull on-demand (forcePollAll / forceUpdateRoom)
   _printBatch(results) {
     const total = results.length;
     const successful = results.filter((r) => r.success).length;

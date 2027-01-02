@@ -1,9 +1,6 @@
 const http = require('http');
 const crypto = require('crypto');
 
-// ============================================================
-// KONFIGURASI SIMULATOR STANDALONE — SIMULATOR BERBAHAYA
-// ============================================================
 const DEVICE_ID = 'berbahaya';
 const ROOM_NAME = 'Simulator Berbahaya';
 const CATEGORY_KEY = 'berbahaya';
@@ -12,13 +9,12 @@ const DEFAULT_PORT = 3010;
 const PORT = Number(process.env.PORT || process.env.IOT_PORT || DEFAULT_PORT);
 const HOST = '0.0.0.0';
 
-const GENERATE_INTERVAL_MS = 1000; // Generate data setiap 1 detik
-const PUSH_INTERVAL_MS = 5000;     // Cek & push ke backend setiap 5 detik
+const GENERATE_INTERVAL_MS = 1000;
+const PUSH_INTERVAL_MS = 5000;
 const PUSH_TIMEOUT_MS = 8000;
-const FREEZE_PROBABILITY = 0.05;   // 5% peluang data tidak di-generate (freeze) pada siklus 5 detik
+const FREEZE_PROBABILITY = 0.05;
 
-// Rentang konsentrasi polutan (µg/m³) sesuai breakpoint Permen LHK No. P.14/2020
-// Batas bawah dibuat ketat di atas ambang bawah segmen agar kategori ISPU tidak turun.
+// Rentang polutan (µg/m³) mengacu pada Permen LHK No. P.14/2020 agar kategori ISPU tetap sesuai.
 const POLLUTANT_RANGES = {
   pm25: [250.5, 500],
   pm10: [421, 500],
@@ -28,14 +24,12 @@ const POLLUTANT_RANGES = {
   no2:  [2261, 3000],
 };
 
-// Sisi rentang suhu & kelembaban yang dipilih acak pada setiap siklus generate (1 detik)
 const TEMP_MODES = ['dingin', 'panas'];
 const HUM_MODES = ['kurang_lembab', 'lembab'];
 
 const INGEST_URL = process.env.INGEST_URL || '';
 const INGEST_SECRET = process.env.INGEST_SECRET || '';
-// Kunci autentikasi endpoint simulator (X-API-Key).
-// Memakai IOT_API_KEY bila diset, atau fallback ke INGEST_SECRET agar selaras dengan backend.
+// Fallback ke INGEST_SECRET jika IOT_API_KEY tidak diset.
 const API_KEY = (process.env.IOT_API_KEY || INGEST_SECRET || '').trim();
 
 const RAW_CORS_ORIGIN = (process.env.SIMULATOR_CORS_ORIGIN || '').trim();
@@ -44,8 +38,8 @@ const ALLOWED_ORIGINS =
     ? new Set(RAW_CORS_ORIGIN.split(',').map((o) => o.trim()).filter(Boolean))
     : null;
 
-const MAX_BODY_BYTES = 16 * 1024; // 16 KB
-const RATE_LIMIT_WINDOW_MS = 60 * 1000; // 1 menit
+const MAX_BODY_BYTES = 16 * 1024;
+const RATE_LIMIT_WINDOW_MS = 60 * 1000;
 const RATE_LIMIT_PUBLIC_MAX = Number(process.env.SIMULATOR_RATE_LIMIT_MAX || 60);
 const RATE_LIMIT_AUTH_MAX = Number(process.env.SIMULATOR_AUTH_RATE_LIMIT_MAX || 180);
 const RATE_LIMIT_MAX_ENTRIES = 5000;
@@ -53,16 +47,13 @@ const RATE_LIMIT_MAX_ENTRIES = 5000;
 const DAY_NAMES = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 const SENSOR_KEYS = ['pm25', 'pm10', 'co', 'so2', 'o3', 'no2', 'temperature', 'humidity'];
 
-// ============================================================
-// UTILITAS WAKTU WIB (UTC+7) & RANDOM
-// ============================================================
 function getWIBTimeInfo(date = new Date()) {
   const wib = new Date(date.getTime() + 7 * 60 * 60 * 1000);
-  const dayIndex = wib.getUTCDay(); // 0 = Minggu .. 6 = Sabtu
+  const dayIndex = wib.getUTCDay();
   const hours = wib.getUTCHours();
   const minutes = wib.getUTCMinutes();
   const seconds = wib.getUTCSeconds();
-  const slotIndex = hours * 2 + (minutes >= 30 ? 1 : 0); // 0..47
+  const slotIndex = hours * 2 + (minutes >= 30 ? 1 : 0);
   const slotStartMin = minutes >= 30 ? '30' : '00';
   const slotEndMin = minutes >= 30 ? '59' : '29';
   const hh = String(hours).padStart(2, '0');
@@ -98,9 +89,6 @@ function pickRandom(list) {
   return list[Math.floor(Math.random() * list.length)];
 }
 
-// ============================================================
-// STATE SIMULATOR (KATEGORI TETAP, TANPA CSV)
-// ============================================================
 const state = {
   currentData: null,
   lastPushedData: null,
@@ -119,9 +107,6 @@ const state = {
   },
 };
 
-// ============================================================
-// GENERATOR DATA SENSOR (TANPA FIELD AQI)
-// ============================================================
 function generateTemperature(mode) {
   switch (mode) {
     case 'panas':
@@ -182,10 +167,6 @@ function tickGenerate() {
   state.lastGeneratedAt = state.currentData.timestamp;
 }
 
-// ============================================================
-// FILTER PARAMETER OPSIONAL (?fields=... / ?exclude=...)
-// Memungkinkan pengujian data null pada parameter tertentu
-// ============================================================
 function filterSensorData(data, fieldsParam, excludeParam) {
   const result = { ...data };
 
@@ -220,9 +201,6 @@ function filterSensorData(data, fieldsParam, excludeParam) {
   return result;
 }
 
-// ============================================================
-// CHANGE DETECTION (EXACT EQUALITY) & PUSH KE BACKEND (5 DETIK)
-// ============================================================
 function hasDataChanged(current, last) {
   if (!last) return true;
   for (const key of SENSOR_KEYS) {
@@ -308,11 +286,9 @@ async function runPushCycle() {
       console.log(`❌ [${DEVICE_ID}] PUSH error: ${err.message}`);
     }
   } else {
-    // Mode lokal tanpa INGEST_URL: tetap catat snapshot agar deteksi perubahan konsisten
     state.lastPushedData = snapshot;
   }
 
-  // Tentukan apakah siklus 5 detik berikutnya masuk mode freeze (5% peluang)
   const willFreeze = Math.random() < FREEZE_PROBABILITY;
   state.isFrozen = willFreeze;
   if (willFreeze) {
@@ -321,9 +297,6 @@ async function runPushCycle() {
   }
 }
 
-// ============================================================
-// KEAMANAN HTTP (AUTH X-API-KEY, CORS TERBATAS, RATE LIMIT)
-// ============================================================
 function verifyApiKey(req) {
   if (!API_KEY) return false;
   const raw = req.headers['x-api-key'];
@@ -348,7 +321,7 @@ function isTrustedLocalProxy(remoteAddress) {
 
 function getClientIp(req) {
   const remote = req.socket?.remoteAddress || 'unknown';
-  // Hanya percaya header proxy (Cloudflare Tunnel) bila koneksi TCP berasal dari loopback lokal.
+  // Hanya percaya header proxy jika koneksi datang dari loopback lokal.
   if (isTrustedLocalProxy(remote)) {
     const cfIp = req.headers['cf-connecting-ip'];
     if (typeof cfIp === 'string' && cfIp.trim()) {
@@ -371,7 +344,7 @@ function checkRateLimit(clientIp, isAuthenticated) {
   let entry = rateLimitStore.get(bucketKey);
 
   if (!entry || now >= entry.resetAt) {
-    // Batasi ukuran Map agar memori tetap aman di bawah batas PM2 (150M).
+    // Batasi ukuran Map agar pemakaian memori tetap terkendali.
     if (!entry && rateLimitStore.size >= RATE_LIMIT_MAX_ENTRIES) {
       for (const [k, v] of rateLimitStore.entries()) {
         if (now >= v.resetAt) rateLimitStore.delete(k);
@@ -413,7 +386,7 @@ function buildBaseHeaders(req, extraHeaders = {}) {
     ...extraHeaders,
   };
 
-  // Tidak membuka Access-Control-Allow-Origin: * secara default (akses server-to-server).
+  // Tidak membuka CORS wildcard secara default karena aksesnya server-to-server.
   const origin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
   if (origin && ALLOWED_ORIGINS && ALLOWED_ORIGINS.has(origin)) {
     headers['Access-Control-Allow-Origin'] = origin;
@@ -437,9 +410,6 @@ function sendJson(req, res, statusCode, data, extraHeaders = {}) {
   res.end(req.method === 'HEAD' ? undefined : payload);
 }
 
-// ============================================================
-// HTTP SERVER STANDALONE (1 KATEGORI = 1 ENDPOINT)
-// ============================================================
 const server = http.createServer((req, res) => {
   let parsedUrl;
   try {
@@ -511,7 +481,6 @@ const server = http.createServer((req, res) => {
     if (bodyTooLarge || res.headersSent || res.writableEnded) return;
 
     try {
-      // GET/HEAD /health — respons minimal agar tidak membocorkan detail internal
       if (normalizedPath === '/health' && (method === 'GET' || method === 'HEAD')) {
         return sendJson(req, res, 200, {
           status: 'ok',
@@ -519,7 +488,6 @@ const server = http.createServer((req, res) => {
         });
       }
 
-      // GET /data/<DEVICE_ID> (wajib header X-API-Key, case-insensitive pada path)
       if (normalizedPath === `/data/${DEVICE_ID}` && method === 'GET') {
         if (!isAuthorized) {
           return sendJson(req, res, 401, {
@@ -580,7 +548,6 @@ const server = http.createServer((req, res) => {
         });
       }
 
-      // GET /status atau /status/<DEVICE_ID> (wajib header X-API-Key)
       if ((normalizedPath === '/status' || normalizedPath === `/status/${DEVICE_ID}`) && method === 'GET') {
         if (!isAuthorized) {
           return sendJson(req, res, 401, {
@@ -612,7 +579,6 @@ const server = http.createServer((req, res) => {
         });
       }
 
-      // POST /force-update atau /force-update/<DEVICE_ID> (wajib header X-API-Key)
       if ((normalizedPath === '/force-update' || normalizedPath === `/force-update/${DEVICE_ID}`) && method === 'POST') {
         if (!isAuthorized) {
           return sendJson(req, res, 401, {
@@ -651,9 +617,6 @@ const server = http.createServer((req, res) => {
 server.headersTimeout = 10000;
 server.requestTimeout = 15000;
 
-// ============================================================
-// STARTUP
-// ============================================================
 state.currentData = generateSensorReading();
 state.lastGeneratedAt = state.currentData.timestamp;
 

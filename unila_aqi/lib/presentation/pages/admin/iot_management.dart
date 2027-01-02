@@ -51,9 +51,6 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
     _subscribeRealtime();
   }
 
-  // ============================================================
-  // REALTIME — update status online/offline & CRUD device instan via socket
-  // ============================================================
   void _subscribeRealtime() {
     if (!_socketService.isConnected && !_socketService.isConnecting) {
       _socketService.connect();
@@ -160,8 +157,7 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
       } catch (_) {}
     }
 
-    // Jika payload tidak membawa apiEndpoint (mis. event publik saat socket
-    // sedang transisi reconnect admin), muat ulang dari endpoint REST terautentikasi.
+    // Muat ulang lewat REST jika payload socket tidak membawa apiEndpoint saat transisi reconnect.
     _loadData();
   }
 
@@ -283,7 +279,6 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
             return name.contains(trimmed) || description.contains(trimmed);
           }).toList();
 
-    // ✅ URUTAN: alfabetis A-Z berdasarkan nama device IoT (case-insensitive).
     filtered.sort((a, b) {
       final cmpName = a.name.toLowerCase().compareTo(b.name.toLowerCase());
       if (cmpName != 0) return cmpName;
@@ -416,9 +411,6 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
     );
   }
 
-  // ============================================================
-  // WIDGETS — selaras dengan Profil Admin
-  // ============================================================
 
   Widget _buildHeaderCard() {
     return Container(
@@ -1093,9 +1085,6 @@ class _IoTManagementScreenState extends State<IoTManagementScreen> {
   }
 }
 
-// ============================================================
-// ADD / EDIT IOT DEVICE SCREEN (TIDAK BERUBAH)
-// ============================================================
 class AddEditIoTDeviceScreen extends StatefulWidget {
   final IoTDevice? device;
   final VoidCallback onDeviceSaved;

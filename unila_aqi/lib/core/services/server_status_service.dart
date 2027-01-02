@@ -13,8 +13,7 @@ class ServerStatusService {
   final SocketService _socket = SocketService();
   final Connectivity _connectivity = Connectivity();
 
-  /// `null` = belum pernah cek, `true` = online, `false` = offline.
-  /// Di-notify setiap kali status berubah.
+  // null = belum dicek, true = online, false = offline.
   final ValueNotifier<bool?> status = ValueNotifier<bool?>(null);
 
   bool _checking = false;
@@ -32,21 +31,17 @@ class ServerStatusService {
   }
 
   void _initReactiveListeners() {
-    // 1. Sinkronkan instan dengan hasil request HTTP di ApiService
-    //    (tanpa memicu checkNow() tambahan saat gagal agar tidak terjadi storm)
     ApiService.onServerStatusHint = (bool online) {
       _setStatus(online);
     };
     ApiService.isServerOfflineHint = () => status.value == false;
 
-    // 2. Pantau perubahan jaringan smartphone secara real-time (Wi-Fi / Seluler)
     _connectivity.checkConnectivity().then(_handleConnectivityResults);
     _connectivitySub = _connectivity.onConnectivityChanged.listen(
       _handleConnectivityResults,
       onError: (_) {},
     );
 
-    // 3. Sinkronkan instan dengan status WebSocket
     if (_socket.isConnected) {
       _setStatus(true);
     }
@@ -57,7 +52,7 @@ class ServerStatusService {
         if (!_hasNetwork) {
           _setStatus(false);
         } else if (status.value == true) {
-          // Hanya verifikasi saat sebelumnya memang online (cegah loop saat server mati)
+          // Verifikasi hanya saat sebelumnya online agar tidak looping ketika server mati.
           checkNow(ignoreThrottle: true);
         }
       }
@@ -70,19 +65,17 @@ class ServerStatusService {
     _hasNetwork = hasNet;
 
     if (!hasNet) {
-      // Internet HP baru saja dimatikan → lampu langsung merah seketika
       _recoveryRetryTimer?.cancel();
       _setStatus(false);
       return;
     }
 
-    // Internet HP baru saja menyala → langsung cek server + sambungkan socket
     if (wasOffline || status.value != true) {
       checkNow(ignoreThrottle: true).then((online) {
         if (online) {
           _socket.ensureConnected();
         } else {
-          // DHCP / DNS seluler kadang butuh ~900ms untuk siap setelah aktif
+          // Tunggu sebentar karena DHCP/DNS seluler kadang belum siap sesaat setelah jaringan aktif.
           _recoveryRetryTimer?.cancel();
           _recoveryRetryTimer = Timer(const Duration(milliseconds: 900), () {
             if (_hasNetwork && status.value != true) {
@@ -100,15 +93,13 @@ class ServerStatusService {
     final previous = status.value;
     if (previous != online) {
       status.value = online;
-      // Hanya paksa reconnect socket saat transisi baru menjadi online
+      // Paksa reconnect socket hanya saat transisi dari offline ke online.
       if (online && !_socket.isConnected && !_socket.isConnecting) {
         _socket.ensureConnected();
       }
     }
   }
 
-  /// Dipanggil oleh ServerStatusIndicator saat mounted agar polling terpusat
-  /// hanya berjalan satu timer untuk seluruh aplikasi.
   void attach({Duration pollInterval = const Duration(seconds: 5)}) {
     _activeListeners++;
     if (_pollTimer == null || !_pollTimer!.isActive) {
@@ -123,7 +114,6 @@ class ServerStatusService {
     }
   }
 
-  /// Dipanggil oleh ServerStatusIndicator saat dispose.
   void detach() {
     _activeListeners = (_activeListeners - 1).clamp(0, 1000);
     if (_activeListeners == 0) {
@@ -132,20 +122,16 @@ class ServerStatusService {
     }
   }
 
-  /// Lakukan health check segera dengan single-flight + throttle
-  /// agar tidak pernah menumpuk request atau menyebabkan frame drop.
   Future<bool> checkNow({bool ignoreThrottle = false}) async {
     if (!_hasNetwork) {
       _setStatus(false);
       return false;
     }
 
-    // Single-flight: jangan pernah tumpuk 2 health check bersamaan
     if (_checking) {
       return status.value ?? false;
     }
 
-    // Throttle ringan (1.5 detik) untuk panggilan otomatis
     final now = DateTime.now();
     if (!ignoreThrottle &&
         _lastCheckAt != null &&
@@ -167,7 +153,6 @@ class ServerStatusService {
     }
   }
 
-  /// Dipakai internal untuk testing / logging.
   bool get isChecking => _checking;
 
   void dispose() {

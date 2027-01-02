@@ -1,19 +1,16 @@
 class AppConstants {
-  // API Configuration
-  static const String apiBaseUrl = 'https://api.vynsx.my.id/api'; // For Android emulator
+  static const String apiBaseUrl = 'https://api.vynsx.my.id/api';
   
-  static const String socketUrl = 'https://api.vynsx.my.id'; // WebSocket URL
+  static const String socketUrl = 'https://api.vynsx.my.id';
   
-  // App Information
   static const String appName = 'JTE Air Quality Index';
   static const String appVersion = '1.0.0';
   static const String appDescription = 'Sistem Monitoring Kualitas Udara JTE';
   
-  // Time Intervals
-  static const int autoRefreshInterval = 60; // seconds
-  static const int socketReconnectInterval = 5000; // milliseconds
+  static const int autoRefreshInterval = 60; // dalam detik
+  static const int socketReconnectInterval = 5000; // dalam milidetik
   
-  // AQI Thresholds — Permen LHK No. P.14/MENLHK/SETJEN/KUM.1/7/2020
+  // Ambang batas ISPU mengacu pada Permen LHK No. P.14/MENLHK/SETJEN/KUM.1/7/2020.
   static const Map<String, dynamic> aqiThresholds = {
     'good': {'min': 0, 'max': 50, 'color': '#28A745'},
     'moderate': {'min': 51, 'max': 100, 'color': '#2196F3'},
@@ -22,7 +19,7 @@ class AppConstants {
     'dangerous': {'min': 301, 'max': 500, 'color': '#37474F'},
   };
   
-  // Parameter Ranges — Permen LHK No. P.14/MENLHK/SETJEN/KUM.1/7/2020
+  // Rentang parameter polutan mengacu pada Permen LHK No. P.14/MENLHK/SETJEN/KUM.1/7/2020, ditambah rentang suhu dan kelembapan.
   static const Map<String, dynamic> paramRanges = {
     'pm25': {
       'good': {'min': 0, 'max': 15.5},
@@ -80,7 +77,6 @@ class AppConstants {
     },
   };
   
-  // Health Recommendations
   static const Map<String, String> healthRecommendations = {
     'good': 'Kualitas udara sangat baik. Dapat beraktivitas seperti biasa.',
     'moderate': 'Kualitas udara cukup baik. Kelompok sensitif mungkin terpengaruh.',

@@ -12,7 +12,7 @@ const {
 } = require('../controllers/adminUserController');
 const { authMiddleware, superAdminMiddleware } = require('../middleware/authMiddleware');
 
-// Seluruh endpoint manajemen admin hanya dapat diakses oleh Super Admin
+// Seluruh endpoint manajemen admin hanya dapat diakses oleh Super Admin.
 router.use(authMiddleware, superAdminMiddleware);
 
 router.get('/', listAdminUsers);

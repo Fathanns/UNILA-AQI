@@ -40,12 +40,7 @@ const {
   aqiToNO2,
 } = require('../utils/aqiCalculator');
 
-// ============================================================
-// Helper: resolve NAMA device IoT dari room.iotDeviceId
-// ============================================================
-// Catatan: `iotDeviceId` pada Room disimpan sebagai String (bukan ObjectId),
-// jadi `populate()` tidak bisa dipakai — kita resolve manual lewat map.
-// Hasil (null) berarti ruangan belum dikaitkan dengan device apapun.
+// Resolve nama perangkat secara manual karena iotDeviceId di Room bertipe String, bukan ObjectId.
 async function resolveDeviceName(deviceId) {
   if (!deviceId) return null;
   try {
@@ -56,7 +51,6 @@ async function resolveDeviceName(deviceId) {
   }
 }
 
-/** Tambahkan field `iotDeviceName` ke object room (non-destructive). */
 function withDeviceName(roomObj, deviceNameById) {
   const deviceId = roomObj.iotDeviceId ? roomObj.iotDeviceId.toString() : null;
   roomObj.iotDeviceName = deviceId ? deviceNameById.get(deviceId) ?? null : null;
@@ -71,8 +65,7 @@ const broadcastRoomUpdate = async (
   preResolvedDeviceName = undefined
 ) => {
   if (io) {
-    // ✅ Sertakan nama device agar UI bisa langsung menampilkan nama,
-    // bukan menunggu reload (hindari query duplikat jika sudah di-resolve).
+    // Gunakan nama perangkat yang sudah di-resolve agar tidak memicu query duplikat.
     const iotDeviceName =
       preResolvedDeviceName !== undefined
         ? preResolvedDeviceName
@@ -153,8 +146,7 @@ const broadcastRoomUpdate = async (
       io.to('super_admins').emit('room-updated', superAdminUpdateData);
       io.to('super_admins').emit('dashboard-room-updated', superAdminUpdateData);
 
-      // Saat ruangan baru saja disembunyikan, kirim sinyal minimal tanpa angka sensor
-      // agar dashboard pengunjung langsung menyembunyikan kartu & melepas topik FCM.
+      // Kirim sinyal minimal tanpa data sensor agar klien pengunjung menyembunyikan kartu dan melepas topik FCM.
       if (action === 'visibility-updated') {
         const hiddenNotice = {
           action: 'visibility-updated',
@@ -209,10 +201,7 @@ const broadcastRoomUpdate = async (
   }
 };
 
-// GET all rooms
-// ✅ FIXED: sertakan `iotDeviceName` agar halaman Kelola Ruangan bisa
-// menampilkan NAMA device yang dikaitkan (bukan label generik "Device IoT").
-// Hanya 2 query paralel, jadi tidak menambah latency berarti.
+// Ambil daftar perangkat paralel untuk melampirkan iotDeviceName pada tiap ruangan.
 router.get('/', optionalAdminMiddleware, async (req, res) => {
   try {
     const includeAdminId = isSuperAdminReq(req);
@@ -249,14 +238,7 @@ router.get('/', optionalAdminMiddleware, async (req, res) => {
   }
 });
 
-// ============================================================
-// DEMO ENDPOINTS — untuk sidang/demo agar dosen bisa melihat
-// semua kategori AQI (termasuk "Tidak Sehat" s/d "Berbahaya")
-// secara deterministik tanpa menunggu random.
-// ============================================================
-
-// POST /demo-cycle — set beberapa ruangan ke kategori berbeda sekaligus.
-// Berguna untuk menunjukkan semua warna AQI dalam 1 dashboard.
+// Endpoint demo untuk mengisi beberapa ruangan dengan kategori AQI berbeda sekaligus.
 router.post('/demo-cycle', authMiddleware, adminMiddleware, async (req, res) => {
   try {
     const targets = [
@@ -350,7 +332,7 @@ router.post('/demo-cycle', authMiddleware, adminMiddleware, async (req, res) => 
   }
 });
 
-// POST /demo-aqi — set 1 ruangan ke AQI tertentu (persist sampai reset)
+// Set satu ruangan ke nilai AQI tertentu dalam mode demo hingga direset.
 router.post('/:id/demo-aqi', authMiddleware, adminMiddleware, async (req, res) => {
   try {
     const { targetAqi } = req.body;
@@ -432,8 +414,7 @@ router.post('/:id/demo-aqi', authMiddleware, adminMiddleware, async (req, res) =
   }
 });
 
-// POST /:id/reset-demo — matikan demoMode, room akan di-update normal
-// oleh iotService pada tick berikutnya
+// Matikan demoMode agar ruangan kembali diperbarui otomatis oleh iotService.
 router.post('/:id/reset-demo', authMiddleware, adminMiddleware, async (req, res) => {
   try {
     const room = await Room.findById(req.params.id);
@@ -455,11 +436,6 @@ router.post('/:id/reset-demo', authMiddleware, adminMiddleware, async (req, res)
   }
 });
 
-// ============================================================
-// ROUTE UMUM
-// ============================================================
-
-// GET change history of a room (admin only)
 router.get('/:id/history', authMiddleware, adminMiddleware, async (req, res) => {
   try {
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
@@ -516,7 +492,6 @@ router.get('/:id/history', authMiddleware, adminMiddleware, async (req, res) => 
   }
 });
 
-// GET single room
 router.get('/:id', optionalAdminMiddleware, async (req, res) => {
   try {
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
@@ -538,7 +513,6 @@ router.get('/:id', optionalAdminMiddleware, async (req, res) => {
       });
     }
 
-    // ✅ Konsisten dengan GET / — sertakan nama device & audit metadata.
     const roomObj = await attachSingleAuditMetadata(
       formatLastEdited(room, { includeAdminId }),
       { entityType: 'room', includeAdminId }
@@ -557,7 +531,6 @@ router.get('/:id', optionalAdminMiddleware, async (req, res) => {
   }
 });
 
-// POST create room (admin only)
 router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
   try {
     const { name, buildingId, iotDeviceId } = req.body;
@@ -611,7 +584,7 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
       building: buildingId,
       buildingName: building.name,
       iotDeviceId: iotDeviceId,
-      currentAQI: null,        // ✅ no_data sampai poll pertama
+      currentAQI: null,
       currentData: {
         pm25: null, pm10: null, co: null,
         so2: null, o3: null, no2: null,
@@ -665,7 +638,6 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
   }
 });
 
-// PUT update room (admin only)
 router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
   try {
     const { name, buildingId, iotDeviceId, expectedLastEditedAt } = req.body;
@@ -711,8 +683,7 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
     const nextIotDeviceId =
       iotDeviceId !== undefined ? iotDeviceId : (room.iotDeviceId || null);
 
-    // Opsi A: bila hasil perubahan sudah sama persis dengan kondisi database saat ini,
-    // anggap sukses tanpa menimpa lastEditedBy dan tanpa mencatat riwayat duplikat.
+    // Anggap sukses tanpa mengubah lastEditedBy atau menambah riwayat bila data identik.
     if (
       nextName === room.name &&
       nextBuildingId === currentBuildingId &&
@@ -737,7 +708,7 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       });
     }
 
-    // Fast-path optimistic lock: tolak jika admin lain sudah mengubah ruangan ini
+    // Tolak lebih awal jika data ruangan sudah diubah admin lain sejak form dibuka.
     if (
       expected.provided &&
       !expected.invalid &&
@@ -758,7 +729,6 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       );
     }
 
-    // Validasi keberadaan IoTDevice jika device diubah/dikirim
     if (iotDeviceId !== undefined) {
       if (!mongoose.Types.ObjectId.isValid(iotDeviceId)) {
         return res.status(400).json({
@@ -1069,7 +1039,6 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
   }
 });
 
-// PUT toggle visibilitas ruangan di dashboard (admin only)
 router.put('/:id/visibility', authMiddleware, adminMiddleware, async (req, res) => {
   try {
     const { isVisibleOnDashboard } = req.body;
@@ -1096,7 +1065,7 @@ router.put('/:id/visibility', authMiddleware, adminMiddleware, async (req, res) 
     const currentVisible = existingRoom.isVisibleOnDashboard !== false;
     const visibilityChanged = currentVisible !== isVisibleOnDashboard;
 
-    // Opsi A: bila visibilitas sudah sesuai, tidak perlu menulis ulang / membuat riwayat duplikat
+    // Abaikan pembaruan jika visibilitas ruangan sudah sama dengan nilai yang diminta.
     if (!visibilityChanged) {
       const includeAdminId = isSuperAdminReq(req);
       const roomObj = await attachSingleAuditMetadata(
@@ -1199,7 +1168,7 @@ router.put('/:id/visibility', authMiddleware, adminMiddleware, async (req, res) 
       data: roomObj
     });
 
-    // Broadcast secara non-blocking agar respons HTTP ke pengirim langsung kembali
+    // Broadcast secara non-blocking agar respons HTTP ke pengirim langsung kembali.
     if (io) {
       broadcastRoomUpdate(
         io,
@@ -1220,7 +1189,6 @@ router.put('/:id/visibility', authMiddleware, adminMiddleware, async (req, res) 
   }
 });
 
-// DELETE room (admin only) — cascade delete seluruh riwayat SensorData ruangan
 router.delete('/:id', authMiddleware, adminMiddleware, async (req, res) => {
   try {
     const io = req.app.get('socketio');
@@ -1238,8 +1206,7 @@ router.delete('/:id', authMiddleware, adminMiddleware, async (req, res) => {
       buildingName: room.buildingName
     };
 
-    // Hapus dokumen ruangan lebih dulu agar tidak ada push IoT baru yang masuk
-    // saat proses penghapusan riwayat SensorData sedang berlangsung.
+    // Hapus ruangan lebih dulu agar tidak ada push IoT baru masuk saat riwayat sensor dihapus.
     await room.deleteOne();
 
     const [sensorDeleteResult] = await Promise.all([
@@ -1301,8 +1268,7 @@ router.delete('/:id', authMiddleware, adminMiddleware, async (req, res) => {
   }
 });
 
-// Force refresh 1 ruangan (publik + throttle ringan 2 detik per ruangan)
-// Menarik data terbaru langsung dari device IoT ruangan tanpa menunggu push.
+// Throttle force-refresh per ruangan agar permintaan publik tidak membanjiri perangkat IoT.
 const _lastRoomRefreshAt = new Map();
 const ROOM_REFRESH_COOLDOWN_MS = 2000;
 
@@ -1359,7 +1325,6 @@ router.post('/:id/force-refresh', optionalAdminMiddleware, async (req, res) => {
   }
 });
 
-// Sync building name
 router.post('/:id/sync-building', authMiddleware, adminMiddleware, async (req, res) => {
   try {
     const io = req.app.get('socketio');
