@@ -561,7 +561,10 @@ const updateAdminUser = async (req, res) => {
 
     const newDisplayName = (updatedTarget.name || '').trim() || updatedTarget.username;
     if (shouldRevokeSession) {
-      emitSessionRevoked(req, updatedTarget._id, updatedTarget.tokenVersion, 'admin-updated');
+      const onlyPasswordChanged =
+        hasNewPassword && !nameChanged && !usernameChanged && !emailChanged;
+      const revokeReason = onlyPasswordChanged ? 'admin-reset-password' : 'admin-updated';
+      emitSessionRevoked(req, updatedTarget._id, updatedTarget.tokenVersion, revokeReason);
     }
     emitAdminUsersUpdated(req, {
       action: 'updated',
