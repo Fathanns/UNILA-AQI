@@ -1,7 +1,7 @@
 {
-  "name": "unila-aqi-iot-simulator",
+  "name": "jte-aqi-iot-simulator",
   "version": "2.0.0",
-  "description": "Standalone Per-Room IoT Simulators for UNILA AQI - No Dependencies Required",
+  "description": "Standalone Per-Room IoT Simulators for JTE AQI - No Dependencies Required",
   "main": "iot-simulator-h18.js",
   "scripts": {
     "start:h18": "node iot-simulator-h18.js",
@@ -17,10 +17,10 @@
   "keywords": [
     "iot",
     "aqi",
-    "unila",
+    "jte",
     "sensor",
     "simulator"
   ],
-  "author": "UNILA AQI Team",
+  "author": "JTE AQI Team",
   "license": "MIT"
 }

@@ -604,7 +604,7 @@ const server = http.createServer((req, res) => {
           },
           data: sensorData,
           metadata: {
-            source: `UNILA AQI IoT Simulator (${DEVICE_ID})`,
+            source: `JTE AQI IoT Simulator (${DEVICE_ID})`,
             timezone: 'Asia/Jakarta (WIB, UTC+7)',
             wibDay: sensorData.wibDay,
             wibSlot: sensorData.wibSlot,
@@ -707,7 +707,7 @@ setInterval(runPushCycle, PUSH_INTERVAL_MS);
 
 server.listen(PORT, HOST, () => {
   const wib = getWIBTimeInfo();
-  console.log(`🚀 UNILA AQI IoT Simulator Standalone — ${ROOM_NAME}`);
+  console.log(`🚀 JTE AQI IoT Simulator Standalone — ${ROOM_NAME}`);
   console.log(`📡 Endpoint : http://${HOST}:${PORT}/data/${DEVICE_ID}`);
   console.log(`📡 Health   : http://${HOST}:${PORT}/health`);
   console.log(`🕒 Waktu WIB: ${wib.dayName}, ${wib.timeLabel} (slot ${wib.slotLabel})`);

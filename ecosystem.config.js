@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const envPath = path.join(__dirname, 'unila-aqi-backend', '.env');
+const envPath = path.join(__dirname, 'jte-aqi-backend', '.env');
 const envContent = fs.readFileSync(envPath, 'utf8');
 const match = envContent.match(/^INGEST_SECRET=(.*)$/m);
 const INGEST_SECRET = match ? match[1].trim().replace(/^["']|["']$/g, '') : '';
@@ -22,8 +22,8 @@ const simulators = [
 module.exports = {
   apps: [
     {
-      name: 'unila-aqi-backend',
-      cwd: path.join(__dirname, 'unila-aqi-backend'),
+      name: 'jte-aqi-backend',
+      cwd: path.join(__dirname, 'jte-aqi-backend'),
       script: 'src/app.js',
       exec_mode: 'fork',
       instances: 1,
@@ -36,7 +36,7 @@ module.exports = {
     },
     ...simulators.map((sim) => ({
       name: sim.name,
-      cwd: path.join(__dirname, 'unila-iot-simulator'),
+      cwd: path.join(__dirname, 'jte-iot-simulator'),
       script: sim.script,
       exec_mode: 'fork',
       instances: 1,

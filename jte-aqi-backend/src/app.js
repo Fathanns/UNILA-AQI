@@ -118,7 +118,7 @@ app.use('/api/ingest', ingestRoutes);
 
 app.get('/', (req, res) => {
   res.json({
-    message: 'UNILA AQI Backend API is running',
+    message: 'JTE AQI Backend API is running',
     database: mongoose.connection.readyState === 1 ? 'Connected' : 'Disconnected',
     dbName: mongoose.connection.db?.databaseName || DB_NAME,
     timestamp: new Date(),
@@ -304,10 +304,10 @@ io.on('connection', (socket) => {
 
   socket.emit('connected', {
     socketId: socket.id,
-    message: 'Connected to UNILA AQI WebSocket server',
+    message: 'Connected to JTE AQI WebSocket server',
     timestamp: new Date(),
     serverInfo: {
-      name: 'UNILA AQI Backend',
+      name: 'JTE AQI Backend',
       version: '1.0.0',
       features: ['real-time-updates', 'room-monitoring', 'dashboard-updates', 'device-push'],
     },
@@ -376,7 +376,7 @@ const seedInitialAdmin = async () => {
     }
 
     const initialUsername = (process.env.INITIAL_ADMIN_USERNAME || 'admin').trim();
-    const initialEmail = (process.env.INITIAL_ADMIN_EMAIL || 'admin@unila-aqi.ac.id')
+    const initialEmail = (process.env.INITIAL_ADMIN_EMAIL || 'admin@jte-aqi.ac.id')
       .trim()
       .toLowerCase();
 

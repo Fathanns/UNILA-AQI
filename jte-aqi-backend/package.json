@@ -1,7 +1,7 @@
 {
-  "name": "unila-aqi-backend",
+  "name": "jte-aqi-backend",
   "version": "1.0.0",
-  "description": "UNILA Air Quality Index Backend API",
+  "description": "JTE Air Quality Index Backend API",
   "main": "src/app.js",
   "scripts": {
     "start": "node src/app.js",
@@ -15,7 +15,7 @@
   },
   "keywords": [
     "aqi",
-    "unila",
+    "jte",
     "air-quality",
     "iot",
     "mongodb"

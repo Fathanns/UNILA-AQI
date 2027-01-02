@@ -242,7 +242,7 @@ class NotificationService {
 
       if (!serviceAccount) {
         console.warn(
-          '⚠️  FCM nonaktif: file service account Firebase tidak ditemukan (letakkan di unila-aqi-backend/config/firebase-service-account.json atau set FIREBASE_SERVICE_ACCOUNT_PATH di .env).'
+          '⚠️  FCM nonaktif: file service account Firebase tidak ditemukan (letakkan di jte-aqi-backend/config/firebase-service-account.json atau set FIREBASE_SERVICE_ACCOUNT_PATH di .env).'
         );
         return false;
       }
