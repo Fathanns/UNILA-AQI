@@ -8,5 +8,17 @@
         "cmd": "node \"${workspaceFolder}/scripts/export-version.js\""
       }
     ]
+  },
+  "files.exclude": {
+    "**/scripts": true,
+    "**/Phyton": true,
+    "**/version.txt": true,
+    "**/perbaikan.md": true
+  },
+  "search.exclude": {
+    "**/scripts": true,
+    "**/Phyton": true,
+    "**/version.txt": true,
+    "**/perbaikan.md": true
   }
 }

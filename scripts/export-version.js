@@ -1,14 +1,3 @@
-/**
- * scripts/export-version.js
- *
- * Menggabungkan seluruh file kode sumber UNILA-AQI (Flutter, Backend, Simulator)
- * ke dalam satu file `version.txt` di root workspace secara otomatis.
- *
- * Aman: otomatis mengecualikan `.env`, `node_modules`, `build`, `.dart_tool`, `.git`, dll.
- * Jalankan manual: `node scripts/export-version.js`
- * Atau otomatis setiap Ctrl+S via extension VS Code "Run on Save" (emeraldwalk.RunOnSave).
- */
-
 const fs = require('fs');
 const path = require('path');
 
