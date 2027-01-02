@@ -203,26 +203,59 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Berhasil'),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+        title: const Text(
+          'Berhasil',
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            fontFamily: 'Inter',
+          ),
+        ),
         content: const Text(
           'Password telah berhasil direset. '
           'Silakan login kembali menggunakan password baru Anda.',
+          textAlign: TextAlign.justify,
+          style: TextStyle(
+            fontSize: 14,
+            height: 1.45,
+            fontFamily: 'Inter',
+          ),
         ),
         actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.pop(dialogContext); // Tutup dialog
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: () {
+                Navigator.pop(dialogContext); // Tutup dialog
 
-              // Kembali ke halaman login admin, bersihkan stack
-              Navigator.pushAndRemoveUntil(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => const AdminLoginScreen(),
+                // Kembali ke halaman login admin, bersihkan stack
+                Navigator.pushAndRemoveUntil(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const AdminLoginScreen(),
+                  ),
+                  (route) => false,
+                );
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
                 ),
-                (route) => false,
-              );
-            },
-            child: const Text('LOGIN'),
+              ),
+              child: const Text(
+                'Login',
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontFamily: 'Inter',
+                ),
+              ),
+            ),
           ),
         ],
       ),

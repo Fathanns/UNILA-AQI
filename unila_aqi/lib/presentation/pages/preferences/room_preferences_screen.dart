@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 import '../../../core/constants/colors.dart';
 import '../../../core/services/room_preference_service.dart';
@@ -13,21 +15,200 @@ class RoomPreferencesScreen extends StatefulWidget {
   State<RoomPreferencesScreen> createState() => _RoomPreferencesScreenState();
 }
 
-class _RoomPreferencesScreenState extends State<RoomPreferencesScreen> {
+class _RoomPreferencesScreenState extends State<RoomPreferencesScreen>
+    with WidgetsBindingObserver {
   final TextEditingController _searchController = TextEditingController();
   final RoomPreferenceService _preferenceService = RoomPreferenceService();
   final Map<String, bool> _expandedBuildings = {};
 
+  bool _osNotificationGranted = true;
+  bool _isHandlingNotificationToggle = false;
+  bool _pendingEnableAfterSettings = false;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _preferenceService.init();
+    _refreshNotificationPermissionStatus();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _searchController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshNotificationPermissionStatus();
+    }
+  }
+
+  Future<void> _refreshNotificationPermissionStatus() async {
+    try {
+      final status = await Permission.notification.status;
+      final isGranted = status.isGranted || status.isProvisional;
+      if (!mounted) return;
+
+      if (_osNotificationGranted != isGranted) {
+        setState(() {
+          _osNotificationGranted = isGranted;
+        });
+      }
+
+      if (_pendingEnableAfterSettings) {
+        _pendingEnableAfterSettings = false;
+        if (isGranted) {
+          unawaited(_preferenceService.setNotificationsEnabled(true));
+        }
+      }
+    } catch (e) {
+      debugPrint('⚠️ Gagal memeriksa status izin notifikasi: $e');
+    }
+  }
+
+  Future<void> _handleNotificationToggle(bool value) async {
+    if (!value) {
+      unawaited(_preferenceService.setNotificationsEnabled(false));
+      return;
+    }
+
+    if (_isHandlingNotificationToggle) return;
+    _isHandlingNotificationToggle = true;
+
+    try {
+      final status = await Permission.notification.status;
+      if (status.isGranted || status.isProvisional) {
+        if (!mounted) return;
+        if (!_osNotificationGranted) {
+          setState(() {
+            _osNotificationGranted = true;
+          });
+        }
+        unawaited(_preferenceService.setNotificationsEnabled(true));
+        return;
+      }
+
+      if (!status.isPermanentlyDenied) {
+        final result = await Permission.notification.request();
+        final grantedAfterRequest = result.isGranted || result.isProvisional;
+        if (!mounted) return;
+
+        setState(() {
+          _osNotificationGranted = grantedAfterRequest;
+        });
+
+        if (grantedAfterRequest) {
+          unawaited(_preferenceService.setNotificationsEnabled(true));
+          return;
+        }
+      } else {
+        if (!mounted) return;
+        if (_osNotificationGranted) {
+          setState(() {
+            _osNotificationGranted = false;
+          });
+        }
+      }
+
+      await _showNotificationPermissionDialog();
+    } catch (e) {
+      debugPrint('⚠️ Gagal memproses izin notifikasi: $e');
+      if (!mounted) return;
+      await _showNotificationPermissionDialog();
+    } finally {
+      _isHandlingNotificationToggle = false;
+    }
+  }
+
+  Future<void> _showNotificationPermissionDialog() async {
+    if (!mounted) return;
+
+    final shouldOpenSettings = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          title: const Text(
+            'Izin Notifikasi Nonaktif',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              fontFamily: 'Inter',
+            ),
+          ),
+          content: const Text(
+            'Izin notifikasi aplikasi sedang nonaktif di pengaturan perangkat. Aktifkan izin notifikasi agar Anda dapat menerima peringatan kualitas udara.',
+            textAlign: TextAlign.justify,
+            style: TextStyle(
+              fontSize: 14,
+              height: 1.45,
+              fontFamily: 'Inter',
+            ),
+          ),
+          actions: [
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(false),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.textPrimary,
+                      side: const BorderSide(color: AppColors.border),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    child: const Text(
+                      'Batal',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(true),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    child: const Text(
+                      'Pengaturan',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        );
+      },
+    );
+
+    if (shouldOpenSettings == true) {
+      _pendingEnableAfterSettings = true;
+      final opened = await openAppSettings();
+      if (!opened) {
+        _pendingEnableAfterSettings = false;
+        if (!mounted) return;
+        Helpers.showSnackBar(
+          context,
+          'Gagal membuka pengaturan aplikasi. Silakan aktifkan izin notifikasi melalui Pengaturan perangkat.',
+          isError: true,
+        );
+      }
+    }
   }
 
   Widget _buildBoldSwitch({
@@ -75,6 +256,7 @@ class _RoomPreferencesScreenState extends State<RoomPreferencesScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: AppColors.surface,
       appBar: AppBar(
         title: const Text('Preferensi'),
         centerTitle: true,
@@ -100,18 +282,16 @@ class _RoomPreferencesScreenState extends State<RoomPreferencesScreen> {
               final activeRoomsCount = allEligibleRooms
                   .where((r) => _preferenceService.isRoomVisible(r.id))
                   .length;
+              final isNotificationActive =
+                  _preferenceService.notificationsEnabled &&
+                      _osNotificationGranted;
 
               return Column(
                 children: [
                   // Header kontrol: Notifikasi + Pencarian + Counter & Aksi Cepat
                   Container(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                    decoration: const BoxDecoration(
-                      color: AppColors.surface,
-                      border: Border(
-                        bottom: BorderSide(color: AppColors.border),
-                      ),
-                    ),
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                    color: AppColors.surface,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -122,12 +302,12 @@ class _RoomPreferencesScreenState extends State<RoomPreferencesScreen> {
                             vertical: 8,
                           ),
                           decoration: BoxDecoration(
-                            color: _preferenceService.notificationsEnabled
+                            color: isNotificationActive
                                 ? AppColors.primary.withOpacity(0.06)
                                 : Colors.grey.withOpacity(0.07),
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
-                              color: _preferenceService.notificationsEnabled
+                              color: isNotificationActive
                                   ? AppColors.primary.withOpacity(0.25)
                                   : AppColors.border,
                             ),
@@ -135,20 +315,20 @@ class _RoomPreferencesScreenState extends State<RoomPreferencesScreen> {
                           child: Row(
                             children: [
                               Icon(
-                                _preferenceService.notificationsEnabled
+                                isNotificationActive
                                     ? Icons.notifications_active_outlined
                                     : Icons.notifications_off_outlined,
-                                color: _preferenceService.notificationsEnabled
+                                color: isNotificationActive
                                     ? AppColors.primary
                                     : AppColors.textHint,
                                 size: 22,
                               ),
                               const SizedBox(width: 12),
-                              const Expanded(
+                              Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(
+                                    const Text(
                                       'Notifikasi Kualitas Udara',
                                       style: TextStyle(
                                         fontSize: 13.5,
@@ -157,17 +337,23 @@ class _RoomPreferencesScreenState extends State<RoomPreferencesScreen> {
                                         fontFamily: 'Inter',
                                       ),
                                     ),
-                                    SizedBox(height: 2),
-                                   
+                                    if (!_osNotificationGranted) ...[
+                                      const SizedBox(height: 2),
+                                      const Text(
+                                        'Izin notifikasi perangkat nonaktif',
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          color: AppColors.error,
+                                          fontFamily: 'Inter',
+                                        ),
+                                      ),
+                                    ],
                                   ],
                                 ),
                               ),
                               _buildBoldSwitch(
-                                value: _preferenceService.notificationsEnabled,
-                                onChanged: (val) {
-                                  _preferenceService
-                                      .setNotificationsEnabled(val);
-                                },
+                                value: isNotificationActive,
+                                onChanged: _handleNotificationToggle,
                               ),
                             ],
                           ),
@@ -302,7 +488,8 @@ class _RoomPreferencesScreenState extends State<RoomPreferencesScreen> {
                                     'Tidak ada gedung atau ruangan yang cocok dengan "${_searchController.text.trim()}".',
                               )
                             : ListView.builder(
-                                padding: const EdgeInsets.all(16),
+                                padding:
+                                    const EdgeInsets.fromLTRB(16, 8, 16, 16),
                                 itemCount: grouped.length,
                                 itemBuilder: (context, index) {
                                   final buildingName =

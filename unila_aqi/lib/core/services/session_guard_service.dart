@@ -7,6 +7,7 @@ import '../../presentation/pages/auth/admin_login_screen.dart';
 import '../../presentation/pages/auth/mode_selection_screen.dart';
 import '../../presentation/providers/auth_provider.dart';
 import '../../presentation/providers/room_provider.dart';
+import '../constants/colors.dart';
 import 'api_service.dart';
 import 'socket_service.dart';
 import 'storage_service.dart';
@@ -39,8 +40,8 @@ class SessionGuardService with WidgetsBindingObserver {
   DateTime? _lastSessionVerifyAt;
 
   /// Dialog konfirmasi logout bersama (dipakai di Profil Admin & Drawer)
-  /// dengan gaya yang seragam dengan dialog force logout, tanpa ikon,
-  /// tombol Batal berwarna biru, dan tombol Logout berwarna merah.
+  /// dengan gaya dialog standar aplikasi, tanpa ikon,
+  /// tombol Batal ber-outline, dan tombol Logout berwarna merah.
   static Future<bool> showLogoutConfirmationDialog(
     BuildContext context, {
     String message = 'Apakah Anda yakin ingin keluar dari akun ini?',
@@ -57,22 +58,27 @@ class SessionGuardService with WidgetsBindingObserver {
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w700,
+              fontFamily: 'Inter',
             ),
           ),
           content: Text(
             message,
             textAlign: TextAlign.justify,
-            style: const TextStyle(fontSize: 14, height: 1.45),
+            style: const TextStyle(
+              fontSize: 14,
+              height: 1.45,
+              fontFamily: 'Inter',
+            ),
           ),
           actions: [
             Row(
               children: [
                 Expanded(
-                  child: ElevatedButton(
+                  child: OutlinedButton(
                     onPressed: () => Navigator.of(dialogContext).pop(false),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF0066CC),
-                      foregroundColor: Colors.white,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.textPrimary,
+                      side: const BorderSide(color: AppColors.border),
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10),
@@ -80,7 +86,10 @@ class SessionGuardService with WidgetsBindingObserver {
                     ),
                     child: const Text(
                       'Batal',
-                      style: TextStyle(fontWeight: FontWeight.w600),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontFamily: 'Inter',
+                      ),
                     ),
                   ),
                 ),
@@ -89,7 +98,7 @@ class SessionGuardService with WidgetsBindingObserver {
                   child: ElevatedButton(
                     onPressed: () => Navigator.of(dialogContext).pop(true),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFDC3545),
+                      backgroundColor: AppColors.error,
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       shape: RoundedRectangleBorder(
@@ -98,7 +107,10 @@ class SessionGuardService with WidgetsBindingObserver {
                     ),
                     child: const Text(
                       'Logout',
-                      style: TextStyle(fontWeight: FontWeight.w600),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontFamily: 'Inter',
+                      ),
                     ),
                   ),
                 ),
@@ -269,22 +281,22 @@ class SessionGuardService with WidgetsBindingObserver {
       case 'force-logout':
         title = 'Sesi Diakhiri';
         message =
-            'Sesi admin Anda telah diakhiri oleh Super Admin. Silakan login kembali untuk melanjutkan.';
+            'Sesi admin Anda telah diakhiri. Silakan login kembali untuk melanjutkan.';
         break;
       case 'account-disabled':
         title = 'Akun Dinonaktifkan';
         message =
-            'Akun admin Anda telah dinonaktifkan oleh. Hubungi pihak pengelola jika Anda membutuhkan akses kembali.';
+            'Akun admin Anda telah dinonaktifkan. Hubungi pihak pengelola jika Anda membutuhkan akses kembali.';
         break;
       case 'account-deleted':
         title = 'Akun Dihapus';
         message =
-            'Akun admin Anda telah dihapus oleh. Sesi Anda di perangkat ini telah berakhir.';
+            'Akun admin Anda telah dihapus. Sesi Anda di perangkat ini telah berakhir.';
         break;
       case 'admin-updated':
         title = 'Informasi Akun Telah Berganti';
         message =
-            'Informasi akun admin Anda telah diperbarui oleh. Demi keamanan, sesi Anda di perangkat ini telah berakhir. Silakan login kembali.';
+            'Informasi akun admin Anda telah diperbarui. Demi keamanan, sesi Anda di perangkat ini telah berakhir. Silakan login kembali.';
         break;
       case 'profile-updated':
         title = 'Informasi Akun Telah Berganti';
@@ -292,10 +304,6 @@ class SessionGuardService with WidgetsBindingObserver {
             'Informasi akun admin Anda telah diperbarui dari perangkat lain. Demi keamanan, sesi Anda di perangkat ini telah berakhir. Silakan login kembali.';
         break;
       case 'admin-reset-password':
-        title = 'Password Direset';
-        message =
-            'Password akun admin Anda telah direset. Silakan login kembali menggunakan password baru.';
-        break;
       case 'reset-password':
         title = 'Password Telah Berganti';
         message =
@@ -394,12 +402,17 @@ class SessionGuardService with WidgetsBindingObserver {
               style: const TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
+                fontFamily: 'Inter',
               ),
             ),
             content: Text(
               message,
               textAlign: TextAlign.justify,
-              style: const TextStyle(fontSize: 14, height: 1.45),
+              style: const TextStyle(
+                fontSize: 14,
+                height: 1.45,
+                fontFamily: 'Inter',
+              ),
             ),
             actions: [
               SizedBox(
@@ -411,7 +424,7 @@ class SessionGuardService with WidgetsBindingObserver {
                     _navigateToLogin();
                   },
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF0066CC),
+                    backgroundColor: AppColors.primary,
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     shape: RoundedRectangleBorder(
@@ -420,7 +433,10 @@ class SessionGuardService with WidgetsBindingObserver {
                   ),
                   child: const Text(
                     'Ke Halaman Login',
-                    style: TextStyle(fontWeight: FontWeight.w600),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontFamily: 'Inter',
+                    ),
                   ),
                 ),
               ),

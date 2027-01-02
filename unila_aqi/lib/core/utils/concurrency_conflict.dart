@@ -74,38 +74,16 @@ Future<ConflictDialogAction?> showConcurrentEditConflictDialog(
               conflict.editedAt != null;
 
       return AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
-        contentPadding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-        actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        title: Row(
-          children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: Colors.amber.shade100,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(
-                Icons.sync_problem_rounded,
-                color: Colors.amber.shade900,
-                size: 20,
-              ),
-            ),
-            const SizedBox(width: 12),
-            const Expanded(
-              child: Text(
-                'Konflik Perubahan Data',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
-                  fontFamily: 'Inter',
-                ),
-              ),
-            ),
-          ],
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+        title: const Text(
+          'Konflik Perubahan Data',
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            fontFamily: 'Inter',
+          ),
         ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -113,9 +91,9 @@ Future<ConflictDialogAction?> showConcurrentEditConflictDialog(
           children: [
             Text(
               conflict.message,
+              textAlign: TextAlign.justify,
               style: const TextStyle(
                 fontSize: 14,
-                color: AppColors.textSecondary,
                 height: 1.45,
                 fontFamily: 'Inter',
               ),
@@ -161,37 +139,54 @@ Future<ConflictDialogAction?> showConcurrentEditConflictDialog(
                 ),
               ),
             ],
-            const SizedBox(height: 12),
-            Text(
-              'Pilih "Muat Ulang Data Terbaru" untuk memperbarui isi form $entityLabel ke versi server sebelum menyimpan lagi.',
-              style: const TextStyle(
-                fontSize: 12.5,
-                color: AppColors.textSecondary,
-                height: 1.4,
-                fontFamily: 'Inter',
-              ),
-            ),
           ],
         ),
         actions: [
-          TextButton(
-            style: TextButton.styleFrom(
-              minimumSize: const Size(0, 44),
-            ),
-            onPressed: () =>
-                Navigator.of(dialogContext).pop(ConflictDialogAction.close),
-            child: const Text('Tutup'),
-          ),
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              minimumSize: const Size(0, 44),
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () =>
-                Navigator.of(dialogContext).pop(ConflictDialogAction.reload),
-            icon: const Icon(Icons.refresh_rounded, size: 18),
-            label: const Text('Muat Ulang Data Terbaru'),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              OutlinedButton(
+                onPressed: () =>
+                    Navigator.of(dialogContext).pop(ConflictDialogAction.close),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.textPrimary,
+                  side: const BorderSide(color: AppColors.border),
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                child: const Text(
+                  'Tutup',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontFamily: 'Inter',
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              ElevatedButton.icon(
+                onPressed: () => Navigator.of(dialogContext)
+                    .pop(ConflictDialogAction.reload),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                label: const Text(
+                  'Muat Ulang Data Terbaru',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontFamily: 'Inter',
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       );

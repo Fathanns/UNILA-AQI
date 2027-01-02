@@ -443,19 +443,72 @@ import 'dart:async';
     Future<void> _deleteRoom(String roomId) async {
       final confirmed = await showDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Hapus Ruangan'),
-          content: const Text(
-              'Apakah Anda yakin ingin menghapus ruangan ini?'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Batal'),
+        builder: (dialogContext) => AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          title: const Text(
+            'Hapus Ruangan',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              fontFamily: 'Inter',
             ),
-            TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Hapus',
-                  style: TextStyle(color: AppColors.error)),
+          ),
+          content: const Text(
+            'Apakah Anda yakin ingin menghapus ruangan ini?',
+            textAlign: TextAlign.justify,
+            style: TextStyle(
+              fontSize: 14,
+              height: 1.45,
+              fontFamily: 'Inter',
+            ),
+          ),
+          actions: [
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(false),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.textPrimary,
+                      side: const BorderSide(color: AppColors.border),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    child: const Text(
+                      'Batal',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontFamily: 'Inter',
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(true),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.error,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    child: const Text(
+                      'Hapus',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontFamily: 'Inter',
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -909,12 +962,12 @@ import 'dart:async';
               const SizedBox(height: 4),
               Row(
                 children: [
-                  const Icon(Icons.person_outline,
+                  const Icon(Icons.edit_calendar_outlined,
                       size: 12, color: AppColors.textHint),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      'Dibuat oleh: ${(room.createdBy != null && room.createdBy!.trim().isNotEmpty) ? room.createdBy : '-'}',
+                      'Diedit Terakhir: ${room.lastEditedAt != null ? Helpers.formatDateTime(room.lastEditedAt!.toLocal()) : '-'}',
                       style: const TextStyle(
                         fontSize: 12,
                         color: AppColors.textHint,
@@ -924,44 +977,24 @@ import 'dart:async';
                   ),
                 ],
               ),
-              if (room.hasBeenEdited) ...[
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    const Icon(Icons.edit_calendar_outlined,
-                        size: 12, color: AppColors.textHint),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        'Diedit Terakhir: ${room.lastEditedAt != null ? Helpers.formatDateTime(room.lastEditedAt!.toLocal()) : '-'}',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AppColors.textHint,
-                          fontFamily: 'Inter',
-                        ),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  const Icon(Icons.person_outline,
+                      size: 12, color: AppColors.textHint),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Diedit oleh: ${(room.lastEditedBy != null && room.lastEditedBy!.trim().isNotEmpty) ? room.lastEditedBy : '-'}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textHint,
+                        fontFamily: 'Inter',
                       ),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    const Icon(Icons.person_outline,
-                        size: 12, color: AppColors.textHint),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        'Diedit oleh: ${(room.lastEditedBy != null && room.lastEditedBy!.trim().isNotEmpty) ? room.lastEditedBy : '-'}',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AppColors.textHint,
-                          fontFamily: 'Inter',
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+                  ),
+                ],
+              ),
               const SizedBox(height: 10),
               SizedBox(
                 width: double.infinity,

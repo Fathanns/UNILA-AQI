@@ -527,7 +527,7 @@ class _ChangeHistoryScreenState extends State<ChangeHistoryScreen> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Total ${_entries.length} catatan historis perubahan',
+                  'Total ${_entries.length-1} catatan historis perubahan',
                   style: const TextStyle(
                     fontSize: 12,
                     color: AppColors.textSecondary,
@@ -600,16 +600,6 @@ class _ChangeHistoryScreenState extends State<ChangeHistoryScreen> {
                         ),
                       ),
                     ],
-                  ),
-                ),
-                const Spacer(),
-                Text(
-                  _formatTime(entry.editedAt),
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textSecondary,
-                    fontFamily: 'Inter',
                   ),
                 ),
               ],
